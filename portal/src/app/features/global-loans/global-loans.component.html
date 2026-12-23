@@ -260,6 +260,8 @@
               {{ 'GLOBAL_LOANS.MODAL.INFO_BANNER' | translate }}
             </p>
           </div>
+          <app-custom-fields-inputs *ngIf="loanCustomGroup" class="block"
+                                    [group]="loanCustomGroup" [defs]="loanCustomDefs"></app-custom-fields-inputs>
         </ng-container>
       </ng-container>
   </ng-container>

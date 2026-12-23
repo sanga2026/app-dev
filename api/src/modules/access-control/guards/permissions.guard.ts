@@ -2,6 +2,7 @@ import { CanActivate, ExecutionContext, Injectable, Logger } from '@nestjs/commo
 import { Reflector } from '@nestjs/core';
 import { REQUIRE_PERMISSIONS_KEY } from '../../../common/decorators/require-permissions.decorator';
 import { SKIP_PERMISSION_CHECK_KEY } from '../../../common/decorators/skip-permission-check.decorator';
+import { PLATFORM_MONEY_KEY } from '../../../common/decorators/platform-money.decorator';
 import { PermissionAction } from '../entities/role.entity';
 import { SystemLoggingService } from '../../system-logs/system-logging.service';
 import {
@@ -134,6 +135,34 @@ export class PermissionsGuard implements CanActivate {
         }
       }
       request.supportGrant = { id: view.grantId, scope: view.scope, resources: view.resources, bankId: view.bankId };
+    }
+    // 🛡️ Money routes (bills, payments, refunds, revenue). A platform user
+    // also needs `platform-billing` for these, so Platform Support can work
+    // with a bank without seeing what it pays. Bank and branch users are
+    // left to their own permissions below.
+    const moneyAction = this.reflector.getAllAndOverride<'read' | 'update' | undefined>(
+      PLATFORM_MONEY_KEY,
+      [context.getHandler(), context.getClass()],
+    );
+    if (moneyAction && !user.supportView && !user.bankId && !user.branchId) {
+      const billing = user.role?.permissions?.['platform-billing'] ?? {};
+      if (billing[moneyAction] !== true) {
+        this.logSecurityEvent(
+          request,
+          user,
+          `${user.email} was refused a billing screen: their platform role has no billing access.`,
+          'PermissionsGuard.platformMoney',
+          { action: moneyAction, path: request.originalUrl ?? request.url },
+        );
+        throw new CodedForbiddenException(
+          'PERMISSIONS.PLATFORM_BILLING_ONLY',
+          'Bills, payments and revenue are only open to the platform billing team.',
+        );
+      }
+      // Billing access alone decides money routes for platform staff, so a
+      // billing clerk can record a payment without the right to edit banks.
+      this.stashMeteringContext(request, 'platform-billing', moneyAction);
+      return true;
     }
     if (skipCheck) {
       // Still a real feature usage (e.g. "change my own password") even

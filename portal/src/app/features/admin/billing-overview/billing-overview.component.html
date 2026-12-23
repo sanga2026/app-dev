@@ -70,6 +70,47 @@
     </div>
   </div>
 
+  <!-- Who owes, who is late, who is stopped — banks and their branches. -->
+  <div *ngIf="!isLoading && overview as ov" class="grid grid-cols-2 lg:grid-cols-4 gap-4" data-testid="billing-overview-branch-kpis">
+    <div class="card p-5" [class.border-2]="(ov.totalOutstanding || 0) > 0" [class.border-amber-100]="(ov.totalOutstanding || 0) > 0">
+      <p class="field-label">{{ 'BILLING_OVERVIEW.OWED' | translate }}</p>
+      <p class="stat-value" [class.text-amber-600]="(ov.totalOutstanding || 0) > 0">{{ formatCurrency(ov.totalOutstanding || 0) }}</p>
+      <p class="text-[11px] text-slate-400 mt-1">{{ 'BILLING_OVERVIEW.OWED_HINT' | translate }}</p>
+    </div>
+    <div class="card p-5">
+      <p class="field-label">{{ 'BILLING_OVERVIEW.BRANCH_PLANS' | translate }}</p>
+      <p class="stat-value">{{ ov.branchPlans || 0 }}</p>
+      <p class="text-[11px] text-slate-400 mt-1">{{ 'BILLING_OVERVIEW.BRANCH_PLANS_HINT' | translate }}</p>
+    </div>
+    <div class="card p-5" [class.border-2]="!!ov.branchesOverdue" [class.border-orange-100]="!!ov.branchesOverdue">
+      <p class="field-label">{{ 'BILLING_OVERVIEW.BRANCHES_OVERDUE' | translate }}</p>
+      <p class="stat-value" [class.text-orange-600]="!!ov.branchesOverdue" data-testid="ov-overdue">{{ ov.branchesOverdue || 0 }}</p>
+      <p class="text-[11px] text-slate-400 mt-1">{{ 'BILLING_OVERVIEW.BRANCHES_OVERDUE_HINT' | translate }}</p>
+    </div>
+    <div class="card p-5" [class.border-2]="!!ov.branchesStopped" [class.border-red-100]="!!ov.branchesStopped">
+      <p class="field-label">{{ 'BILLING_OVERVIEW.BRANCHES_STOPPED' | translate }}</p>
+      <p class="stat-value" [class.text-red-600]="!!ov.branchesStopped" data-testid="ov-stopped">{{ ov.branchesStopped || 0 }}</p>
+      <p class="text-[11px] text-slate-400 mt-1">{{ 'BILLING_OVERVIEW.BRANCHES_STOPPED_HINT' | translate }}</p>
+    </div>
+  </div>
+
+  <!-- How the money came in (net of refunds). -->
+  <div *ngIf="!isLoading && overview?.byMethod?.length" class="card p-5" data-testid="billing-overview-by-mode">
+    <h3 class="text-xs font-bold text-slate-400 uppercase tracking-widest flex items-center gap-2 mb-3">
+      <i class="pi pi-wallet text-slate-400"></i>{{ 'BILLING_OVERVIEW.BY_MODE' | translate }}
+    </h3>
+    <div class="space-y-2">
+      <div *ngFor="let m of overview!.byMethod" class="flex items-center gap-3 text-xs">
+        <span class="w-32 shrink-0 text-slate-600 dark:text-slate-300">{{ ('PAYMENTS.METHOD.' + m.method) | translate }}</span>
+        <div class="flex-1 h-2.5 rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden">
+          <div class="h-full rounded-full bg-primary-500" [style.width.%]="modeShare(m.total)"></div>
+        </div>
+        <span class="w-28 shrink-0 text-right font-mono tabular-nums font-semibold text-slate-800 dark:text-slate-100">{{ formatCurrency(m.total) }}</span>
+        <span class="w-16 shrink-0 text-right text-slate-400">{{ 'BILLING_OVERVIEW.N_PAYMENTS' | translate: { n: m.count } }}</span>
+      </div>
+    </div>
+  </div>
+
   <!-- Per-bank breakdown -->
   <div class="card overflow-hidden">
     <div class="px-5 py-4 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between">
@@ -96,22 +137,31 @@
           <tr>
             <th>{{ 'BILLING_OVERVIEW.TABLE.BANK' | translate }}</th>
             <th>{{ 'BILLING_OVERVIEW.TABLE.PLAN' | translate }}</th>
+            <th>{{ 'BILLING_OVERVIEW.TABLE.BRANCHES' | translate }}</th>
             <th>{{ 'BILLING_OVERVIEW.TABLE.CYCLE' | translate }}</th>
             <th>{{ 'BILLING_OVERVIEW.TABLE.COLLECTED' | translate }}</th>
             <th>{{ 'BILLING_OVERVIEW.TABLE.OUTSTANDING' | translate }}</th>
             <th>{{ 'BILLING_OVERVIEW.TABLE.CHARGED_SO_FAR' | translate }}</th>
             <th>{{ 'BILLING_OVERVIEW.TABLE.PROJECTED' | translate }}</th>
             <th>{{ 'BILLING_OVERVIEW.TABLE.STATUS' | translate }}</th>
+            <th></th>
           </tr>
         </thead>
         <tbody>
-          <tr *ngFor="let row of banks" (click)="goToBank(row)" class="cursor-pointer">
+          <ng-container *ngFor="let row of banks">
+          <tr (click)="goToBank(row)" class="cursor-pointer" [attr.data-testid]="'ov-bank-' + row.bankId">
             <td class="max-w-[220px]">
               <p class="detail-value truncate">{{ row.bankName }}</p>
             </td>
             <td class="whitespace-nowrap">
               <span *ngIf="row.hasSubscription" class="badge text-[10px]" [class]="planBadgeClass(row.planCode)">{{ row.planName }}</span>
-              <span *ngIf="!row.hasSubscription" class="text-xs text-slate-400 italic">{{ 'BILLING_OVERVIEW.NO_PLAN' | translate }}</span>
+              <span *ngIf="!row.hasSubscription && !row.branchPlans" class="text-xs text-slate-400 italic">{{ 'BILLING_OVERVIEW.NO_PLAN' | translate }}</span>
+              <span *ngIf="!row.hasSubscription && row.branchPlans" class="text-xs text-slate-500">{{ 'BILLING_OVERVIEW.PER_BRANCH' | translate }}</span>
+            </td>
+            <td class="whitespace-nowrap text-xs">
+              <span class="text-slate-600 dark:text-slate-300">{{ 'BILLING_OVERVIEW.N_BRANCH_PLANS' | translate: { n: row.branchPlans || 0 } }}</span>
+              <span *ngIf="row.branchesOverdue" class="ml-1 text-[10px] font-bold px-1.5 py-0.5 rounded-md bg-orange-50 text-orange-700">{{ 'BILLING_OVERVIEW.N_OVERDUE' | translate: { n: row.branchesOverdue } }}</span>
+              <span *ngIf="row.branchesStopped" class="ml-1 text-[10px] font-bold px-1.5 py-0.5 rounded-md bg-red-50 text-red-700">{{ 'BILLING_OVERVIEW.N_STOPPED' | translate: { n: row.branchesStopped } }}</span>
             </td>
             <td class="whitespace-nowrap text-xs text-slate-500 dark:text-slate-400">
               {{ row.billingCycle ? billingCycleLabel(row.billingCycle) : '—' }}
@@ -133,7 +183,21 @@
                 {{ (row.isActive ? 'COMMON.STATUS.ACTIVE' : 'COMMON.STATUS.INACTIVE') | translate }}
               </span>
             </td>
+            <td class="whitespace-nowrap text-right">
+              <button *ngIf="row.branchPlans" type="button" (click)="toggleBranches(row.bankId, $event)" [attr.aria-expanded]="openBank === row.bankId"
+                      class="inline-flex items-center gap-1 text-xs font-semibold text-primary-600 hover:underline" [attr.data-testid]="'ov-branches-' + row.bankId">
+                <i class="pi text-[10px]" [class.pi-chevron-down]="openBank !== row.bankId" [class.pi-chevron-up]="openBank === row.bankId"></i>
+                {{ 'BILLING_OVERVIEW.SHOW_BRANCHES' | translate }}
+              </button>
+            </td>
           </tr>
+          <!-- Each branch's plan, payments and what it owes (the platform records cash from the branch's own Billing tab). -->
+          <tr *ngIf="openBank === row.bankId">
+            <td colspan="10" class="!p-3 bg-slate-50/60 dark:bg-slate-800/30">
+              <app-branch-plans-overview [bankId]="row.bankId" [canManageOffers]="true"></app-branch-plans-overview>
+            </td>
+          </tr>
+          </ng-container>
         </tbody>
       </table>
       <div *ngIf="hasMore" appInfiniteScroll [appInfiniteScrollRoot]="billingOverviewScrollBox" [scrollDisabled]="isLoadingMore" (scrolled)="loadMore()"

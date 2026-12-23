@@ -401,11 +401,20 @@ export const PERMISSION_RESOURCES: PermissionResourceDef[] = [
   },
   // ── Platform Billing ─────────────────────────────────────────────────────
   {
-    key: 'promotions', label: 'Promotions', group: 'Platform Billing',
+    key: 'promotions', label: 'Offers', group: 'Platform Billing',
     actions: [
       { key: 'read',   label: 'View',   icon: 'pi-eye',         description: 'View discount/promotional-pricing campaigns for bank subscriptions.' },
       { key: 'create', label: 'Create', icon: 'pi-plus-circle', description: 'Create a new promotion.' },
       { key: 'update', label: 'Edit',   icon: 'pi-pencil',      description: 'Edit an existing promotion.' },
+    ],
+  },
+  {
+    key: 'platform-billing', label: 'Bills, payments & revenue', group: 'Platform Billing',
+    actions: [
+      { key: 'read',   label: 'View',   icon: 'pi-eye',    description: "See every bank's and branch's bills, payments, refunds and the platform's revenue. Platform roles only; bank users always see their own bills." },
+      { key: 'create', label: 'Run reminders', icon: 'pi-send', description: 'Run the billing reminder job now.' },
+      { key: 'update', label: 'Record & change', icon: 'pi-pencil', description: 'Record cash payments, refund, change payment terms, plans and pay-by dates, and set the reminder schedule.' },
+      { key: 'delete', label: 'Remove schedule', icon: 'pi-trash', description: 'Remove the billing reminder schedule.' },
     ],
   },
   {
@@ -536,7 +545,7 @@ export const NAVIGATION_RESOURCES: NavResourceDef[] = [
   { key: 'banks',                 label: 'Manage Bank Products',         order: 90 },
   { key: 'bank-management',       label: 'Banks (multi-tenant list)',    order: 100 },
   { key: 'bank-profile',          label: 'Bank Profile (own bank)',      order: 110 },
-  { key: 'promotions',            label: 'Promotions',                  order: 120 },
+  { key: 'promotions',            label: 'Offers',                      order: 120 },
   { key: 'number-ranges',         label: 'Number Ranges',                order: 130 },
   { key: 'geography',             label: 'Geography',                   order: 140 },
   { key: 'document-templates',    label: 'Forms & Reports',             order: 145 },
@@ -545,7 +554,6 @@ export const NAVIGATION_RESOURCES: NavResourceDef[] = [
   { key: 'master-data',           label: 'Document Types',              order: 160 },
   { key: 'custom-fields',         label: 'Custom Fields',                order: 170 },
   { key: 'roles',                 label: 'Roles',                       order: 180 },
-  { key: 'support-team',          label: 'Support Team',                order: 190 },
   { key: 'global-settings',       label: 'Platform Settings',           order: 200 },
   { key: 'system-jobs',           label: 'System Jobs',                 order: 210 },
   { key: 'system-logs',           label: 'System Logs',                 order: 220 },

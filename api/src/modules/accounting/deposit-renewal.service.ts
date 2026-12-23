@@ -18,7 +18,7 @@ import {
   DepositRenewalRunEntity,
   DepositRenewalRunDetailItem,
 } from './entities/deposit-renewal-run.entity';
-import { BankDepositRenewalScheduleEntity } from './entities/bank-deposit-renewal-schedule.entity';
+import { BranchDepositRenewalScheduleEntity } from './entities/branch-deposit-renewal-schedule.entity';
 import { BankEntity } from '../banks/entities/bank.entity';
 import { BranchEntity } from '../branches/entities/branch.entity';
 import { FeatureAccessService } from '../feature-access/feature-access.service';
@@ -32,7 +32,9 @@ import {
 import { getErrorMessage } from '../../common/utils/error-handler.util';
 import { BankingMessagesService } from '../message-templates/banking-messages.service';
 
-const bankCronName = (bankId: string) => `deposit-renewal-bank-${bankId}`;
+const branchCronName = (branchId: string) => `deposit-renewal-branch-${branchId}`;
+/** Default time a new branch's renewal job runs: daily at 02:00. */
+export const DEFAULT_RENEWAL_SCHEDULE = { hour: 2, minute: 0 };
 // Reuses the SAME 'bank-job-scheduling' Feature Access key as interest
 // crediting — both are "can this bank run its own scheduled jobs" and a
 // platform operator that disables job scheduling for a bank means both, not
@@ -114,8 +116,8 @@ export class DepositRenewalService implements OnModuleInit {
     private readonly productRepo: Repository<AccountProductEntity>,
     @InjectRepository(DepositRenewalRunEntity)
     private readonly runRepo: Repository<DepositRenewalRunEntity>,
-    @InjectRepository(BankDepositRenewalScheduleEntity)
-    private readonly bankScheduleRepo: Repository<BankDepositRenewalScheduleEntity>,
+    @InjectRepository(BranchDepositRenewalScheduleEntity)
+    private readonly branchScheduleRepo: Repository<BranchDepositRenewalScheduleEntity>,
     private readonly dataSource: DataSource,
     private readonly schedulerRegistry: SchedulerRegistry,
     private readonly featureAccess: FeatureAccessService,
@@ -125,33 +127,30 @@ export class DepositRenewalService implements OnModuleInit {
   ) {}
 
   async onModuleInit() {
-    // Tier B table — an unscoped boot-time read has no session variables
-    // set at all, so without this it silently sees zero rows once RLS is
-    // enforced and no bank-tier cron ever gets re-registered on restart.
-    const bankSchedules = await runAsPlatform(this.dataSource, () =>
-      this.bankScheduleRepo.find({ where: { isPaused: false } }),
+    // Tier B table — read with platform scope at boot. One cron per branch.
+    const schedules = await runAsPlatform(this.dataSource, () =>
+      this.branchScheduleRepo.find({ where: { isPaused: false } }),
     );
-    for (const s of bankSchedules) {
-      this.registerCron(
-        bankCronName(s.bankId),
-        s.frequency as JobFrequency,
-        s.hour,
-        s.minute,
-        () => {
-          this.executeCron(s.bankId).catch((e: unknown) =>
-            this.logger.error(
-              `[DEPOSIT_RENEWAL_CRON_FAILED] bank=${s.bankId} ${getErrorMessage(e)}`,
-            ),
-          );
-        },
-      );
-    }
+    for (const s of schedules) this.registerBranchCron(s.bankId, s.branchId, s.frequency as JobFrequency, s.hour, s.minute);
   }
 
-  private async executeCron(scopeBankId?: string) {
-    const result = await this.run('CRON', null, scopeBankId);
+  /** Scheduled runs that fall due together are run one after another. */
+  private cronQueue: Promise<void> = Promise.resolve();
+
+  private registerBranchCron(bankId: string, branchId: string, frequency: JobFrequency, hour: number, minute: number) {
+    this.registerCron(branchCronName(branchId), frequency, hour, minute, () => {
+      // One branch at a time: hundreds of branches share the default time,
+      // and running them together would swamp the database.
+      this.cronQueue = this.cronQueue.then(() => this.executeCron(bankId, branchId)).catch((e: unknown) =>
+        this.logger.error(`[DEPOSIT_RENEWAL_CRON_FAILED] branch=${branchId} ${getErrorMessage(e)}`),
+      );
+    });
+  }
+
+  private async executeCron(scopeBankId: string, scopeBranchId: string) {
+    const result = await this.run('CRON', null, scopeBankId, scopeBranchId);
     this.logger.log(
-      `[DEPOSIT_RENEWAL]${scopeBankId ? ` bank=${scopeBankId}` : ' platform'} ` +
+      `[DEPOSIT_RENEWAL] branch=${scopeBranchId} ` +
         `renewed: ${result.accountsRenewed}/${result.maturedAccountsChecked} ` +
         `(₹${result.totalInterestRealized.toFixed(2)} interest realized), errors: ${result.errors.length}`,
     );
@@ -190,21 +189,41 @@ export class DepositRenewalService implements OnModuleInit {
   // identical removal for the full rationale; deposit renewal is exclusively
   // each bank's own concern now.
 
-  async getBankSchedule(bankId: string): Promise<ScheduleState | null> {
-    const row = await this.bankScheduleRepo.findOne({ where: { bankId } });
-    return row
-      ? {
-          hour: row.hour,
-          minute: row.minute,
-          isPaused: row.isPaused,
-          frequency: row.frequency as JobFrequency,
-          notifyOnRenewal: row.notifyOnRenewal,
-        }
-      : null;
+  private toState(row: BranchDepositRenewalScheduleEntity): ScheduleState {
+    return {
+      hour: row.hour,
+      minute: row.minute,
+      isPaused: row.isPaused,
+      frequency: row.frequency as JobFrequency,
+      notifyOnRenewal: row.notifyOnRenewal,
+    };
   }
 
-  async setBankSchedule(
+  async getBranchSchedule(branchId: string): Promise<ScheduleState | null> {
+    const row = await this.branchScheduleRepo.findOne({ where: { branchId } });
+    return row ? this.toState(row) : null;
+  }
+
+  async listBankSchedules(bankId: string): Promise<(ScheduleState & { branchId: string })[]> {
+    const rows = await this.branchScheduleRepo.find({ where: { bankId } });
+    return rows.map((r) => ({ branchId: r.branchId, ...this.toState(r) }));
+  }
+
+  /** A new branch gets the job on by default (daily 02:00). No-op if it has one. */
+  async ensureBranchDefault(bankId: string, branchId: string, userId: string | null = null): Promise<void> {
+    const exists = await this.branchScheduleRepo.findOne({ where: { branchId } });
+    if (exists) return;
+    const row = this.branchScheduleRepo.create({
+      bankId, branchId, ...DEFAULT_RENEWAL_SCHEDULE, isPaused: false,
+      ...this.resolveParams(), createdBy: userId, updatedBy: userId,
+    });
+    await this.branchScheduleRepo.save(row);
+    this.registerBranchCron(bankId, branchId, row.frequency as JobFrequency, row.hour, row.minute);
+  }
+
+  async setBranchSchedule(
     bankId: string,
+    branchId: string,
     hour: number,
     minute: number,
     userId: string,
@@ -213,96 +232,37 @@ export class DepositRenewalService implements OnModuleInit {
     this.validateTime(hour, minute);
     const resolved = this.resolveParams(params);
     await this.assertBankFeatureAvailable(bankId);
-    let row = await this.bankScheduleRepo.findOne({ where: { bankId } });
-    if (row) {
-      row.hour = hour;
-      row.minute = minute;
-      row.isPaused = false;
-      row.updatedBy = userId;
-      row.frequency = resolved.frequency;
-      row.notifyOnRenewal = resolved.notifyOnRenewal;
-    } else {
-      row = this.bankScheduleRepo.create({
-        bankId,
-        hour,
-        minute,
-        isPaused: false,
-        createdBy: userId,
-        updatedBy: userId,
-        ...resolved,
-      });
-    }
-    await this.bankScheduleRepo.save(row);
-    this.registerCron(
-      bankCronName(bankId),
-      resolved.frequency,
-      hour,
-      minute,
-      () => {
-        this.executeCron(bankId).catch((e: unknown) =>
-          this.logger.error(
-            `[DEPOSIT_RENEWAL_CRON_FAILED] bank=${bankId} ${getErrorMessage(e)}`,
-          ),
-        );
-      },
-    );
-    this.logger.log(
-      `[DEPOSIT_RENEWAL] bank ${bankId} schedule set to ${hour}:${minute} (${resolved.frequency}) by ${userId}`,
-    );
+    let row = await this.branchScheduleRepo.findOne({ where: { branchId } });
+    if (row) Object.assign(row, { hour, minute, isPaused: false, updatedBy: userId, ...resolved });
+    else row = this.branchScheduleRepo.create({ bankId, branchId, hour, minute, isPaused: false, createdBy: userId, updatedBy: userId, ...resolved });
+    await this.branchScheduleRepo.save(row);
+    this.registerBranchCron(bankId, branchId, resolved.frequency, hour, minute);
+    this.logger.log(`[DEPOSIT_RENEWAL] branch ${branchId} schedule set to ${hour}:${minute} (${resolved.frequency}) by ${userId}`);
     return { hour, minute, isPaused: false, ...resolved };
   }
 
-  async setBankPaused(
-    bankId: string,
-    isPaused: boolean,
-    userId: string,
-  ): Promise<ScheduleState> {
-    const row = await this.bankScheduleRepo.findOne({ where: { bankId } });
+  async setBranchPaused(bankId: string, branchId: string, isPaused: boolean, userId: string): Promise<ScheduleState> {
+    const row = await this.branchScheduleRepo.findOne({ where: { branchId } });
     if (!row)
       throw new CodedBadRequestException(
         'SYSTEM_JOBS.NO_BANK_SCHEDULE_TO_PAUSE',
-        'No schedule exists for this bank to pause/resume — schedule one first.',
+        'No schedule exists for this branch to pause/resume — schedule one first.',
       );
     if (!isPaused) await this.assertBankFeatureAvailable(bankId);
     row.isPaused = isPaused;
     row.updatedBy = userId;
-    await this.bankScheduleRepo.save(row);
-    if (isPaused) this.unregisterCron(bankCronName(bankId));
-    else
-      this.registerCron(
-        bankCronName(bankId),
-        row.frequency as JobFrequency,
-        row.hour,
-        row.minute,
-        () => {
-          this.executeCron(bankId).catch((e: unknown) =>
-            this.logger.error(
-              `[DEPOSIT_RENEWAL_CRON_FAILED] bank=${bankId} ${getErrorMessage(e)}`,
-            ),
-          );
-        },
-      );
-    this.logger.log(
-      `[DEPOSIT_RENEWAL] bank ${bankId} schedule ${isPaused ? 'paused' : 'resumed'} by ${userId}`,
-    );
-    return {
-      hour: row.hour,
-      minute: row.minute,
-      isPaused,
-      frequency: row.frequency as JobFrequency,
-      notifyOnRenewal: row.notifyOnRenewal,
-    };
+    await this.branchScheduleRepo.save(row);
+    if (isPaused) this.unregisterCron(branchCronName(branchId));
+    else this.registerBranchCron(bankId, branchId, row.frequency as JobFrequency, row.hour, row.minute);
+    this.logger.log(`[DEPOSIT_RENEWAL] branch ${branchId} schedule ${isPaused ? 'paused' : 'resumed'} by ${userId}`);
+    return this.toState(row);
   }
 
-  async cancelBankSchedule(bankId: string, userId: string): Promise<void> {
-    await this.bankScheduleRepo.delete({ bankId });
-    this.unregisterCron(bankCronName(bankId));
-    this.logger.log(
-      `[DEPOSIT_RENEWAL] bank ${bankId} schedule cancelled by ${userId}`,
-    );
+  async cancelBranchSchedule(branchId: string, userId: string): Promise<void> {
+    await this.branchScheduleRepo.delete({ branchId });
+    this.unregisterCron(branchCronName(branchId));
+    this.logger.log(`[DEPOSIT_RENEWAL] branch ${branchId} schedule cancelled by ${userId}`);
   }
-
-  // ───────────────── Cron registry plumbing ─────────────────
 
   private registerCron(
     name: string,
@@ -379,6 +339,7 @@ export class DepositRenewalService implements OnModuleInit {
     triggeredBy: 'CRON' | 'MANUAL' = 'CRON',
     triggeredByUserId: string | null = null,
     scopeBankId?: string,
+    scopeBranchId?: string,
   ): Promise<DepositRenewalRunResult> {
     try {
       const now = new Date();
@@ -389,10 +350,10 @@ export class DepositRenewalService implements OnModuleInit {
       // getBankSchedule() reads a Tier B table — when this run() is
       // CRON-triggered there's no ambient request transaction, so wrap
       // explicitly (a no-op join if one's already active).
-      const params = scopeBankId
+      const params = scopeBankId && scopeBranchId
         ? ((await runAsPlatform(
             this.dataSource,
-            () => this.getBankSchedule(scopeBankId),
+            () => this.getBranchSchedule(scopeBranchId),
             scopeBankId,
           )) ?? this.resolveParams())
         : this.resolveParams();
@@ -482,6 +443,7 @@ export class DepositRenewalService implements OnModuleInit {
                   accountType: In(RENEWABLE_DEPOSIT_TYPES),
                   maturityDate: LessThanOrEqual(now),
                   bankId: id,
+                  ...(scopeBranchId ? { branchId: scopeBranchId } : {}),
                 },
                 relations: ['customer'],
               }),
@@ -616,12 +578,23 @@ export class DepositRenewalService implements OnModuleInit {
           }),
         ),
       ];
+      // A branch's own run records only that branch's row, and always one
+      // row (even when nothing was due) so its history lists every run.
+      const saveRows: Partial<DepositRenewalRunEntity>[] = scopeBranchId
+        ? [{
+            ...(byBranch.get(`${scopeBankId}|${scopeBranchId}`)?.totals ?? zeroTotals()),
+            bankId: scopeBankId ?? null,
+            branchId: scopeBranchId,
+            errors: branchErrors.get(`${scopeBankId}|${scopeBranchId}`) ?? [],
+            details: branchDetails.get(`${scopeBankId}|${scopeBranchId}`) ?? [],
+          }]
+        : rows;
       // Tier C, and the row set always mixes a bankId:null platform-total
       // row with per-bank/per-branch rows — needs platform_scope='on' for
       // the null-bankId row's WITH CHECK to pass.
       await runAsPlatform(this.dataSource, () =>
         this.runRepo.save(
-          rows.map((r) =>
+          saveRows.map((r) =>
             this.runRepo.create({
               ...r,
               runBatchId,

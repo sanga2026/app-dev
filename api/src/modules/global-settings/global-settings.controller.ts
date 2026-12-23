@@ -1,3 +1,4 @@
+import { OptionalJwtAuthGuard } from '../auth/guards/optional-jwt-auth.guard';
 // src/modules/global-settings/global-settings.controller.ts
 
 import {
@@ -10,6 +11,7 @@ import {
   UseGuards,
   HttpCode,
   HttpStatus,
+  Req,
 } from '@nestjs/common';
 import { GlobalSettingsService } from './global-settings.service';
 import { CreateSettingDto, UpdateSettingDto } from './dto/global-setting.dto';
@@ -20,14 +22,24 @@ import { PermissionsGuard } from '../access-control/guards/permissions.guard';
 import { RequirePermissions } from '../../common/decorators/require-permissions.decorator';
 import { codedMessage } from '../../common/utils/coded-message.util';
 
+/** Settings anyone may read before signing in. */
+const PUBLIC_SETTING_KEYS = new Set([
+  'SUPPORT_EMAIL', 'SUPPORT_PHONE', 'ABOUT_US', 'PLATFORM_LEGAL_NAME', 'PLATFORM_SIGNUP_ENABLED',
+  'DEFAULT_PAGE_SIZE', 'TABLE_PAGE_SIZES', 'SEARCH_SUGGESTIONS_LIMIT', 'MAX_UPLOAD_SIZE_MB',
+]);
+
 @Controller('global-settings')
 export class GlobalSettingsController {
   constructor(private readonly settingsService: GlobalSettingsService) {}
 
-  // 🌐 1. PUBLIC GET (Open to Angular App Initializer)
+  // Open to the app as it starts (before sign-in). Without a sign-in only the
+  // few display settings the sign-in pages need are given out; signed-in
+  // users get the rest (limits, lock-out count, log and billing settings).
   @Get()
-  async getAllSettings() {
-    const settings = await this.settingsService.getAllSettings();
+  @UseGuards(OptionalJwtAuthGuard)
+  async getAllSettings(@Req() req: any) {
+    const all = await this.settingsService.getAllSettings();
+    const settings = req.user ? all : Object.fromEntries(Object.entries(all ?? {}).filter(([k]) => PUBLIC_SETTING_KEYS.has(k)));
     return {
       success: true,
       ...codedMessage('GLOBAL_SETTINGS.RETRIEVED', 'Global settings retrieved successfully.'),

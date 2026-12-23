@@ -56,11 +56,20 @@ export class BankDeployment {
     name: string;
     isActive?: boolean;
     activatedAt?: Date | null;
+    suspendedForNonPaymentAt?: Date | null;
   }): void {
     if (!branch.activatedAt) {
       throw new CodedBadRequestException(
         'BRANCHES.NOT_YET_DEPLOYED',
         `'${branch.name}' has not been deployed yet. Complete its deploy checklist (staffing, plus a subscription deposit if this bank bills per-branch) before banking activities can begin there.`,
+        { name: branch.name },
+      );
+    }
+    if (!branch.isActive && branch.suspendedForNonPaymentAt) {
+      // Stopped for an unpaid bill (docs/plans.md): say so, and how to restart.
+      throw new CodedBadRequestException(
+        'BRANCHES.STOPPED_UNPAID',
+        `'${branch.name}' is stopped because its bill is unpaid. You can still view, print and pay; saving new work starts again as soon as the payment is recorded.`,
         { name: branch.name },
       );
     }
@@ -82,7 +91,7 @@ export class BankDeployment {
    */
   static assertBranchOperational(
     bank: { name: string; deploymentStatus?: BankDeploymentStatus | null; isActive?: boolean },
-    branch: { name: string; isActive?: boolean; activatedAt?: Date | null },
+    branch: { name: string; isActive?: boolean; activatedAt?: Date | null; suspendedForNonPaymentAt?: Date | null },
   ): void {
     this.assertDeployed(bank);
     this.assertActive(bank);

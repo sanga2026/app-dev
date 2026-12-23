@@ -1,9 +1,9 @@
 import { CodedBadRequestException } from '../utils/coded-exception.util';
 import { MulterOptions } from '@nestjs/platform-express/multer/interfaces/multer-options.interface';
 import { diskStorage } from 'multer';
-import { extname, join } from 'path';
+import { join } from 'path';
 import { randomUUID } from 'crypto';
-import { mkdirSync, unlink } from 'fs';
+import { mkdirSync, unlink, openSync, readSync, closeSync } from 'fs';
 
 // Images + PDFs only — every document-attachment use case in this app
 // (support tickets, KYC proofs, loan supporting documents, chat file shares)
@@ -69,7 +69,7 @@ export function buildUploadInterceptorOptions(
       // Never trust the original filename for the on-disk path — a fresh
       // random name plus the (validated) extension is the only thing written.
       filename: (_req, file, cb) =>
-        cb(null, `${randomUUID()}${extname(file.originalname).toLowerCase()}`),
+        cb(null, `${randomUUID()}${EXT_FOR_MIME[file.mimetype] ?? ''}`),
     }),
     limits: { fileSize: UPLOAD_HARD_CEILING_BYTES },
     fileFilter: (_req, file, cb) => {
@@ -116,7 +116,7 @@ export function buildDynamicContextUploadOptions(
         cb(null, dir);
       },
       filename: (_req, file, cb) =>
-        cb(null, `${randomUUID()}${extname(file.originalname).toLowerCase()}`),
+        cb(null, `${randomUUID()}${EXT_FOR_MIME[file.mimetype] ?? ''}`),
     }),
     limits: { fileSize: UPLOAD_HARD_CEILING_BYTES },
     fileFilter: (_req, file, cb) => {
@@ -179,6 +179,29 @@ export async function resolveMaxUploadBytes(settingsSource: {
  * and deletes the now-rejected file so a stricter-than-default setting never
  * leaves orphaned uploads behind.
  */
+/** Saved files take their extension from the checked type, never from the uploader's name. */
+const EXT_FOR_MIME: Record<string, string> = {
+  'image/png': '.png', 'image/jpeg': '.jpg', 'image/webp': '.webp', 'image/gif': '.gif', 'application/pdf': '.pdf',
+};
+
+/** True when the file's first bytes are really the type the browser claimed. */
+function contentMatches(path: string, mime: string): boolean {
+  let b: Buffer;
+  try {
+    const fd = openSync(path, 'r');
+    try { b = Buffer.alloc(12); readSync(fd, b, 0, 12, 0); } finally { closeSync(fd); }
+  } catch { return false; }
+  const hex = b.toString('hex');
+  switch (mime) {
+    case 'image/png': return hex.startsWith('89504e470d0a1a0a');
+    case 'image/jpeg': return hex.startsWith('ffd8ff');
+    case 'image/gif': return b.toString('ascii', 0, 6) === 'GIF87a' || b.toString('ascii', 0, 6) === 'GIF89a';
+    case 'image/webp': return b.toString('ascii', 0, 4) === 'RIFF' && b.toString('ascii', 8, 12) === 'WEBP';
+    case 'application/pdf': return b.toString('ascii', 0, 5) === '%PDF-';
+    default: return false;
+  }
+}
+
 export function assertWithinUploadLimit(
   file: Express.Multer.File,
   maxBytes: number,
@@ -190,6 +213,14 @@ export function assertWithinUploadLimit(
       'UPLOADS.FILE_TOO_LARGE',
       `File exceeds the maximum allowed size of ${maxMb}MB.`,
       { maxMb },
+    );
+  }
+  // A renamed file (script, page, program) claiming to be an image or PDF is refused.
+  if (file.path && !contentMatches(file.path, file.mimetype)) {
+    unlink(file.path, () => {});
+    throw new CodedBadRequestException(
+      'UPLOADS.CONTENT_MISMATCH',
+      'This file is not a real PNG, JPEG, WEBP, GIF image or PDF. Please choose the original file.',
     );
   }
 }

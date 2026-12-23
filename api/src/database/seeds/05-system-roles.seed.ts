@@ -150,18 +150,22 @@ const NAV_PLATFORM = {
 // Branch Manager's nav already hides them, rather than cluttering the sidebar
 // with a tab that does nothing. custom-fields stays visible: Bank Admin has
 // full CRUD there (bank-scoped custom fields are actually theirs to manage).
+// Bank tier = administration only (2026-12-23): customers, loans, accounts,
+// ledger, investments, reports and billing are worked in the branches. The
+// Bank Admin still READS branch data (Branches > a branch), and My Tasks
+// still lists loans/KYC/vouchers escalated to the bank.
 const NAV_BANK = {
   banks: true,
-  'general-ledger': true,
-  investments: true,
+  'general-ledger': false,
+  investments: false,
   'bank-management': false,
   'bank-profile': true,
   branches: true,
-  customers: true,
-  accounting: true,
+  customers: false,
+  accounting: false,
   users: true,
-  loans: true,
-  'loan-approval-limits': true,
+  loans: false,
+  'loan-approval-limits': false,
   roles: true,
   geography: false,
   currencies: false,
@@ -172,8 +176,10 @@ const NAV_BANK = {
   'document-templates': true,
   'message-templates': true,
   tickets: true,
-  billing: true,
-  'system-jobs': true,
+  billing: false,
+  reports: false,
+  // System Jobs are branch-only (2026-12-23).
+  'system-jobs': false,
   'system-logs': true,
   // System page (licence, updates, backups) — Bank Admin only sees it on an on-premise installation.
   'system-maintenance': true,
@@ -209,6 +215,7 @@ const NAV_BRANCH_MGR = {
   'custom-fields': false,
   tickets: true,
   billing: true,
+  'system-jobs': true,
   'system-logs': true,
   'record-locks': true,
   // "Access Requests" — this branch's own support-access queue (only
@@ -302,8 +309,18 @@ const NAV_KYC_OFFICER = {
 // bank/branch/customer/loan/accounting/user/role visibility at all, unlike
 // Platform Owner's read-only oversight into those.
 const NAV_SUPPORT = {
-  banks: false,
-  'bank-management': false,
+  dashboard: true,
+  // Banks list and each bank's page (profile, status, lifecycle) — never
+  // its bills: the Subscription tab and every money route need
+  // platform-billing.
+  banks: true,
+  'bank-management': true,
+  'billing-overview': false,
+  'subscription-plans': false,
+  promotions: false,
+  'platform-customers': true,
+  'system-logs': true,
+  'support-access': true,
   'bank-profile': false,
   branches: false,
   customers: false,
@@ -322,6 +339,36 @@ const NAV_SUPPORT = {
   'document-templates': false,
   'message-templates': false,
   tickets: true,
+  billing: false,
+};
+
+// Platform Billing: bills, payments, collections and follow-ups only.
+const NAV_BILLING = {
+  dashboard: true,
+  banks: true,
+  'bank-management': true,
+  'billing-overview': true,
+  'subscription-plans': true,
+  promotions: true,
+  'platform-customers': true,
+  tickets: true,
+  branches: false,
+  customers: false,
+  accounting: false,
+  users: false,
+  loans: false,
+  'loan-approval-limits': false,
+  roles: false,
+  geography: false,
+  currencies: false,
+  'master-data': false,
+  'gl-catalogue': false,
+  messages: false,
+  'custom-fields': false,
+  'account-products': false,
+  'document-templates': false,
+  'message-templates': false,
+  'system-logs': false,
   billing: false,
 };
 
@@ -351,6 +398,8 @@ export async function seedSystemRoles() {
         // for any tenant role, unlike `banks` itself which Bank Admin/
         // Auditor/Branch roles get some visibility into.
         'subscription-plans': FULL_ACCESS,
+        // Bills, payments, refunds, revenue, reminders (PlatformMoney routes).
+        'platform-billing': FULL_ACCESS,
         promotions: FULL_ACCESS,
         'feature-access': FULL_ACCESS,
         'system-jobs': FULL_ACCESS,
@@ -456,10 +505,9 @@ export async function seedSystemRoles() {
         // add-comment endpoint (a reply is modeled as a create too). Full
         // delete so a mistaken/spam ticket can be purged.
         tickets: { read: true, create: true, update: true, delete: true },
-        // The platform team has no bankId, and chat is strictly a same-bank
-        // staff channel (branch/bank users only) — no 'chat' key at all means
-        // PermissionsGuard denies it outright, which is the correct behavior
-        // here rather than granting then having ChatService redundantly refuse.
+        // Chat with the platform team and with bank staff who reach out to
+        // support (ChatService only shows conversations this user is in).
+        chat: { read: true, create: true, update: true, delete: true },
         // Onboarding/managing Support staff accounts — the actual API calls
         // the Support Team screen makes (GET/POST /users) are gated by the
         // 'users' permission above; this key only gates the frontend route.
@@ -487,12 +535,15 @@ export async function seedSystemRoles() {
         navigation: NAV_SUPPORT,
         hierarchy: { platformIdentity: true },
         platform: NO_ACCESS,
-        banks: NO_ACCESS,
+        // View banks and their status to help them; no changes, no bills.
+        banks: READ_ONLY,
+        'platform-billing': NO_ACCESS,
         'subscription-plans': NO_ACCESS,
         promotions: NO_ACCESS,
         'feature-access': NO_ACCESS,
         'system-jobs': NO_ACCESS,
-        'system-logs': NO_ACCESS,
+        // Support works the error list like tickets: read, assign, resolve.
+        'system-logs': { read: true, update: true },
         'system-maintenance': NO_ACCESS,
         'platform-customers': READ_ONLY,
         'record-locks': NO_ACCESS,
@@ -537,8 +588,64 @@ export async function seedSystemRoles() {
           delete: true,
           agent: true,
         },
-        // No 'chat' key — same reasoning as Platform Owner: no bankId, and chat is
-        // a same-bank staff channel only.
+        // Platform support answers bank staff in chat (see docs/chat.md).
+        chat: { read: true, create: true, update: true, delete: true },
+        // May ask a bank for a time-boxed look at its screens (the bank approves).
+        'support-access': { read: true, create: true, update: true, delete: false, changepassword: false },
+      },
+    },
+    {
+      role: UserRole.PLATFORM_BILLING,
+      name: 'Platform Billing',
+      description:
+        "Runs billing and collections: every bank's and branch's bills, payments, refunds, reminders and revenue, and follows up with banks in chat or tickets. Sees plans (read-only) and runs promotions. No platform set-up, no users or roles, and never any customer, account, loan or ledger data. Only a Platform Owner can create this account.",
+      bankId: null,
+      isSystemRole: true,
+      isActive: true,
+      permissions: {
+        navigation: NAV_BILLING,
+        hierarchy: { platformIdentity: true },
+        platform: NO_ACCESS,
+        'platform-billing': FULL_ACCESS,
+        // Banks list and pages, read-only; bills come through platform-billing.
+        banks: READ_ONLY,
+        'subscription-plans': READ_ONLY,
+        promotions: READ_WRITE,
+        'feature-access': NO_ACCESS,
+        'system-jobs': NO_ACCESS,
+        'system-logs': NO_ACCESS,
+        'system-maintenance': NO_ACCESS,
+        'platform-customers': READ_ONLY,
+        'record-locks': NO_ACCESS,
+        'working-date': NO_ACCESS,
+        branches: NO_ACCESS,
+        customers: NO_ACCESS,
+        loans: NO_ACCESS,
+        'loan-approval-limits': NO_ACCESS,
+        'bank-products': NO_ACCESS,
+        'account-products': NO_ACCESS,
+        'document-templates': NO_ACCESS,
+        'message-templates': NO_ACCESS,
+        'help-articles': READ_ONLY,
+        accounting: NO_ACCESS,
+        users: NO_ACCESS,
+        roles: NO_ACCESS,
+        geography: NO_ACCESS,
+        currencies: READ_ONLY,
+        'master-data': NO_ACCESS,
+        'gl-catalogue': NO_ACCESS,
+        messages: NO_ACCESS,
+        'number-ranges': NO_ACCESS,
+        'custom-fields': NO_ACCESS,
+        audit: NO_ACCESS,
+        'global-settings': NO_ACCESS,
+        reports: NO_ACCESS,
+        dashboard: READ_ONLY,
+        notifications: { read: true },
+        // Billing questions come in as tickets: read and reply, not assigned work.
+        tickets: { read: true, create: true, update: true, delete: false },
+        // Payment follow-ups with bank admins and branch managers.
+        chat: { read: true, create: true, update: true, delete: true },
       },
     },
     {
@@ -561,7 +668,8 @@ export async function seedSystemRoles() {
         // at all. Gated additionally by the 'system-jobs' Feature Access
         // flag (a Platform Owner can exclude a specific bank from scheduling
         // their own job) — see InterestCreditingService.assertBankFeatureAvailable.
-        'system-jobs': { read: true, create: true, update: true, delete: true },
+        // Jobs run per branch, scheduled by the branch manager only.
+        'system-jobs': NO_ACCESS,
         // Sees their own bank's system logs (plus branch-level rows below
         // it and any platform-wide/global event) — read + mark-resolved
         // only, logs are system-generated, never manually created/deleted.
@@ -574,15 +682,15 @@ export async function seedSystemRoles() {
         branches: { read: true, create: true, update: true, delete: false },
         customers: {
           read: true,
-          create: true,
-          update: true,
+          // View only on branch data. approve/reject stay: KYC that no
+          // branch approver can take is escalated to the bank.
+          create: false,
+          update: false,
           delete: false,
           export: true,
           approve: true,
           reject: true,
-          // resubmitKyc: true — may correct a rejected customer's details and
-          // send them back for another review (CustomersService.resubmitKyc()).
-          resubmitKyc: true,
+          resubmitKyc: false,
         },
         // bankWideApprover: true — blanket loan-approval authority across the
         // whole bank regardless of branch-level LoanApprovalLimitEntity config
@@ -592,29 +700,24 @@ export async function seedSystemRoles() {
         // correct a disbursed loan's own interestRate/penalInterestRate/
         // accrual settings/dueDate (see AccountsService.updateLoanTerms()'s
         // doc comment).
+        // View only on branch loans. approve/reject + bankWideApprover
+        // stay: a loan above every branch approver's limit goes to the bank.
         loans: {
           read: true,
-          create: true,
-          update: true,
+          create: false,
+          update: false,
           approve: true,
-          disburse: true,
-          repay: true,
+          disburse: false,
+          repay: false,
           reject: true,
           delete: false,
           bankWideApprover: true,
-          editTerms: true,
-          // withdraw — a maker may take their own PENDING application
-          // back before anyone has acted on it.
-          withdraw: true,
-          // resubmit — send a rejected/withdrawn application back for
-          // another look once it has been corrected. Granted wherever
-          // 'create' is, exactly as customers.resubmitKyc is: correcting and
-          // re-raising is maker work. It stays its OWN action so a bank that
-          // wants the corrector and the re-raiser to be different people can
-          // revoke it without touching anything else.
-          resubmit: true,
+          editTerms: false,
+          withdraw: false,
+          resubmit: false,
         },
-        'loan-approval-limits': FULL_ACCESS,
+        // Each branch manager keeps their own approver list.
+        'loan-approval-limits': READ_ONLY,
         'bank-products': {
           read: true,
           create: true,
@@ -659,27 +762,30 @@ export async function seedSystemRoles() {
         // an erroneous CLOSED zero-balance account — the highest bank-level authority.
         // reverse: true — Bank Admin is one of the two roles trusted to undo a
         // mistakenly-posted transaction (see reverseTransaction()'s doc comment).
-        accounting: { read: true, create: true, update: true, delete: true, reverse: true, editConfig: true, transfer: true },
+        // View only: deposits, withdrawals, reversals are branch work.
+        accounting: { read: true, create: false, update: false, delete: false, reverse: false, editConfig: false, transfer: false },
         // The society's own books. Bank Admin holds the lot, including the two
         // that decide what every future statement says (manageChart) and when
         // the books stop being editable (closePeriod) — both squarely a bank
         // officer's call, not a branch one.
         'general-ledger': {
-          read: true, manageChart: true, postVoucher: true,
-          reverseEntry: true, reconcile: true, closePeriod: true,
-          approveVoucher: true, openBooks: true,
+          // Chart of accounts and year closing stay bank decisions; posting,
+          // reversing, reconciling and opening books are branch work.
+          read: true, manageChart: true, postVoucher: false,
+          reverseEntry: false, reconcile: false, closePeriod: true,
+          approveVoucher: true, openBooks: false,
           // Year-end adjustments: the branch manager raises them, a bank
           // officer passes them (unless the bank names other approvers).
           adjustEntries: false, approveAdjustment: true,
           // Banking the cash is a branch job, but a bank officer needs it
           // to correct or stand in for one.
-          bankTransfer: true,
+          bankTransfer: false,
           // Little use to someone who can simply create the head, but it
           // costs nothing and lets a bank officer raise one on a branch's
           // behalf while they are on the telephone with them.
-          requestHead: true,
+          requestHead: false,
         },
-        investments: { read: true, create: true, update: true, delete: true },
+        investments: READ_ONLY,
         audit: { read: true, create: false, update: false, delete: false },
         'global-settings': NO_ACCESS,
         reports: { read: true, export: true },
@@ -780,7 +886,7 @@ export async function seedSystemRoles() {
         'subscription-plans': NO_ACCESS,
         promotions: NO_ACCESS,
         'feature-access': NO_ACCESS,
-        'system-jobs': NO_ACCESS,
+        'system-jobs': { read: true, create: true, update: true, delete: true },
         // L3 leader — sees their own branch's system logs (plus any
         // bank-level or platform-wide/global event above it). Read +
         // mark-resolved only, same as Bank Admin.

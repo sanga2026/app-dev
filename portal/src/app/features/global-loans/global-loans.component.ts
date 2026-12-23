@@ -1,8 +1,12 @@
+import { CustomFieldsInputsComponent } from '../../shared/components/custom-fields/custom-fields-inputs/custom-fields-inputs.component';
+import { activeDefs, buildCustomFieldsGroup, customFieldsPayload } from '../../shared/components/custom-fields/custom-fields.util';
+import { CustomFieldsService } from '../../shared/services/custom-fields.service';
+import { CustomFieldDefinition } from '../../shared/models/custom-field.model';
 import {
   Component, Input, OnInit, OnDestroy, inject, ChangeDetectorRef, ChangeDetectionStrategy,
 } from '@angular/core';
 import { CommonModule } from '@angular/common';
-import { FormsModule, ReactiveFormsModule, FormArray, FormBuilder } from '@angular/forms';
+import { FormsModule, ReactiveFormsModule, FormArray, FormBuilder, FormGroup } from '@angular/forms';
 import { Router, ActivatedRoute, RouterModule } from '@angular/router';
 import { HttpClient, HttpParams } from '@angular/common/http';
 import { Subject } from 'rxjs';
@@ -44,7 +48,8 @@ import { TransliterationService } from '../../core/services/transliteration.serv
 @Component({
   selector: 'app-global-loans',
   standalone: true,
-  imports: [CommonModule, FormsModule, ReactiveFormsModule, TranslateModule, RouterModule, HasPermissionDirective, InfiniteScrollDirective, LoadingSkeletonComponent, BankFilterComponent, BranchFilterComponent, AttachmentPickerComponent, RecordCountComponent, SearchSelectComponent, TenureOrDateInputComponent, ButtonComponent, ModalShellComponent, LoanGuarantorsInputComponent],
+  imports: [
+    CustomFieldsInputsComponent,CommonModule, FormsModule, ReactiveFormsModule, TranslateModule, RouterModule, HasPermissionDirective, InfiniteScrollDirective, LoadingSkeletonComponent, BankFilterComponent, BranchFilterComponent, AttachmentPickerComponent, RecordCountComponent, SearchSelectComponent, TenureOrDateInputComponent, ButtonComponent, ModalShellComponent, LoanGuarantorsInputComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './global-loans.component.html',
 })
@@ -79,6 +84,7 @@ export class GlobalLoansComponent implements OnInit, OnDestroy {
   private globalSettings = inject(GlobalSettingsService);
   readonly cdr = inject(ChangeDetectorRef);
   private fb = inject(FormBuilder);
+  private customFieldsSvc = inject(CustomFieldsService);
   private destroy$ = new Subject<void>();
   private searchSubject = new Subject<string>();
   private customerSearch$ = new Subject<string>();
@@ -492,8 +498,24 @@ export class GlobalLoansComponent implements OnInit, OnDestroy {
       });
   }
 
+  // The customer's bank's own custom fields for loans.
+  loanCustomDefs: CustomFieldDefinition[] = [];
+  loanCustomGroup: FormGroup | null = null;
+  private loadLoanCustomFields(bankId: string | null) {
+    this.loanCustomDefs = []; this.loanCustomGroup = null;
+    if (!bankId) return;
+    this.customFieldsSvc.getAll('LOAN').pipe(takeUntil(this.destroy$)).subscribe({
+      next: (defs) => {
+        this.loanCustomDefs = activeDefs((defs ?? []).filter((d) => d.bankId === null || d.bankId === bankId));
+        this.loanCustomGroup = this.loanCustomDefs.length ? buildCustomFieldsGroup(this.fb, this.loanCustomDefs) : null;
+        this.cdr.detectChanges();
+      },
+    });
+  }
+
   selectCustomer(c: any) {
     this.selectedCustomer = c;
+    this.loadLoanCustomFields(c?.bankId ?? null);
     this.customerResults = [];
     // Guarantor names follow the customer's branch's data entry setting.
     this.translit.useBranch(c.branchId ?? null);
@@ -628,10 +650,18 @@ export class GlobalLoansComponent implements OnInit, OnDestroy {
 
   submitLoan() {
     if (!this.canSubmit() || !this.selectedCustomer) return;
+    if (this.loanCustomGroup?.invalid) {
+      this.loanCustomGroup.markAllAsTouched();
+      this.createError = this.translate.instant('CUSTOM_FIELD_INPUTS.FIX_ERRORS');
+      this.cdr.detectChanges();
+      return;
+    }
     this.isSubmitting = true;
     this.createError = null;
 
+    const loanCustom = this.loanCustomGroup ? customFieldsPayload(this.loanCustomDefs, this.loanCustomGroup.getRawValue()) : {};
     const payload: any = {
+      ...(Object.keys(loanCustom).length ? { customFields: loanCustom } : {}),
       customerId: this.selectedCustomer.id,
       bankId: this.selectedCustomer.bankId,
       branchId: this.selectedCustomer.branchId,

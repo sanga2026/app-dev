@@ -112,7 +112,7 @@ On the platform's **Subscription Plans** page, click a plan's name or **Banks on
 
 - Bills are raised at the end of each period: the plan price, plus branches, users and messages above what the plan includes, minus any discount.
 - Reminders go out in the app, by email and by SMS: 7 days and 1 day before the due date, on the day, and every day while overdue.
-- A bill still unpaid 5 days after its due date suspends the bank. Recording the payment switches it back on.
+- A bill still unpaid **the day after** its pay-by date stops the branch (grace period default 0 days, set in Platform Settings). Recording the payment opens it again. How payments are made and recorded: [payments.md](payments.md).
 - Paying a bill moves the next due date one period on, and never past a planned change's start.
 
 ### Paying later without stopping the service
@@ -124,7 +124,7 @@ Billing always happens at the period end. The date the bank must **pay by** can 
   required). It ends automatically once the bill is paid.
 - Pay-by = the later of (period end + terms) and the extra-time date.
 - Reminders (7 days, 1 day, on the day, daily overdue), "overdue" on the plan's bank list and
-  the automatic suspension (5 days after pay-by) all follow the pay-by date.
+  the automatic stop (the day after pay-by, unless a grace period is set) all follow the pay-by date.
 - Giving time to a bank suspended for non-payment switches it back on.
 - Platform only: **Change pay-by date** on the bank's Billing tab (Review, then Save).
   `PATCH /banks/:id/subscription/payment-terms` `{ paymentTermsDays?, extendUntil?, reason }`;
@@ -263,3 +263,7 @@ part payments are added together. Banks subscribed before deposits had an amount
 - Fixed: a branch checklist showed a green tick next to "No subscription plan assigned yet".
 - Branch billing routes (overview, subscription, payment status, plan change, payments, bills) now use the `banks` read permission, so the platform reaches them without a support-access grant; each route still checks who may see or act.
 - Tests: m29-branch-plans 46/46, m30-conversion 13/13, s55 screen test 14/14 with screenshots.
+
+### 2026-12-20 (evening): payments and dashboards
+- See [payments.md](payments.md): online switch, payments per bill with their mode, branch
+  invoices, no grace period by default, billing notice, bank and platform dashboards.

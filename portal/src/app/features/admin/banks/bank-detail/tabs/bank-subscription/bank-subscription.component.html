@@ -36,7 +36,7 @@
   <!-- Each branch pays on its own plan: head office and the platform see
        every branch's plan and bill here; head office can pay for a branch. -->
   <app-branch-plans-overview *ngIf="bank?.id && !isBranchScoped && (isPlatformScoped() || isBankOwnUser())"
-                             [bankId]="bank.id" [canPay]="!isPlatformScoped() && isBankOwnUser()"></app-branch-plans-overview>
+                             [bankId]="bank.id" [canPay]="!isPlatformScoped() && isBankOwnUser()" [canManageOffers]="isPlatformScoped()"></app-branch-plans-overview>
 
   <!-- A bank plan from before branch plans: it runs to its period end, then each branch carries on on its own plan -->
   <div *ngIf="!isLoading && detail?.subscription?.endsAt as ends" class="p-3 rounded-xl border border-blue-200 dark:border-blue-900/40 bg-blue-50/60 dark:bg-blue-900/10 text-xs text-blue-800 dark:text-blue-200" data-testid="bank-plan-ends">

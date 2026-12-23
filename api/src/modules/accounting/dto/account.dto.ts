@@ -237,6 +237,11 @@ export class CreateAccountDto {
   @IsOptional()
   @IsObject()
   metadata?: Record<string, any>;
+  /** The bank's own custom fields: { fieldKey: value }. Checked against
+   *  the bank's field list by CustomFieldsService. */
+  @IsOptional()
+  @IsObject()
+  customFields?: Record<string, any>;
 }
 
 export class UpdateAccountDto {
@@ -315,8 +320,7 @@ export class UpdateAccountDto {
 
   @IsOptional()
   @IsObject()
-  metadata?: Record<string, any>;
-}
+  metadata?: Record<string, any>;}
 
 export class UpdateAccountStatusDto {
   @IsEnum(AccountStatus, {

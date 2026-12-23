@@ -496,7 +496,7 @@
     "TRANSACTIONS": "Transactions",
     "BANKS": "Banks",
     "SUBSCRIPTION_PLANS": "Subscription Plans",
-    "PROMOTIONS": "Promotions",
+    "PROMOTIONS": "Offers",
     "FEATURE_ACCESS": "Feature Access",
     "BRANCHES": "Branches",
     "CUSTOMERS": "Customers",
@@ -520,7 +520,6 @@
     "NUMBER_RANGES": "Number Ranges",
     "REPORTS": "Reports",
     "ROLES": "Roles",
-    "SUPPORT_TEAM": "Support Team",
     "PLATFORM_SETTINGS": "Platform Settings",
     "SYSTEM_JOBS": "System Jobs",
     "SYSTEM_LOGS": "System Logs",
@@ -547,7 +546,8 @@
       "SETUP": "Shared set-up",
       "ACCESS": "Users & roles",
       "BANK_DATA": "Bank records",
-      "SYSTEM": "System"
+      "SYSTEM": "System",
+      "YOUR_BANK": "Your bank"
     },
     "HELP": "Help",
     "PLATFORM_PAYMENTS": "Payments"
@@ -562,7 +562,7 @@
     "DROP_HINT": "Drop it here or click to browse"
   },
   "CHAT": {
-    "TITLE": "Messages",
+    "TITLE": "Chat",
     "SEARCH_COLLEAGUES": "Search colleagues...",
     "NO_COLLEAGUES": "No colleagues to chat with yet.",
     "SAY_HELLO": "Say hello 👋",
@@ -577,7 +577,7 @@
     "SEND_ON_ENTER": "Press Enter to Send",
     "SEND_ON_ENTER_HINT": "When off, Enter adds a new line — use the send button instead.",
     "FAVORITES": "Favorites",
-    "NO_FAVORITES": "Star a colleague to pin them here.",
+    "NO_FAVORITES": "Star a person to pin your chat with them here.",
     "CHATS": "Chats",
     "FAVORITE": "Add to favorites",
     "UNFAVORITE": "Remove from favorites",
@@ -601,6 +601,85 @@
         "POP": "Pop",
         "DING": "Ding"
       }
+    },
+    "BACK": "Back",
+    "YOU": "You",
+    "SEND": "Send",
+    "ATTACH": "Attach files",
+    "TABS": {
+      "CHATS": "Chats",
+      "TEAMS": "Teams",
+      "PEOPLE": "People"
+    },
+    "SEARCH_CHATS": "Search chats...",
+    "SEARCH_TEAMS": "Search teams...",
+    "SEARCH_PEOPLE": "Search people...",
+    "NO_CHATS": "No chats yet.",
+    "START_CHAT": "Start a chat",
+    "NO_MATCH": "Nothing matches your search.",
+    "TEAM_NO_MESSAGES": "No messages yet",
+    "PLATFORM_SUPPORT": "Platform support",
+    "SUPPORT_BADGE": "Support",
+    "GROUP_BANK": "Your bank",
+    "GROUP_PLATFORM": "Platform support",
+    "GROUP_PLATFORM_HINT": "Write to the platform team when you need urgent help.",
+    "GROUP_BANK_PARTNERS": "Bank staff who wrote to you",
+    "GROUP_PLATFORM_TEAM": "Platform team",
+    "REPLY": "Reply",
+    "FORWARD": "Forward",
+    "FORWARDED": "Forwarded",
+    "REPLYING_TO": "Replying to {{name}}",
+    "FORWARD_PICKED": "{{count}} of {{max}} chosen",
+    "FORWARDED_TO": "Forwarded to {{count}} chat(s).",
+    "RECENT_CHATS": "Recent chats",
+    "DELETE_ASK": "Delete?",
+    "ERROR_GENERIC": "Something went wrong. Please try again.",
+    "EVENT": {
+      "CREATED": "{{actor}} created the team \"{{name}}\"",
+      "ADDED": "{{actor}} added {{names}}",
+      "REMOVED": "{{actor}} removed {{name}}",
+      "LEFT": "{{name}} left the team",
+      "LEFT_NEW_OWNER": "{{name}} left the team; {{owner}} is now the organiser",
+      "RENAMED": "{{actor}} renamed the team to \"{{name}}\"",
+      "OWNER": "{{actor}} made {{name}} the organiser"
+    },
+    "TEAM": {
+      "NEW": "New team",
+      "NEW_SHORT": "New",
+      "NONE": "No teams yet. Create one to chat with several people at once.",
+      "NAME": "Team name",
+      "NAME_PLACEHOLDER": "e.g. Loan desk",
+      "DESCRIPTION": "Description",
+      "MEMBERS": "Members",
+      "WHO_BANK": "Anyone at your bank, and platform support.",
+      "WHO_PLATFORM": "People of the platform team.",
+      "YOU_ORGANISE": "You will be the organiser.",
+      "CREATE": "Create team",
+      "DETAILS": "Team details",
+      "MEMBER_COUNT": "{{count}} members",
+      "NO_DESCRIPTION": "No description",
+      "RENAME": "Rename",
+      "ADD_PEOPLE": "Add people",
+      "ADD_COUNT": "Add {{count}}",
+      "ALREADY_IN": "Already in the team",
+      "ORGANISER": "Organiser",
+      "MAKE_ORGANISER": "Make organiser",
+      "REMOVE": "Remove from team",
+      "ONLY_ORGANISER_HINT": "Only the organiser can rename the team and add or remove people.",
+      "LEAVE": "Leave team",
+      "DELETE": "Delete team",
+      "LEAVE_CONFIRM": "Leave \"{{team}}\"? You will stop getting its messages.",
+      "LEAVE_CONFIRM_OWNER": "Leave \"{{team}}\"? The longest-standing member becomes the organiser.",
+      "DELETE_CONFIRM": "Delete \"{{team}}\" and all its messages for everyone? This cannot be undone.",
+      "REMOVE_CONFIRM": "Remove {{name}} from the team?",
+      "OWNER_CONFIRM": "Make {{name}} the organiser? You become a member.",
+      "CONFIRM_LEAVE": "Leave",
+      "CONFIRM_DELETE": "Delete",
+      "CONFIRM_REMOVE": "Remove",
+      "CONFIRM_OWNER": "Make organiser",
+      "DELETED": "Team deleted.",
+      "LEFT": "You left the team.",
+      "REMOVED_YOU": "You are no longer in that team."
     }
   },
   "NOTIFICATIONS": {
@@ -769,54 +848,6 @@
     "OFFLINE_MAX_DAYS_TITLE": "Offline counter limit",
     "OFFLINE_MAX_DAYS_DESC": "How many days after their last sign-in branch staff can keep taking money in with no internet (1–14).",
     "OFFLINE_MAX_DAYS_HINT": "Staff can take deposits, pigmy collections and loan repayments offline for {{days}} day(s) after signing in. Entries older than that go to a manager's review instead of posting."
-  },
-  "SUPPORT_TEAM": {
-    "TITLE": "Support Team",
-    "SUBTITLE": "Platform-wide agents who handle the support ticket queue and maintain global reference data. Tickets auto-assign to whoever has the fewest open right now.",
-    "ADD_BUTTON": "Add Support Staff",
-    "SEARCH_PLACEHOLDER": "Search by name or email...",
-    "TABLE": {
-      "AGENT": "Agent",
-      "CONTACT": "Contact",
-      "STAFF_ID": "Staff ID",
-      "STATUS": "Status"
-    },
-    "EMPTY": {
-      "TITLE": "No Support agents yet",
-      "NO_MATCH": "Try a different search term",
-      "NO_AGENTS": "Add your first Support agent using the button above"
-    },
-    "MODAL": {
-      "TITLE": "Add Support Staff",
-      "SUBTITLE": "Creates a platform-wide Support agent — sees tickets from every bank.",
-      "SUBMIT": "Create Agent",
-      "PASSWORD_HINT": "Share this securely. The agent should change it on first login.",
-      "SCOPE_NOTE": "Support agents are platform-scoped, not tied to any bank or branch. This role can only be assigned here — it never appears in a bank's own user-onboarding role picker."
-    },
-    "CONFIRM": {
-      "DISABLE_TITLE": "Deactivate agent?",
-      "DISABLE_BUTTON": "Yes, Deactivate",
-      "DISABLE_BODY": "Are you sure you want to deactivate {{name}}? They will lose access immediately and stop receiving new ticket assignments.",
-      "ENABLE_TITLE": "Activate agent?",
-      "ENABLE_BUTTON": "Yes, Activate",
-      "ENABLE_BODY": "Are you sure you want to activate {{name}}?",
-      "DELETE_TITLE": "Delete agent?",
-      "DELETE_BUTTON": "Yes, Delete",
-      "DELETE_BODY": "Are you sure you want to permanently delete {{name}}? This cannot be undone."
-    },
-    "TOASTS": {
-      "CREATED_TITLE": "Agent Created",
-      "CREATED": "Support agent onboarded successfully.",
-      "CREATE_FAILED_TITLE": "Could Not Create Agent",
-      "CREATE_FAILED": "Something went wrong — please try again.",
-      "ROLE_NOT_FOUND": "Could not find the Platform Support role. Try reloading the page.",
-      "UPDATED_TITLE": "Updated",
-      "ACTIVATED": "activated",
-      "DEACTIVATED": "deactivated",
-      "DELETED_TITLE": "Deleted",
-      "DELETED": "Support agent deleted.",
-      "OPERATION_FAILED": "Operation failed. Please try again."
-    }
   },
   "ACCOUNT_PRODUCT_DETAIL": {
     "CHANGE_LOG": {
@@ -1293,7 +1324,7 @@
       "DELETED": "deleted."
     },
     "TITLE": "Custom Fields",
-    "SUBTITLE": "Define your institution's own fields for customer records — no code changes needed.",
+    "SUBTITLE": "Add your bank's own fields to customers, deposit accounts, loans and staff users. Every branch of your bank gets them; other banks don't.",
     "ADD_BUTTON": "Add Custom Field",
     "SEARCH_PLACEHOLDER": "Search by label or field key...",
     "TYPE_LABEL": "Type",
@@ -1303,7 +1334,11 @@
       "NUMBER": "Number",
       "BOOLEAN": "Yes/No",
       "DATE": "Date",
-      "SELECT": "Dropdown"
+      "SELECT": "Dropdown",
+      "LONG_TEXT": "Long text",
+      "MULTI_SELECT": "Multi-choice dropdown",
+      "EMAIL": "Email",
+      "PHONE": "Phone number"
     },
     "TABLE": {
       "LABEL": "Label",
@@ -1340,7 +1375,23 @@
     "DISABLE_CONFIRM_TITLE": "Deactivate Field?",
     "ENABLE_CONFIRM_TITLE": "Activate Field?",
     "DISABLE_CONFIRM_BODY": "Are you sure you want to deactivate <strong>{{name}}</strong>?",
-    "ENABLE_CONFIRM_BODY": "Are you sure you want to activate <strong>{{name}}</strong>?"
+    "ENABLE_CONFIRM_BODY": "Are you sure you want to activate <strong>{{name}}</strong>?",
+    "ENTITY": {
+      "CUSTOMER": "Customers",
+      "ACCOUNT": "Deposit accounts",
+      "LOAN": "Loans",
+      "USER": "Staff users"
+    },
+    "ENTITY_HINT": {
+      "CUSTOMER": "Shown when a customer is added, and on the customer page under Custom fields.",
+      "ACCOUNT": "Shown when a savings, current, FD, RD or other deposit account is opened, and on the account page under Custom fields.",
+      "LOAN": "Shown on the loan application form, and on the loan account page under Custom fields.",
+      "USER": "Shown when a staff user is added, and on the user page under Custom fields."
+    },
+    "APPLIES_TO": "Applies to {{record}} in every branch of your bank",
+    "HELP_TEXT": "Help text",
+    "HELP_TEXT_PLACEHOLDER": "A short hint shown under the field",
+    "DISPLAY_ORDER": "Position (lower shows first)"
   },
   "MY_TASKS": {
     "TITLE": "My Tasks",
@@ -1437,7 +1488,10 @@
     "PROFILE": "My Profile",
     "SETTINGS": "Settings",
     "PRIVACY": "Privacy & Security",
-    "LOGOUT": "Log Out"
+    "LOGOUT": "Log Out",
+    "THEME_DARK": "Switch to dark mode",
+    "THEME_LIGHT": "Switch to light mode",
+    "LANGUAGE": "Language"
   },
   "DROPDOWN_VALUES": {
     "COUNTRY_CODES": {
@@ -1471,7 +1525,8 @@
       "AUDITOR": "Auditor",
       "STAFF": "Staff",
       "CUSTOMER": "Customer",
-      "SUPPORT": "Platform Support"
+      "SUPPORT": "Platform Support",
+      "PLATFORM_BILLING": "Platform Billing"
     },
     "HIERARCHY_LEVELS": {
       "L1": "Platform Owner",
@@ -1963,7 +2018,9 @@
       "KYC_PENDING": "KYC pending",
       "LOANS_TO_APPROVE": "Loans to approve",
       "PLATFORM_STAFF": "Platform staff"
-    }
+    },
+    "HEAD_OFFICE_NOTE": "Head office view: where the bank stands today and how each branch is doing. Customers, accounts and loans are handled by the branches; open a branch to look at its records (view only).",
+    "OPEN_BRANCHES": "Open branches"
   },
   "BANKS": {
     "TITLE": "Tenant Banks Management",
@@ -2162,8 +2219,24 @@
       "CHARGED_SO_FAR": "Accrued (Est.)",
       "PROJECTED": "Projected (Est.)",
       "STATUS": "Status",
-      "OUTSTANDING": "Outstanding (bills)"
-    }
+      "OUTSTANDING": "Outstanding (bills)",
+      "BRANCHES": "Branches"
+    },
+    "OWED": "Owed now",
+    "OWED_HINT": "Unpaid on every bank and branch bill",
+    "BRANCH_PLANS": "Branch plans",
+    "BRANCH_PLANS_HINT": "Branches paying for their own plan",
+    "BRANCHES_OVERDUE": "Branches overdue",
+    "BRANCHES_OVERDUE_HINT": "Pay-by date passed, not yet stopped",
+    "BRANCHES_STOPPED": "Branches stopped",
+    "BRANCHES_STOPPED_HINT": "Stopped for an unpaid bill",
+    "BY_MODE": "Money in, by how it was paid",
+    "N_PAYMENTS": "{{n}} paid",
+    "PER_BRANCH": "Plans per branch",
+    "N_BRANCH_PLANS": "{{n}} on a plan",
+    "N_OVERDUE": "{{n}} overdue",
+    "N_STOPPED": "{{n}} stopped",
+    "SHOW_BRANCHES": "Branches"
   },
   "SUBSCRIPTION_PLANS": {
     "TITLE": "Subscription Plans",
@@ -2250,7 +2323,7 @@
       "CYCLE_MONTHLY": "Monthly",
       "CYCLE_QUARTERLY": "Quarterly",
       "CYCLE_ANNUAL": "Annual",
-      "PROMO_APPLIED": "Best available promotion applied automatically for this cycle."
+      "PROMO_APPLIED": "Best offer that applies on its own is included for this frequency."
     },
     "MSG": {
       "SMS_FREE": "SMS parts free / month",
@@ -2274,18 +2347,18 @@
     "SAVED_TERMS": "Plan saved. The new terms apply to {{count}} bank(s) from their next period."
   },
   "PROMOTIONS": {
-    "TITLE": "Promotions",
-    "SUBTITLE": "Manage discount campaigns and standing cycle incentives — banks are billed against whichever applies at subscribe/change-plan time.",
-    "ADD_BTN": "Add Promotion",
-    "ADD_TITLE": "Add Promotion",
+    "TITLE": "Offers",
+    "SUBTITLE": "Discounts the platform gives banks on their plan fee: for every bank or chosen banks, with a code or applied on their own. See how many branches each offer brought in.",
+    "ADD_BTN": "Add offer",
+    "ADD_TITLE": "New offer",
     "ADD_SUBTITLE": "New discount campaign",
-    "EDIT_TITLE": "Edit Promotion",
-    "SAVE_BTN": "Save Promotion",
-    "SAVED": "Promotion saved.",
-    "SAVE_FAILED": "Could not save the promotion.",
-    "STATUS_UPDATED": "Promotion status updated.",
+    "EDIT_TITLE": "Edit offer",
+    "SAVE_BTN": "Save offer",
+    "SAVED": "Offer saved.",
+    "SAVE_FAILED": "Could not save the offer.",
+    "STATUS_UPDATED": "Offer status updated.",
     "NO_DESCRIPTION": "No description provided.",
-    "NONE_YET": "No promotions created yet.",
+    "NONE_YET": "No offers yet.",
     "ACTIVE": "Active",
     "AUTO_APPLY": "Auto-Applied",
     "CODE_REQUIRED": "Code Required",
@@ -2296,18 +2369,18 @@
     "ALL_CYCLES": "All cycles",
     "VALID_WINDOW": "Valid",
     "NO_END": "No end date",
-    "DISABLE_TITLE": "Deactivate this promotion?",
+    "DISABLE_TITLE": "Switch off this offer?",
     "DISABLE_CONFIRM": "Yes, Deactivate",
     "DISABLE_BODY": "{{name}} will no longer apply to new subscriptions. Banks already subscribed under it keep their snapshotted discount.",
-    "ENABLE_TITLE": "Activate this promotion?",
+    "ENABLE_TITLE": "Switch on this offer?",
     "ENABLE_CONFIRM": "Yes, Activate",
     "ENABLE_BODY": "{{name}} will become available again.",
     "FORM": {
-      "NAME": "Promotion Name",
-      "CODE": "Promotion Code",
+      "NAME": "Offer name",
+      "CODE": "Offer code",
       "CODE_HINT": "(cannot be changed later)",
       "DESCRIPTION": "Description",
-      "DESCRIPTION_PLACEHOLDER": "What's this promotion for?",
+      "DESCRIPTION_PLACEHOLDER": "What's this offer for?",
       "DISCOUNT_TYPE": "Discount Type",
       "DISCOUNT_VALUE_PCT": "Discount (%)",
       "DISCOUNT_VALUE_FLAT": "Discount (₹, flat)",
@@ -2315,12 +2388,87 @@
       "CYCLES_HINT": "Leave all unselected to apply to every billing cycle.",
       "AUTO_APPLY": "Auto-Apply",
       "AUTO_APPLY_HINT": "On: applies automatically as the best match, no code needed (a standing incentive). Off: requires the bank/admin to enter this code explicitly at subscribe/change-plan time (a marketing campaign).",
-      "VALID_FROM": "Valid From",
-      "VALID_UNTIL": "Valid Until",
-      "VALIDITY_HINT": "Mandatory — an indefinite promotion isn't allowed. Even a standing incentive should come up for conscious renewal rather than running forever unreviewed.",
+      "VALID_FROM": "Start date",
+      "VALID_UNTIL": "End date",
+      "VALIDITY_HINT": "Runs from the start of the start date to the end of the end date (India time). Branches that took it keep it for its bills after it ends.",
       "EXPIRED_HINT": "Expired — no longer applies to new subscriptions, even though it's still marked Active. Extend the window or disable it.",
       "UPCOMING_HINT": "Not active yet — starts on the date above.",
-      "NAME_PLACEHOLDER": "Annual Commitment Discount"
+      "NAME_PLACEHOLDER": "Annual Commitment Discount",
+      "AUDIENCE": "Who can use it",
+      "AUDIENCE_ALL": "All banks",
+      "AUDIENCE_CHOSEN": "Chosen banks only",
+      "AUDIENCE_ALL_HINT": "Any bank can use it",
+      "AUDIENCE_CHOSEN_HINT": "Only the banks you pick",
+      "BANK_SEARCH": "Search a bank by name or code",
+      "BANK_SEARCHING": "Searching…",
+      "BANK_REQUIRED": "Pick at least one bank.",
+      "REMOVE_BANK": "Remove",
+      "DURATION": "Number of bills",
+      "DURATION_PLACEHOLDER": "Every bill",
+      "DURATION_HINT": "Discount stops after this many bills. Empty = every bill of the plan.",
+      "MAX_USES": "Uses allowed",
+      "MAX_USES_PLACEHOLDER": "No limit",
+      "MAX_USES_HINT": "How many banks or branches can take it in total.",
+      "FOR_EXISTING": "Also existing branches",
+      "FOR_EXISTING_HINT": "On: branches with no offer get it at their next bill. Off: only new sign-ups and plan changes.",
+      "STARTS": "Starts",
+      "START_TODAY": "Today",
+      "START_TODAY_HINT": "Live as soon as it is saved",
+      "START_LATER": "On a later date",
+      "START_LATER_HINT": "Goes live by itself on the start date",
+      "RUNS": "Runs {{from}} to {{until}}: {{days}} day(s).",
+      "END_BEFORE_START": "The end date must be on or after the start date.",
+      "END_IN_PAST": "The end date has already passed. Pick today or a later date.",
+      "START_NOT_LATER": "A scheduled start must be after today. Choose \"Today\" to start now."
+    },
+    "AUDIENCE_ALL": "All banks",
+    "AUDIENCE_CHOSEN": "{{n}} chosen bank(s)",
+    "LASTS": "Lasts",
+    "LASTS_BILLS": "{{n}} bill(s)",
+    "LASTS_PLAN": "Whole plan",
+    "USES_ALLOWED": "Uses allowed",
+    "NO_LIMIT": "No limit",
+    "DASH": {
+      "LIVE": "Live offers",
+      "USES": "Times used",
+      "NEW_BRANCHES": "New branches won",
+      "BANKS_REACHED": "{{n}} bank(s) reached",
+      "ON_OFFER_NOW": "On an offer now",
+      "DISCOUNT_GIVEN": "Discount given",
+      "COLLECTED": "Collected on offer bills",
+      "BILLED": "of ₹{{amount}} billed",
+      "TREND_TITLE": "Offer uses by month",
+      "TREND_HINT": "Last 12 months",
+      "TREND_TIP": "{{uses}} use(s), {{n}} new branch(es)",
+      "USED": "Used",
+      "LEFT": "{{n}} left",
+      "NEW_BRANCHES_SHORT": "New branches",
+      "ON_OFFER": "On it now",
+      "DISCOUNT": "Discount",
+      "COLLECTED_SHORT": "Collected / billed",
+      "USED_UP": "All uses taken: no new bank or branch can take it."
+    },
+    "REACHES_EXISTING": "Reaches existing branches",
+    "NONE_IN_FILTER": "No offers here.",
+    "STATE": {
+      "LIVE": "Live",
+      "SCHEDULED": "Scheduled",
+      "ENDED": "Ended",
+      "OFF": "Switched off"
+    },
+    "WHEN": {
+      "LIVE": "Live now. Ends {{until}} ({{days}} day(s) left).",
+      "SCHEDULED": "Starts {{from}} (in {{days}} day(s)). Banks can't take it until then.",
+      "ENDED": "Ended {{until}}. No new bank or branch can take it; branches already on it keep it for its bills. Extend the end date to reopen it.",
+      "OFF": ""
+    },
+    "PICK": {
+      "PLACEHOLDER": "Search by offer code or name",
+      "NONE": "No live offers for this branch right now",
+      "SUB": "{{off}} off · ends {{date}}",
+      "SUB_NO_END": "{{off}} off",
+      "AUTO": "applies by itself",
+      "FOR_YOU": "for your bank"
     }
   },
   "FEATURE_ACCESS": {
@@ -2472,13 +2620,13 @@
       "TOTAL_CHARGE": "Total Charge",
       "MONTH_ABBR": "mo",
       "CYCLE_DISCOUNT": "cycle discount applied",
-      "PROMO_CODE": "Promotion Code (optional)",
+      "PROMO_CODE": "Offer code (optional)",
       "PROMO_CODE_PLACEHOLDER": "e.g. LAUNCH2026",
-      "PROMO_CODE_HINT": "Leave blank to automatically apply the best available standing promotion for the selected cycle, if any.",
+      "PROMO_CODE_HINT": "Leave blank to use the best offer that applies on its own for this frequency, if any.",
       "PROMO_AUTO_HINT": "\"{{name}}\" will be applied automatically for this cycle.",
-      "PROMO_MISMATCH_TITLE": "A different promotion may now apply",
-      "PROMO_MISMATCH_BODY": "This subscription's applied promotion no longer matches what would be selected today — \"{{recommended}}\" is now the best available match for this cycle. It will be picked up automatically at the next renewal, or you can apply it now via Change Plan.",
-      "PROMO_MISMATCH_BODY_NONE": "This subscription's applied promotion has expired and no other promotion currently applies to this cycle. It will be re-evaluated automatically at the next renewal, or you can update it now via Change Plan.",
+      "PROMO_MISMATCH_TITLE": "A different offer may now apply",
+      "PROMO_MISMATCH_BODY": "\"{{recommended}}\" is now the best offer for this frequency. The current offer stays until its bills run out; use Change Plan to switch now.",
+      "PROMO_MISMATCH_BODY_NONE": "The offer on this subscription has ended and no other offer applies to this frequency. Use Change Plan to add one with a code.",
       "INCLUDES_OVERAGE": "Includes usage overage of",
       "ESTIMATE_NOTE": "Overage is estimated by projecting this month's usage across the full billing cycle.",
       "USAGE_TITLE": "Usage vs. Included Limits (this month)",
@@ -2607,7 +2755,8 @@
         "UNPAID_NOT_DUE": "Bill raised — pay by its due date",
         "IS_DUE": "due {{date}}",
         "TITLE_BRANCH": "This branch's bill",
-        "TITLE_BANK": "The bank's bill"
+        "TITLE_BANK": "The bank's bill",
+        "NEXT_NO_GRACE": "Reminders reach the bank admin and branch managers in the app, by email and by SMS from {{reminder}}. Pay by {{due}}; if it is not paid by then, the service stops the next day until it is paid."
       },
       "MSG_USED_NO_FREE": "{{used}} sent · charged from the first message"
     },
@@ -2655,7 +2804,9 @@
         "DEPOSIT_LABEL": "Subscription plan assigned and initial deposit collected",
         "DEPOSIT_NO_PLAN": "No subscription plan assigned yet.",
         "DEPOSIT_PASS": "Initial deposit collected.",
-        "DEPOSIT_FAIL": "Initial deposit not yet collected."
+        "DEPOSIT_FAIL": "Initial deposit not yet collected.",
+        "BRANCH_PLANS_LABEL": "Plans for each branch",
+        "BRANCH_PLANS_DETAIL": "The bank itself pays nothing. Each branch picks its plan and pays its deposit when it is onboarded."
       }
     },
     "USERS": {
@@ -2880,7 +3031,12 @@
         "CHARGES_TITLE": "What this branch pays on {{plan}}",
         "CHARGE_DEPOSIT": "A one-time deposit of {{amount}}, paid before the branch opens",
         "CHARGE_CYCLE": "{{amount}} every period ({{cycle}}), billed at the end of each period",
-        "CHARGE_USAGE": "Plus extra users and messages above the free amounts, if any"
+        "CHARGE_USAGE": "Plus extra users and messages above the free amounts, if any",
+        "OFFER_LABEL": "Offer",
+        "OFFER_AUTO": "Applies on its own",
+        "OFFER_CODE": "Code {{code}}: click to use",
+        "OFFER_PLACEHOLDER": "Offer code (optional)",
+        "OFFER_HINT": "Have a code from the platform? Type it here. Offers that apply on their own are added automatically."
       },
       "FOOTER": {
         "FINALIZE": "Finalize Branch",
@@ -4179,7 +4335,8 @@
       "AT_BANK": "At bank",
       "AVAILABLE": "Available to lend",
       "REMAINING_AFTER": "Remaining after this loan",
-      "SHORTFALL_NOTE": "This branch does not hold enough to fund this loan. Transfer funds to the branch before disbursing."
+      "SHORTFALL_NOTE": "This branch does not have enough free to fund this loan. Bring more money into the branch before disbursing.",
+      "WAITING_NOTE": "The branch holds {{total}}, but {{amount}} of loan money paid into members' savings is still waiting to be withdrawn, so it is not counted as free to lend."
     },
     "FUNDS_SHORT_BANNER": "This branch holds ₹{{available}} — less than the ₹{{requested}} being requested. The application can still be raised, but it cannot be approved or disbursed until the branch is funded."
   },
@@ -4440,7 +4597,7 @@
       "record-locks": "Record Locks",
       "support-access": "Support Access Grants",
       "tickets": "Support Tickets",
-      "promotions": "Promotions",
+      "promotions": "Offers",
       "subscription-plans": "Subscription Plans",
       "feature-access": "Feature Access",
       "notifications": "Notifications"
@@ -4507,17 +4664,24 @@
       "SHOW_BTN": "Show Hierarchy",
       "MODAL_TITLE": "Reporting Hierarchy",
       "LOADING": "Loading hierarchy...",
-      "REPORTS_TO": "Reports To",
+      "REPORTS_TO": "Reports to",
       "MORE_DETAIL": "More detail",
       "DIRECT_REPORTS": "Direct Reports",
       "NOT_SET": "Not set",
       "EMPTY": "No reporting chain configured for this user yet.",
       "LEVELS": {
-        "L1": "Platform Owner",
-        "L2": "Bank Owner",
-        "L3": "Branch Owner / Manager",
+        "L1": "Platform",
+        "L2": "Bank Admin",
+        "L3": "Branch Manager",
         "L4": "Branch Staff"
-      }
+      },
+      "SUBTITLE": "Who you report to, and who reports to you",
+      "REPORTS_NONE": "You are at the top of the reporting line.",
+      "TEAM": "Your team",
+      "TEAM_NONE": "No one reports to you.",
+      "YOU": "You",
+      "CLOSE": "Close",
+      "FOOTER_HINT": "Reporting lines come from each user's Reports To. Your admin can change them in Manage Users."
     },
     "TABS": {
       "PROFILE_INFO": "Profile Info",
@@ -4588,7 +4752,8 @@
         "DEVICE": "Device",
         "DATE": "Date"
       }
-    }
+    },
+    "SYSTEM_HINT": "Dark mode and language are switched from the icons in the top bar, and the sidebar remembers whether you collapsed it."
   },
   "ABOUT": {
     "HERO_EYEBROW": "About the Platform",
@@ -5455,6 +5620,10 @@
       "BILL_PAYMENT": "Bill Payment",
       "FUND_TRANSFER_OUT": "Fund Transfer Out",
       "SERVICE_CHARGE": "Service Charge"
+    },
+    "CASH_SHORT": {
+      "PAY_AVAILABLE": "Pay {{amount}} in cash",
+      "MOVE_CASH": "Move money from bank to cash"
     }
   },
   "CONFIRM_MODAL": {
@@ -5485,7 +5654,9 @@
       "CURRENTLY_SCHEDULED": "Currently scheduled {{frequency}}, {{time}}.",
       "CURRENTLY_PAUSED": "Currently paused, configured for {{frequency}}, {{time}}.",
       "NOT_SCHEDULED_DEFAULT": "Not currently scheduled for this scope — defaulted to Daily at 01:00.",
-      "JOB_SPECIFIC_PARAMETERS": "Job-Specific Parameters"
+      "JOB_SPECIFIC_PARAMETERS": "Job-Specific Parameters",
+      "BRANCH_LABEL": "Branch",
+      "BRANCH_TOOLTIP": "Locked to your own branch. Each branch manager schedules their own branch's jobs."
     },
     "FREQUENCY": {
       "DAILY_LABEL": "Daily",
@@ -5970,7 +6141,14 @@
     "SEARCH_PLACEHOLDER": "Search by name, email or username...",
     "SUBTITLE_ALL": "All users you are allowed to manage",
     "SCOPE_BRANCH": "Branch scope",
-    "SCOPE_BANK": "Bank scope"
+    "SCOPE_BANK": "Bank scope",
+    "SCOPE_PLATFORM": "Platform team, including support staff",
+    "SCOPE_BANK_ALL": "Head office and every branch",
+    "SCOPE_BRANCH_MANAGER": "Whole bank · you can change your branch's users",
+    "SCOPE_BRANCH_STAFF": "Whole bank · view only",
+    "VIEW_ONLY": "View only",
+    "VIEW_ONLY_TIP": "Head office and other branches' users can be viewed but not changed here.",
+    "ROLE_LABEL": "Role"
   },
   "ACCOUNT_PRODUCT_FIELDS": {
     "NONE_OPTION": "None",
@@ -6742,155 +6920,6 @@
         "CANCELLED": "Withdrawn"
       }
     },
-    "HELP": {
-      "OPEN": "What am I looking at? — {{tab}}",
-      "BALANCE_SHEET": {
-        "WHAT": "A snapshot of the society on one date. The left column is what it OWES — members’ share capital, their deposits, its own reserves and funds. The right is what it HOLDS — cash, balances at other banks, loans lent to members, investments, fixed assets. The two columns must come to the same figure; that equality is the whole point of double-entry bookkeeping.",
-        "SOURCE": "Built from the daily balance rollup, which is re-derived from the journal itself. Balances here accumulate from the very first entry in the books — not just this year.",
-        "F": {
-          "LIABILITIES": "Liabilities",
-          "LIABILITIES_D": "What the society owes. Share capital, every kind of deposit, reserves, funds and anything payable. These heads carry a credit balance.",
-          "ASSETS": "Assets",
-          "ASSETS_D": "What the society holds. Cash in hand, balances with apex and scheduled banks, loans lent to members, investments and fixed assets. These heads carry a debit balance.",
-          "NET_PROFIT": "Net Profit / Loss",
-          "NET_PROFIT_D": "Not a ledger head anyone can post to — it is this year’s income minus expenditure, taken from the Profit & Loss tab. It appears on the liabilities side because a surplus is owed back to the members. It is printed without a code for exactly that reason.",
-          "AS_ON": "As on",
-          "AS_ON_D": "The date of the snapshot. Every entry posted up to and including this date is counted; nothing after it is.",
-          "IN_BALANCE": "In balance",
-          "IN_BALANCE_D": "Liabilities total equals Assets total. If it ever does not, the Reconciliation tab is where to look first."
-        }
-      },
-      "PROFIT_LOSS": {
-        "WHAT": "What the society earned and what it spent over a stretch of time. Unlike the balance sheet this does not accumulate forever — it starts fresh on 1 April each year, because income and expenditure are closed out into the reserves at year end.",
-        "SOURCE": "The same daily rollup, restricted to income and expenditure heads, from the start of the financial year to the date chosen.",
-        "F": {
-          "INCOME": "Income",
-          "INCOME_D": "Interest received on member loans and on investments, fees, and any other income.",
-          "EXPENDITURE": "Expenditure",
-          "EXPENDITURE_D": "Interest paid on deposits, establishment and administrative costs, provisions and write-offs.",
-          "NET_PROFIT": "Net Profit",
-          "NET_PROFIT_D": "Income total minus expenditure total. A positive figure is a surplus for the year; a negative one is a loss.",
-          "YEAR": "Financial year",
-          "YEAR_D": "Runs 1 April to 31 March. Choosing a date in, say, November shows 1 April to that November date."
-        }
-      },
-      "TRIAL_BALANCE": {
-        "WHAT": "Every ledger head that moved, with its total debits and its total credits side by side. The two grand totals must be equal — this is the arithmetic proof that every entry had two matching sides.",
-        "SOURCE": "Read from the journal lines themselves rather than from the rollup, for the current financial year up to the date chosen.",
-        "F": {
-          "DEBIT_CREDIT": "Debit and Credit",
-          "DEBIT_CREDIT_D": "The two sides of every entry. Money always comes from somewhere (credit) and goes somewhere (debit), so both columns must fill equally.",
-          "TOTALS": "Grand totals",
-          "TOTALS_D": "These must match to the paisa. If they do not, an entry somewhere is unbalanced, and the books cannot be trusted until it is found.",
-          "VS_BALANCE_SHEET": "Why it differs from the Balance Sheet",
-          "VS_BALANCE_SHEET_D": "Deliberately, not by fault: the trial balance covers THIS financial year, while the balance sheet accumulates from the first day the books were opened."
-        }
-      },
-      "DAY_BOOK": {
-        "WHAT": "Everything passed on one day, laid out the way the society’s old register does it: each line names the head OPPOSITE the cash. So money taken at the counter shows as a credit on the head it was received for, and money paid out shows as a debit.",
-        "SOURCE": "The journal entries dated that day, at the branch selected above.",
-        "F": {
-          "RECEIPT": "Receipt",
-          "RECEIPT_D": "Money the society received. Shown as a credit on the head named on that line.",
-          "PAYMENT": "Payment",
-          "PAYMENT_D": "Money the society paid out. Shown as a debit on the head named.",
-          "CONTRA": "C (contra)",
-          "CONTRA_D": "Marks an entry that never passed through the cash drawer — money moved between the society’s own accounts. These are totalled separately so the cash figures stay true.",
-          "CASH_PANEL": "The cash panel",
-          "CASH_PANEL_D": "Opening + receipts − payments = closing, and that closing figure must equal the cash head’s own balance in the ledger. It is a daily proof of the drawer.",
-          "LF_ACNO": "Ledg. Code and A/c No.",
-          "LF_ACNO_D": "The ledger head’s number, and — where the line concerns one member — that member’s account number. Head-level lines have no account number."
-        }
-      },
-      "SCHEDULES": {
-        "WHAT": "The detail sitting behind a single line of the balance sheet. Five views of the same evidence, depending on the question being asked.",
-        "SOURCE": "The same postings as every other tab, grouped differently. Nothing here is a separate set of figures.",
-        "F": {
-          "SUMMARY": "Summary",
-          "SUMMARY_D": "Every head with its balance — the quickest way to find which head a figure lives on.",
-          "SCHEDULE": "Schedule",
-          "SCHEDULE_D": "The member accounts sitting under one control head, which is what proves that head’s balance.",
-          "DETAILS": "Ledger Details",
-          "DETAILS_D": "One head’s own statement: opening balance, every movement in order, closing balance. This is the view to use when asked \"where did this figure come from\".",
-          "SUB_DAY_BOOK": "Subsidiary Day Book",
-          "SUB_DAY_BOOK_D": "One head’s movements on one day, rather than the whole society’s.",
-          "INSTITUTIONS": "By institution",
-          "INSTITUTIONS_D": "Everything held with, or owed to, one other bank or society — the balance, the deposit placed, the shares held and the interest, gathered in one place.",
-          "NATURAL_SIDE": "Natural side (DR / CR)",
-          "NATURAL_SIDE_D": "Each head is shown in its natural direction: assets and expenditure are debit-natured, liabilities and income are credit-natured. So a positive number always means \"more of whatever this head is\", never a minus sign to decode."
-        }
-      },
-      "CHART": {
-        "WHAT": "The list of ledger heads themselves — the society’s own chart of accounts. Every figure anywhere else in this screen sits on one of these heads.",
-        "SOURCE": "Adopted from the platform’s shared catalogue, plus whatever the society has added for itself.",
-        "F": {
-          "CODE": "Code",
-          "CODE_D": "The head’s number. It is printed on the day book and read aloud by staff, so once a head has been posted to, its number is fixed.",
-          "HEADING": "Heading",
-          "HEADING_D": "The balance-sheet grouping a head sits under — Deposits, Loans and Advance, and so on. The heading decides where the head prints.",
-          "KIND": "Kind",
-          "KIND_D": "Standard is an ordinary head. Control means its balance must equal the member accounts beneath it. Cash is the drawer itself. Suspense is where an entry goes when its head cannot be worked out — so nothing is ever silently dropped.",
-          "BANDS": "Numbers 1–199 and 200 upwards",
-          "BANDS_D": "Numbers up to 199 belong to the shared catalogue and arrive identically at every society. The society numbers its own heads from 200 upwards."
-        }
-      },
-      "RECONCILIATION": {
-        "WHAT": "The check that catches money going astray. For every control head it sets the ledger’s balance against the sum of the member accounts beneath it. They should be the same figure, arrived at two completely different ways.",
-        "SOURCE": "Ledger balance = the sum of (credit − debit) on that head’s journal lines. Member balance = the sum of the current balances on member accounts of that type. Loans are sign-flipped, being assets.",
-        "F": {
-          "LEDGER_BALANCE": "Ledger balance",
-          "LEDGER_BALANCE_D": "What the general ledger says the head holds, built up from the postings.",
-          "MEMBER_BALANCE": "Member balance",
-          "MEMBER_BALANCE_D": "What the member accounts themselves add up to, read from the accounts rather than the ledger.",
-          "DIFFERENCE": "Difference",
-          "DIFFERENCE_D": "Ledger balance minus member balance. It should be nil. Anything else is real money sitting somewhere it should not be.",
-          "UNMAPPED": "Unmapped account types",
-          "UNMAPPED_D": "An account type with no control head at all. It is not reconciled — it cannot be — and its postings land in Suspense meanwhile. Listed here so that \"no breaks\" never reads as assurance about a product line nobody is checking."
-        }
-      },
-      "VOUCHERS": {
-        "WHAT": "The things on this screen that are waiting on a person. Hand-entered vouchers needing a second pair of eyes, and branches asking the bank for a new ledger head.",
-        "SOURCE": "Nothing here has touched the books yet. A voucher becomes a journal entry only when somebody approves it.",
-        "F": {
-          "VOUCHER": "Voucher request",
-          "VOUCHER_D": "An entry somebody keyed by hand — rent, salaries, an apex-bank movement — held until a second person passes it. Nobody can approve their own.",
-          "HEAD_REQUEST": "Head request",
-          "HEAD_REQUEST_D": "A branch asking for a ledger head it needs. The branch describes what and why; the bank decides and assigns the number, because numbering is bank-wide policy.",
-          "WAITING_ON": "Waiting on",
-          "WAITING_ON_D": "Who the item is with. A branch routes its vouchers to the people named in its own approval table."
-        }
-      },
-      "PERIODS": {
-        "WHAT": "Locking the books. Closing a day, a month or a year declares it final: after that, nothing can be posted on or before that date without deliberately reopening it — on the record.",
-        "SOURCE": "A close writes a lock at its end date. Every posting path in the app checks that lock before it writes anything.",
-        "F": {
-          "CLOSING": "Closing a period",
-          "CLOSING_D": "Says \"these books are final up to here\". A period can only be closed once it has actually ended.",
-          "LOCK": "What the lock does",
-          "LOCK_D": "Refuses any entry dated on or before the closed date — from the counter, from a voucher, and from the automatic jobs alike. A correction is posted into the OPEN period instead, with its value date recorded, which is what an auditor expects to see.",
-          "YEAR_END": "Year end",
-          "YEAR_END_D": "Closing a YEAR also works out the net profit and posts the appropriation entry that carries it into the reserves.",
-          "REOPEN": "Reopening",
-          "REOPEN_D": "Possible, and deliberately conspicuous: it is recorded with a reason and shown as reopened thereafter."
-        }
-      },
-      "CASH_BANK": {
-        "WHAT": "Where the society's own money physically sits: the notes in the drawer, and the balances it holds with the apex or district central bank. Moving money between the two is a contra voucher — nothing is earned and no member is involved, which is why the day book counts it apart from money taken over the counter.",
-        "SOURCE": "The journal itself: Cash in Hand and every bank head, at the branch selected above.",
-        "F": {
-          "CASH": "Cash in hand",
-          "CASH_D": "What the drawer should hold right now. Every counter receipt in cash adds to it and every cash payment takes from it, so it is the figure a branch counts against at close of day.",
-          "BANK": "At the bank",
-          "BANK_D": "The society's balance with each institution it banks with. Money reaches it when cash is deposited, when a member pays in by NEFT/RTGS/UPI, or when an investment matures back into the account.",
-          "DEPOSIT": "Bank the cash",
-          "DEPOSIT_D": "Cash leaves the drawer for the bank. Posts Dr the bank head, Cr Cash in Hand. Refused if the drawer does not hold it — cash cannot go below nothing.",
-          "WITHDRAW": "Draw cash",
-          "WITHDRAW_D": "Cash comes back from the bank for the counter. Posts Dr Cash in Hand, Cr the bank head. Refused if the bank head does not hold it: an overdrawn bank balance is a borrowing, and belongs under its own head on the other side of the balance sheet.",
-          "REFERENCE": "Challan / slip number",
-          "REFERENCE_D": "The bank's own reference for the deposit or withdrawal. It is what somebody matches against the bank statement later, so it is worth entering."
-        }
-      }
-    },
     "BALANCE_CHECK": {
       "TITLE": "Where is the difference?",
       "HINT": "Find out where this difference is coming from",
@@ -7236,7 +7265,9 @@
         "NOBODY": "Nobody can approve it yet. Ask the bank admin to add an approver."
       }
     },
-    "PDF": "Preview PDF"
+    "PDF": "Preview PDF",
+    "HELP_LINK": "Help",
+    "HELP_LINK_TIP": "What every figure on this tab means"
   },
   "INVESTMENTS": {
     "TITLE": "Investments",
@@ -7430,10 +7461,10 @@
     "PAUSE": "Pause",
     "CANCEL": "Cancel",
     "INTEREST_TITLE": "Automatic Interest Crediting",
-    "INTEREST_DESC": "Credits real interest transactions on every deposit account whose configured frequency has come due, and keeps every disbursed loan's accrued interest current — across every branch in your bank.",
+    "INTEREST_DESC": "Credits interest on every deposit account at this branch whose frequency has come due, and keeps every disbursed loan's interest up to date.",
     "INTEREST_NOT_SCHEDULED": "Not scheduled — your accounts fall back to manual crediting via each account's own detail page.",
     "RENEWAL_TITLE": "Automatic Deposit Renewal",
-    "RENEWAL_DESC": "Renews matured Fixed/Recurring Deposits whose account product has auto-renewal enabled — across every branch in your bank. Products without auto-renewal, and any matured deposit this job skips, are always still renewable manually from account-detail.",
+    "RENEWAL_DESC": "Renews matured Fixed and Recurring Deposits at this branch whose product allows auto-renewal. Anything it skips can still be renewed by hand on the account's page.",
     "RENEWAL_NOT_SCHEDULED": "Not scheduled — your matured deposits fall back to manual renewal via account-detail.",
     "BILLING_TITLE": "Billing Reminders",
     "BILLING_DESC": "Nudges each bank's own Bank Admins/Branch Managers as their subscription payment due date approaches (configurable lead time in Platform Settings), on the day it's due, and then daily once overdue — always platform-wide, across every deployed bank in one sweep.",
@@ -7441,7 +7472,8 @@
     "LOAN_REMINDER_TITLE": "Loan Overdue Reminders",
     "LOAN_REMINDER_DESC": "Emails the customer directly and notifies that loan's own branch staff for every disbursed loan past its due date — classified SMA-0 through NPA Doubtful, same ladder as the account page's own risk banner — always platform-wide, across every bank in one sweep.",
     "LOAN_REMINDER_NOT_SCHEDULED": "Not scheduled — overdue customers will not be nudged until rescheduled.",
-    "EXCLUDED_BODY": "The platform team has switched this feature off for your bank. Interest is still credited by the platform-wide schedule (if one is active), or by hand on each account with the \"Calculate & Apply Interest\" button on its page."
+    "EXCLUDED_BODY": "The platform team has switched this feature off for your bank. Interest is still credited by the platform-wide schedule (if one is active), or by hand on each account with the \"Calculate & Apply Interest\" button on its page.",
+    "SUBTITLE_BRANCH": "Background jobs for your branch. They are switched on with default times when a branch is onboarded; change the time, pause or run one now here."
   },
   "CUSTOMER_TRANSACTIONS_TAB": {
     "EMPTY_TITLE": "No Transactions",
@@ -7504,7 +7536,7 @@
     "LEDGER_OK_TIP": "Deposits and loans shown here agree to the paisa with the deposit and loan heads in the general ledger.",
     "LEDGER_DIFF": "Differs from the ledger — open the ledger",
     "DEPOSITS": "Members' deposits",
-    "DEPOSITS_SUB": "{{n}} accounts · what we owe our members",
+    "DEPOSITS_SUB": "{{n}} accounts · savings, current, FD and RD (shares are capital, shown below)",
     "LOANS": "Loans outstanding",
     "LOANS_SUB": "{{n}} live loans · plus {{interest}} interest due",
     "OVERDUE": "Overdue loans",
@@ -7531,22 +7563,36 @@
       "D1_30": "1–30 days late",
       "D31_90": "31–90 days late",
       "D90PLUS": "Over 90 days late"
-    }
+    },
+    "CASH_OPENING_SUB": "Cash carried in at the start of today",
+    "CASH_TODAY": "today"
   },
   "DEPOSIT_FLOW": {
-    "START": "Opening deposits",
+    "START": "Deposits at start",
     "START_SUB": "Members' balances when the period began",
-    "PAID_IN": "Paid in",
-    "PAID_IN_SUB": "Cash and transfers into deposit accounts",
-    "PAID_IN_SUB_LOANS": "Includes {{amount}} of loan money credited",
     "INTEREST": "Interest credited",
-    "INTEREST_SUB": "Interest added to members' deposits",
-    "TAKEN_OUT": "Taken out",
-    "TAKEN_OUT_SUB": "Withdrawals and transfers out",
-    "END": "Closing deposits",
+    "END": "Deposits at end",
     "CHANGE": "{{amount}} over the period",
-    "EQUATION": "Deposits at start + paid in + interest − taken out = deposits now ({{period}}, by the date each entry is for). Loans are not included here.",
-    "CUSTOM": "chosen dates"
+    "EQUATION": "Deposits at start + money in − money out = deposits at end. Loans and share capital are not deposits, so they are not counted here. Click any line to see its entries.",
+    "CUSTOM": "chosen dates",
+    "TITLE": "Members' deposits",
+    "SUB": "{{period}} · counted by the date each entry is for",
+    "ADDS_UP": "Adds up to the paisa",
+    "DEPOSITED": "Deposited by members",
+    "DEPOSITED_SUB": "Cash, cheques and transfers paid in",
+    "LOANS_IN": "Loans paid into accounts",
+    "LOANS_IN_SUB": "Loan money credited to members' savings",
+    "INTEREST_SUB": "Interest added to deposits, less any reversed",
+    "WITHDRAWN": "Withdrawn by members",
+    "WITHDRAWN_SUB": "Cash, cheques and transfers paid out",
+    "CHARGES": "Fees and deductions",
+    "CHARGES_SUB": "Loan fees, share money and other charges",
+    "TODAY": "Today: {{amount}}",
+    "MONEY_IN": "Money in",
+    "MONEY_OUT": "Money out",
+    "CASH_NOTE": "Why this is not the same as cash in hand: {{loans}} came in as loan money paid into savings and {{fees}} went out as fees and deductions. Neither moved cash.",
+    "CASH_NOTE_LOANS": "Why this is not the same as cash in hand: {{loans}} came in as loan money paid into savings. No cash moved for it.",
+    "CASH_NOTE_FEES": "Why this is not the same as cash in hand: {{fees}} went out as fees and deductions. No cash moved for it."
   },
   "LOAN_FLOW": {
     "TITLE": "Loans given and recovered",
@@ -7577,9 +7623,9 @@
       "CD_RATIO": "Loans to deposits",
       "LEDGER": "Member accounts vs the ledger",
       "FLOW_START": "Deposits at the start of the period",
-      "FLOW_PAID_IN": "Paid in during the period",
-      "FLOW_INTEREST": "Interest credited during the period",
-      "FLOW_TAKEN_OUT": "Taken out during the period",
+      "FLOW_PAID_IN": "Deposited by members in the period",
+      "FLOW_INTEREST": "Interest credited in the period",
+      "FLOW_TAKEN_OUT": "Withdrawn by members in the period",
       "LOANS_GIVEN": "Loans given in the period",
       "LOANS_RECOVERED": "Loan repayments in the period",
       "NEW_CUSTOMERS": "New customers",
@@ -7590,7 +7636,9 @@
       "ACCOUNT_MIX": "Open accounts by type",
       "ACCOUNT_MIX_OF": "Open accounts — {{type}}",
       "KYC": "Members by KYC status",
-      "KYC_OF": "Members with KYC — {{status}}"
+      "KYC_OF": "Members with KYC — {{status}}",
+      "FLOW_LOANS_IN": "Loans paid into accounts in the period",
+      "FLOW_CHARGES": "Fees and deductions in the period"
     },
     "EXPLAIN": {
       "DEPOSITS": "Every open deposit account (savings, current, FD, RD, pigmy) and its balance today. Their total is the figure on the dashboard; the same amount sits in the deposit heads of the general ledger.",
@@ -7601,17 +7649,19 @@
       "AT_BANKS": "The bank accounts kept in the ledger and the balance in each.",
       "CD_RATIO": "Principal of loans outstanding divided by members' deposits, times 100. Click either amount to see what it is made of.",
       "LEDGER": "For each control head: the total of the member accounts beneath it and the balance in the general ledger. A difference of ₹0 everywhere means the books agree.",
-      "FLOW_START": "There is no snapshot of the past, so this is worked out from today: deposits now, less what came in during the period, plus what went out. Click any line to see its entries.",
-      "FLOW_PAID_IN": "Every credit to a deposit account in the period (cash, transfers, and loan money credited to savings), by the date each entry is for.",
+      "FLOW_START": "There is no snapshot of the past, so this is worked out from today: deposits now, less entries dated after the period, less what came in during the period, plus what went out. Click any line to see its entries.",
+      "FLOW_PAID_IN": "Money members brought into their deposit accounts in the period: cash, cheques and transfers. Loan money and interest are listed separately.",
       "FLOW_INTEREST": "Interest credited to deposit accounts in the period. Reversals of interest (when a back-dated entry recalculated it) show as minus.",
-      "FLOW_TAKEN_OUT": "Every withdrawal and transfer out of a deposit account in the period, by the date each entry is for.",
+      "FLOW_TAKEN_OUT": "Money members took out of their deposit accounts in the period: cash, cheques and transfers.",
       "LOANS_GIVEN": "Loans paid out in the period — the amount actually disbursed, on the day it was disbursed. Closed loans are included.",
       "LOANS_RECOVERED": "Every repayment received on a loan in the period, split into principal and interest.",
       "NEW_CUSTOMERS": "Every member who joined in this period, newest first — the points on the Customer Growth chart, one by one.",
       "LOAN_PIPELINE": "Every loan application made in this period, with its status today — the Loan Pipeline slices, one by one. Click a row to open the application.",
       "TICKETS": "Every support ticket raised in this period, with its status today — the Support Tickets slices, one by one.",
       "ACCOUNT_MIX": "Every account that is not closed, of this type — the Account Mix slice, one by one. Today, not tied to the period.",
-      "KYC": "Every active member with this KYC status — the KYC Overview slice, one by one. Today, not tied to the period."
+      "KYC": "Every active member with this KYC status — the KYC Overview slice, one by one. Today, not tied to the period.",
+      "FLOW_LOANS_IN": "Loan money the bank paid into members' deposit accounts when loans were disbursed. No cash came in for these.",
+      "FLOW_CHARGES": "Amounts the bank took from members' deposit accounts: loan processing fees, share money and other charges. No cash went out for these."
     },
     "PERIOD": "Period: {{period}}",
     "PERIOD_RANGE": "From {{from}} to {{to}}",
@@ -7624,10 +7674,12 @@
       "DEPOSITS": "Members' deposits",
       "TIMES_100": "Times 100",
       "DEPOSITS_NOW": "Deposits now",
-      "LESS_PAID_IN": "Less: paid in during the period",
-      "LESS_INTEREST": "Less: interest credited in the period",
-      "ADD_TAKEN_OUT": "Add back: taken out in the period",
-      "LESS_FUTURE_DATED": "Less: entries dated after today"
+      "LESS_PAID_IN": "Less: deposited by members",
+      "LESS_INTEREST": "Less: interest credited",
+      "ADD_TAKEN_OUT": "Add back: withdrawn by members",
+      "LESS_FUTURE_DATED": "Less: entries dated after the period",
+      "LESS_LOANS_IN": "Less: loans paid into accounts",
+      "ADD_CHARGES": "Add back: fees and deductions"
     },
     "RESULT": "Result",
     "CONFIRM": "Confirm the same figure elsewhere",
@@ -7795,7 +7847,8 @@
       "PAID": "Paid",
       "DUE": "Outstanding",
       "STATUS": "Status",
-      "INVOICE": "Invoice"
+      "INVOICE": "Invoice",
+      "PAID_BY": "Paid by"
     },
     "STATUS": {
       "OPEN": "Unpaid",
@@ -7813,7 +7866,7 @@
     },
     "CODE": {
       "BASE": "Plan price (months)",
-      "DISCOUNT": "Promotion discount",
+      "DISCOUNT": "Offer discount",
       "BRANCHES": "Branches",
       "USERS": "Users",
       "READS": "Reads (views)",
@@ -7831,7 +7884,16 @@
     "REACTIVATED": "The suspension for non-payment has been lifted.",
     "INVOICE": "Invoice",
     "INVOICE_FOR": "Invoice for bill {{number}}",
-    "INVOICE_FAILED": "Could not open the invoice. Try again."
+    "INVOICE_FAILED": "Could not open the invoice. Try again.",
+    "PAYMENTS_TITLE": "Payments against this bill",
+    "PAY": {
+      "DATE": "Date",
+      "MODE": "How paid",
+      "REFERENCE": "Reference",
+      "AMOUNT": "Amount",
+      "STILL_DUE": "Still to pay",
+      "NONE": "Nothing paid against this bill yet."
+    }
   },
   "MESSAGING_STATUS": {
     "TITLE": "Email & SMS delivery",
@@ -8410,7 +8472,8 @@
       "INTEREST_DONE": "Credited {{accounts}} deposit account(s), ₹{{total}} in all; interest added to {{loans}} loan(s).",
       "RENEWAL_DONE": "Renewed {{accounts}} matured deposit(s); ₹{{total}} interest paid in.",
       "BILLING_DONE": "Checked {{checked}} subscription(s), sent {{sent}} reminder(s).",
-      "LOANREM_DONE": "Checked {{checked}} loan(s), emailed {{sent}} customer(s), told {{staff}} staff."
+      "LOANREM_DONE": "Checked {{checked}} loan(s), emailed {{sent}} customer(s), told {{staff}} staff.",
+      "YOUR_BRANCH": "Your branch"
     }
   },
   "CUSTOMER_ACCOUNTS": {
@@ -8475,7 +8538,7 @@
       "global-settings": "Global Settings",
       "messages": "System Messages",
       "feature-access": "Feature Access",
-      "promotions": "Promotions",
+      "promotions": "Offers",
       "subscription-plans": "Subscription Plans",
       "audit": "Audit Logs",
       "notifications": "Notifications",
@@ -8547,7 +8610,7 @@
       "banks": "Manage Bank Products",
       "bank-management": "Banks (multi-tenant list)",
       "bank-profile": "Bank Profile (own bank)",
-      "promotions": "Promotions",
+      "promotions": "Offers",
       "number-ranges": "Number Ranges",
       "geography": "Geography",
       "currencies": "Currencies",
@@ -9561,7 +9624,7 @@
       "AUDIT": "Audit log",
       "TICKETS": "Tickets",
       "INVESTMENTS": "Investments",
-      "PROMOTIONS": "Promotions",
+      "PROMOTIONS": "Offers",
       "DOCUMENTS": "Documents",
       "OFFLINE_SYNC": "Offline entries",
       "MAKER_CHECKER": "Approvals",
@@ -9997,11 +10060,14 @@
     "REMEMBER": "Remember this way to pay for next time",
     "REMEMBER_CARD": "The payment gateway can also keep your card safely for next time. We never see or store card numbers.",
     "REMEMBER_CARD_OFF": "Card details are never stored by us; you enter them in the payment window each time.",
-    "TITLE_BRANCH": "Pay this branch's bill"
+    "TITLE_BRANCH": "Pay this branch's bill",
+    "ONLINE_OFF": "Online payment is not switched on yet. Pay by cash, UPI or bank transfer to the platform team below; they record it on your bill, usually the same day.",
+    "SUBTITLE_BRANCH": "Pay this branch's bill by UPI, card, net banking or wallet. It is marked paid as soon as the payment is confirmed.",
+    "SUBTITLE_OFF": "Pay by cash or bank transfer to the platform team; they record it on the bill."
   },
   "PAYMENTS_PAGE": {
     "TITLE": "Payments",
-    "SUBTITLE": "Every bank’s payments, online attempts and refunds in one place.",
+    "SUBTITLE": "Every bank’s and branch’s payments, online attempts and refunds in one place. Click a row to see it in full.",
     "GATEWAY_ON": "Online payments: {{name}}",
     "TEST_MODE": "(test mode)",
     "GATEWAY_OFF": "Online payments are off. Set PAYMENT_GATEWAY on the server to switch them on.",
@@ -10028,7 +10094,11 @@
       "GATEWAY": "Gateway",
       "STATUS": "Status",
       "NOTE": "Note",
-      "REASON": "Reason"
+      "REASON": "Reason",
+      "WHO": "Bank / branch",
+      "WHEN": "When",
+      "PAY_MODE": "Paid with",
+      "RESULT": "Result"
     },
     "ORDER_STATUS": {
       "CREATED": "Waiting",
@@ -10056,7 +10126,95 @@
     "REFUND_CONFIRM_GATEWAY": "Send {{amount}} back to {{bank}} through the payment gateway now? This cannot be undone.",
     "REFUND_NOW": "Refund",
     "REFUND_DONE": "Refund recorded. The bank has been told.",
-    "REFUND_FAILED": "The refund could not be made. Try again."
+    "REFUND_FAILED": "The refund could not be made. Try again.",
+    "ONLINE_SWITCH": "Online payments",
+    "ONLINE_SWITCH_ON": "On: banks and branches can pay their bills online.",
+    "ONLINE_SWITCH_OFF": "Off: they pay by cash, UPI or bank transfer, and you record it.",
+    "SWITCH_ON_TITLE": "Turn on online payments?",
+    "SWITCH_OFF_TITLE": "Turn off online payments?",
+    "SWITCH_ON_BODY": "Every bank and branch will see UPI, cards, net banking and wallets in the Pay bill window, through {{name}}. Payments are recorded on their bills automatically.",
+    "SWITCH_ON_NO_GATEWAY": "No payment gateway is set up on the server yet, so nothing changes for banks until one is (see docs/payments.md). You can still switch it on now.",
+    "SWITCH_OFF_BODY": "Banks and branches will see only how to pay by cash, UPI or bank transfer, and you record what they pay. Online payments already made stay recorded.",
+    "SWITCH_ON": "Turn on",
+    "SWITCH_OFF": "Turn off",
+    "SWITCHED_ON": "Online payments are on for every bank and branch.",
+    "SWITCHED_OFF": "Online payments are off. Banks and branches pay by cash, UPI or transfer.",
+    "NO_GATEWAY": "No gateway set up",
+    "MODE_LIVE": "Live",
+    "MODE_TEST": "Test mode",
+    "STEPS_DONE": "{{done}} of {{total}} steps to take real payments",
+    "GO_LIVE": "Go live",
+    "SETUP": "Set-up",
+    "N_PAYMENTS": "{{n}} payment(s)",
+    "BY_METHOD": "How it was paid",
+    "SUCCESS_RATE": "Success rate",
+    "LEVEL": {
+      "ALL": "Bank & branches",
+      "BANK": "Head office",
+      "BRANCH": "Branches"
+    },
+    "ALL_METHODS": "All methods",
+    "ALL_TYPES": "Bills & deposits",
+    "ALL_STATUSES": "All statuses",
+    "ALL_PAY_MODES": "All pay modes",
+    "CLEAR": "Clear filters",
+    "NONE_FOUND": "Nothing matches these filters.",
+    "SEARCH_PAYMENTS": "Bank, branch or reference",
+    "SEARCH_ONLINE": "Bank, branch, order id or error",
+    "SEARCH_REFUNDS": "Bank, branch, reason or reference",
+    "PAY_MODE": {
+      "UPI": "UPI",
+      "CREDIT_CARD": "Credit card",
+      "DEBIT_CARD": "Debit card",
+      "NETBANKING": "Net banking",
+      "WALLET": "Wallet"
+    },
+    "PAY_STATE": {
+      "NONE": "Received",
+      "PART": "Part refunded",
+      "FULL": "Refunded"
+    },
+    "RESULT_PAID": "Paid and recorded on the bill",
+    "RESULT_WAITING": "Waiting for the payer to finish",
+    "DETAIL": {
+      "TITLE_PAYMENTS": "Payment",
+      "TITLE_ONLINE": "Online payment attempt",
+      "TITLE_REFUNDS": "Refund",
+      "GATEWAY_ID": "Gateway payment id",
+      "ORDER_ID": "Gateway order id",
+      "RECORDED_BY": "Recorded by",
+      "AUTOMATIC": "Automatically (online)",
+      "BILLS_PAID": "Bills this paid",
+      "NO_BILLS": "Not used on a bill yet: it is kept as credit for the next bills.",
+      "DEPOSIT_NO_BILLS": "Onboarding deposit: not used on bills.",
+      "FROM_ONLINE": "Paid online, order",
+      "WHAT_WENT_WRONG": "What went wrong",
+      "NO_REASON": "The gateway gave no reason.",
+      "FAILED_HINT": "No money was taken. The payer can try again from the Pay bill window.",
+      "PAID_AT": "Paid at",
+      "STARTED_BY": "Started by",
+      "PAID_FROM": "Paid by branch",
+      "BECAME_PAYMENT": "Recorded as payment",
+      "OPEN_PAYMENT": "Open the payment",
+      "ON_PAYMENT": "On payment"
+    },
+    "LIVE": {
+      "TITLE": "Taking real payments",
+      "SUBTITLE": "What the server needs before banks and branches can pay online for real",
+      "NOW_LIVE": "Everything is in place: online payments take real money.",
+      "NOW_TEST": "Online payments are in test mode: nothing is charged. Finish the steps below to take real money.",
+      "GATEWAY_TITLE": "Choose a payment gateway",
+      "GATEWAY_BODY": "Open a Razorpay (or Stripe) business account, then set PAYMENT_GATEWAY=razorpay on the server. The test gateway is for trying things out only.",
+      "KEYS_TITLE": "Use the live keys",
+      "KEYS_BODY": "From the gateway dashboard copy the live keys (Razorpay: rzp_live_…; Stripe: sk_live_…) into RAZORPAY_KEY_ID and RAZORPAY_KEY_SECRET on the server. Test keys never charge anyone.",
+      "WEBHOOK_TITLE": "Connect the payment confirmations",
+      "WEBHOOK_BODY": "In the gateway dashboard add a webhook to https://<your web address>{{path}} and put its secret in RAZORPAY_WEBHOOK_SECRET. This marks bills paid even if the payer closes the window.",
+      "URL_TITLE": "Set the public web address",
+      "URL_BODY": "Set PUBLIC_APP_URL to the address banks open (for example https://app.yourcompany.in), so payers come back to the right page.",
+      "SWITCH_TITLE": "Switch online payments on",
+      "SWITCH_BODY": "Restart the server after the settings above, then turn on \"Online payments\" on this page.",
+      "FOOT": "Keys are kept on the server only and never shown here. See docs/payments.md."
+    }
   },
   "BRANCH_PLAN": {
     "TITLE": "This branch's plan: {{plan}}",
@@ -10081,19 +10239,93 @@
       "PLAN": "Plan",
       "NEXT_BILL": "Next bill",
       "OWED": "Owed",
-      "STATE": "Status"
+      "STATE": "Status",
+      "PAID": "Paid",
+      "PAY_BY": "Pay by",
+      "LAST_PAYMENT": "Last payment"
     },
     "NO_PLAN": "No plan yet",
     "STATE": {
       "PAID_UP": "Paid up",
       "OWES": "Bill due",
       "DEPOSIT_DUE": "Deposit due",
-      "SUSPENDED": "Suspended",
-      "NO_PLAN": "No plan"
+      "SUSPENDED": "Stopped",
+      "NO_PLAN": "No plan",
+      "OVERDUE": "Overdue"
     },
     "SINCE": "Unpaid since {{date}}",
     "OPEN": "Open",
     "BANK_PLAN_ENDS": "The bank's own plan ends on {{date}}. After that each branch carries on, on the same plan and frequency, as its own plan. Nothing is charged twice.",
-    "BANK_PLAN_ENDED": "The bank's own plan ended on {{date}}. Each branch is now billed on its own plan."
+    "BANK_PLAN_ENDED": "The bank's own plan ended on {{date}}. Each branch is now billed on its own plan.",
+    "MODEL": {
+      "CUSTOM": "Custom (agreed price)",
+      "PAY_AS_YOU_GO": "Pay as you go",
+      "TIERED": "Fixed price"
+    },
+    "KPI": {
+      "BRANCHES": "Branches",
+      "WITH_PLAN": "{{n}} with a plan",
+      "PAID": "Paid so far",
+      "PAID_SUB": "All payments, after refunds",
+      "OWING": "{{n}} branches owe",
+      "OVERDUE": "Overdue",
+      "OVERDUE_SUB": "Pay-by date passed",
+      "STOPPED": "Stopped",
+      "STOPPED_SUB": "Work stopped until paid"
+    },
+    "NEXT_BILL_ON": "Next bill {{date}}"
+  },
+  "BILLING_BANNER": {
+    "SUSPENDED_TITLE": "{{branch}} is stopped: {{amount}} is unpaid.",
+    "SUSPENDED_BODY": "You can still view and print, but nothing new can be saved until the bill is paid. It opens again as soon as the payment is recorded.",
+    "OVERDUE_TITLE": "{{branch}}: {{amount}} was due by {{date}}.",
+    "OVERDUE_BODY": "Pay today: the branch stops working at the next daily check until the bill is paid.",
+    "SOON_TITLE": "{{branch}}: {{amount}} to pay by {{date}}.",
+    "SOON_BODY": "If it is not paid by then, the branch stops working the next day until it is.",
+    "MANY_TITLE": "Branch bills: {{stopped}} stopped, {{overdue}} overdue.",
+    "MANY_BODY": "A stopped branch can only view and pay until its bill is paid.",
+    "PAY": "Pay bill",
+    "SUSPENDED_TITLE_NO_AMOUNT": "{{branch}} is stopped for an unpaid bill."
+  },
+  "CUSTOM_FIELD_INPUTS": {
+    "HEADING": "Custom fields",
+    "SET_BY_BANK": "Set up by your bank",
+    "ERR_REQUIRED": "This field is required.",
+    "ERR_TOO_LONG": "At most {{max}} characters.",
+    "ERR_MIN": "Must be at least {{min}}.",
+    "ERR_MAX": "Must be at most {{max}}.",
+    "ERR_EMAIL": "Enter a valid email address.",
+    "ERR_PHONE": "Enter a valid phone number.",
+    "ERR_FORMAT": "Not in the expected format.",
+    "FIX_ERRORS": "Some custom fields need attention. Please check the highlighted fields.",
+    "SAVED": "Custom fields saved.",
+    "FILLED": "{{n}} of {{total}} filled",
+    "SWITCHED_OFF": "switched off",
+    "EDIT_TITLE": "Edit custom fields",
+    "EDIT_SUBTITLE": "Extra details your bank collects. Leave a field empty to clear it."
+  },
+  "BRANCH_OFFER": {
+    "TITLE": "Offer on this plan",
+    "NONE": "No offer on this plan.",
+    "OFF_EACH_BILL": "₹{{amount}} off each bill",
+    "BILLS_LEFT": "{{n}} bill(s) left",
+    "WHOLE_PLAN": "every bill of the plan",
+    "ADD": "Add offer",
+    "REPLACE": "Replace offer",
+    "REMOVE": "Remove offer",
+    "ADD_TITLE": "Add an offer",
+    "ADD_CONFIRM": "Add offer",
+    "ADD_BODY": "Pick one of your bank's offers or type a code from the platform. It counts from the next bill.",
+    "REPLACE_BODY": "The new offer replaces the current one from the next bill. Bills already raised keep their discount.",
+    "CODE": "Offer code",
+    "CODE_PLACEHOLDER": "e.g. LAUNCH2026",
+    "REASON": "Reason",
+    "REASON_PLACEHOLDER": "Why the offer is being changed (shown to the bank)",
+    "RULES": "One use per branch. The offer's frequency, banks and uses allowed still apply.",
+    "REMOVE_TITLE": "Remove this offer?",
+    "REMOVE_BODY": "\"{{name}}\" stops from the next bill and the branch pays its plan's full price. Bills already raised keep their discount.",
+    "NEED_CODE": "Type or pick an offer code.",
+    "NEED_REASON": "Give a reason of at least 5 letters.",
+    "FAILED": "Could not change the offer."
   }
 }

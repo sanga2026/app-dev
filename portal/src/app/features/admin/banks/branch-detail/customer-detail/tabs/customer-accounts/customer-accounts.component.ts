@@ -1,7 +1,11 @@
+import { CustomFieldsInputsComponent } from '../../../../../../../shared/components/custom-fields/custom-fields-inputs/custom-fields-inputs.component';
+import { activeDefs, buildCustomFieldsGroup, customFieldsPayload } from '../../../../../../../shared/components/custom-fields/custom-fields.util';
+import { CustomFieldsService } from '../../../../../../../shared/services/custom-fields.service';
+import { CustomFieldDefinition } from '../../../../../../../shared/models/custom-field.model';
 import { Component, Input, OnInit, OnDestroy, inject, signal, ChangeDetectorRef, Output, EventEmitter } from '@angular/core';
 import { scrollToFirstInvalidField } from '../../../../../../../core/utils/form-scroll.util';
 import { CommonModule, DecimalPipe } from '@angular/common';
-import { FormsModule, ReactiveFormsModule, FormBuilder, FormArray, Validators } from '@angular/forms';
+import { FormsModule, ReactiveFormsModule, FormBuilder, FormArray, FormGroup, Validators } from '@angular/forms';
 import { Router, ActivatedRoute } from '@angular/router';
 import { TranslateModule, TranslateService } from '@ngx-translate/core';
 import { HttpClient } from '@angular/common/http';
@@ -22,7 +26,7 @@ import { ModalShellComponent } from '../../../../../../../shared/components/ui/m
 import { SearchSelectComponent, SearchSelectOption } from '../../../../../../../shared/components/ui/search-select/search-select.component';
 import { TenureOrDateInputComponent } from '../../../../../../../shared/components/ui/tenure-or-date-input/tenure-or-date-input.component';
 import { LoanGuarantorsInputComponent, mapGuarantorRowsForSubmit } from '../../../../../../../shared/components/ui/loan-guarantors-input/loan-guarantors-input.component';
-import { AccountNomineesInputComponent, buildNomineeRow, mapNomineeRowsForSubmit } from '../../../../../../../shared/components/ui/account-nominees-input/account-nominees-input.component';
+import { AccountNomineesInputComponent, mapNomineeRowsForSubmit } from '../../../../../../../shared/components/ui/account-nominees-input/account-nominees-input.component';
 import { AccrualScheduleComponent } from '../../../../../../../shared/components/ui/accrual-schedule/accrual-schedule.component';
 import { BranchFundsPanelComponent, BranchFunds } from '../../../../../../../shared/components/ui/branch-funds-panel/branch-funds-panel.component';
 import { LoanDeductionsInputComponent, collectDeductions, mapDeductionHeadOptions } from '../../../../../../../shared/components/ui/loan-deductions-input/loan-deductions-input.component';
@@ -35,7 +39,6 @@ import {
   ACCOUNT_TYPE_OPTIONS as ACCOUNT_TYPES,
   ACCOUNT_STATUS_OPTIONS as ACCOUNT_STATUSES,
   LOAN_TYPE_VALUES,
-  NOMINEE_REQUIRED_TYPES,
 } from '../../../../../../../shared/constants/account-type-options.constant';
 import { TransliterationService } from '../../../../../../../core/services/transliteration.service';
 import { LocalizedNamePipe } from '../../../../../../../shared/pipes/localized-name.pipe';
@@ -66,7 +69,8 @@ export interface CardField {
 @Component({
   selector: 'app-customer-accounts',
   standalone: true,
-  imports: [LocalizedNamePipe, CommonModule, FormsModule, ReactiveFormsModule, TranslateModule,
+  imports: [
+    CustomFieldsInputsComponent,LocalizedNamePipe, CommonModule, FormsModule, ReactiveFormsModule, TranslateModule,
     TooltipModule, DecimalPipe,
     HasPermissionDirective, StatusBadgeComponent, EmptyStateComponent, LoadingSkeletonComponent,
     ConfirmModalComponent, ButtonComponent, ModalShellComponent, SearchSelectComponent, TenureOrDateInputComponent,
@@ -119,6 +123,7 @@ export class CustomerAccountsComponent implements OnInit, OnDestroy {
 
   private http = inject(HttpClient);
   private fb   = inject(FormBuilder);
+  private customFieldsSvc = inject(CustomFieldsService);
   private cdr  = inject(ChangeDetectorRef);
   private msg  = inject(MessageService);
   private translate = inject(TranslateService);
@@ -930,7 +935,39 @@ export class CustomerAccountsComponent implements OnInit, OnDestroy {
     return !!this.loanFunds && requested > 0 && requested > available + 0.005;
   }
 
+  // ── The bank's own custom fields (new accounts and loan applications) ──
+  accountCustomDefs: CustomFieldDefinition[] = [];
+  accountCustomGroup: FormGroup | null = null;
+  loanCustomDefs: CustomFieldDefinition[] = [];
+  loanCustomGroup: FormGroup | null = null;
+
+  private loadCustomFieldsFor(kind: 'ACCOUNT' | 'LOAN') {
+    this.customFieldsSvc.getAll(kind).pipe(takeUntil(this.destroy$)).subscribe({
+      next: (defs) => {
+        const list = activeDefs((defs ?? []).filter((d) => d.bankId === null || d.bankId === this.bankId));
+        const group = list.length ? buildCustomFieldsGroup(this.fb, list) : null;
+        if (kind === 'ACCOUNT') { this.accountCustomDefs = list; this.accountCustomGroup = group; }
+        else { this.loanCustomDefs = list; this.loanCustomGroup = group; }
+        this.cdr.detectChanges();
+      },
+      error: () => {
+        if (kind === 'ACCOUNT') { this.accountCustomDefs = []; this.accountCustomGroup = null; }
+        else { this.loanCustomDefs = []; this.loanCustomGroup = null; }
+      },
+    });
+  }
+
+  /** False (and shows the errors) when a custom field is not right yet. */
+  private customFieldsReady(group: FormGroup | null, setError: (m: string) => void): boolean {
+    if (!group || group.valid) return true;
+    group.markAllAsTouched();
+    setError(this.translate.instant('CUSTOM_FIELD_INPUTS.FIX_ERRORS'));
+    this.cdr.detectChanges();
+    return false;
+  }
+
   openApplyLoanDialog() {
+    this.loadCustomFieldsFor('LOAN');
     this.loanForm.reset({ loanType: '', productId: null, requestedAmount: null, termInMonths: null, dueDate: null, linkedDepositAccountId: null, notes: '' });
     this.loanGuarantorsArray.clear();
     this.loanDeductionsArray.clear();
@@ -977,8 +1014,9 @@ export class CustomerAccountsComponent implements OnInit, OnDestroy {
     }));
   }
 
+  /** Nominees are optional for every account type since 2026-12-23. */
   get isNomineeRequired(): boolean {
-    return NOMINEE_REQUIRED_TYPES.includes(this.selectedProduct?.accountType);
+    return false;
   }
 
   isLoanFieldInvalid(field: string): boolean {
@@ -1040,10 +1078,13 @@ export class CustomerAccountsComponent implements OnInit, OnDestroy {
       return;
     }
 
+    if (!this.customFieldsReady(this.loanCustomGroup, (m) => (this.loanSaveError = m))) return;
     this.isApplyingLoan = true;
     this.loanSaveError = null;
     const vals = this.loanForm.getRawValue();
+    const loanCustom = this.loanCustomGroup ? customFieldsPayload(this.loanCustomDefs, this.loanCustomGroup.getRawValue()) : {};
     const payload = {
+      ...(Object.keys(loanCustom).length ? { customFields: loanCustom } : {}),
       loanType:        vals.loanType,
       productId:       vals.productId,
       requestedAmount: vals.requestedAmount,
@@ -1158,12 +1199,6 @@ export class CustomerAccountsComponent implements OnInit, OnDestroy {
     // length, not one field's value. Seeds one blank row the moment a
     // nominee-requiring product is picked, so staff always have somewhere to
     // type rather than having to find "Add Nominee" first.
-    if (
-      NOMINEE_REQUIRED_TYPES.includes(product.accountType) &&
-      this.accountNomineesArray.length === 0
-    ) {
-      this.accountNomineesArray.push(buildNomineeRow(this.fb));
-    }
 
     this.runMaturityPreview();
     this.cdr.detectChanges();
@@ -1439,6 +1474,7 @@ export class CustomerAccountsComponent implements OnInit, OnDestroy {
   }
 
   openCreateDialog() {
+    this.loadCustomFieldsFor('ACCOUNT');
     this.editing        = null;
     this.selectedProduct = null;
     this.maturityPreview = null;
@@ -1550,6 +1586,7 @@ export class CustomerAccountsComponent implements OnInit, OnDestroy {
         return;
       }
     }
+    if (!this.editing && !this.customFieldsReady(this.accountCustomGroup, (m) => (this.saveError = m))) return;
     this.saving.set(true);
     this.saveError = null;
     // productId and openingDeposit are only accepted on CREATE (UpdateAccountDto
@@ -1567,6 +1604,10 @@ export class CustomerAccountsComponent implements OnInit, OnDestroy {
     const createVal: any = { ...val, productId, openingDeposit };
     if (Array.isArray(nominees) && nominees.length) {
       createVal.nominees = mapNomineeRowsForSubmit(nominees, this.translit);
+    }
+    if (this.accountCustomGroup) {
+      const cf = customFieldsPayload(this.accountCustomDefs, this.accountCustomGroup.getRawValue());
+      if (Object.keys(cf).length) createVal.customFields = cf;
     }
     const base = `/banks/${this.bankId}/branches/${this.branchId}/customers/${this.activeCustomerId}/accounts`;
 

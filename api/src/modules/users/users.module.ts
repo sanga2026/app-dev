@@ -1,3 +1,4 @@
+import { CustomFieldsModule } from '../custom-fields/custom-fields.module';
 import { PlanLimitsService } from '../../common/billing/plan-limits.service';
 import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
@@ -29,6 +30,7 @@ import { GlobalSettingsModule } from '../global-settings/global-settings.module'
     BranchesModule,
     AuditModule,
     RecordLockModule,
+    CustomFieldsModule,
     PlatformLanguageModule,
     GlobalSettingsModule,
   ],

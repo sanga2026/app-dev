@@ -1,3 +1,4 @@
+import { AuthService } from '../../../../features/auth/auth.service';
 import { ChangeDetectionStrategy, ChangeDetectorRef, Component, DestroyRef, OnInit, inject } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { Router, RouterModule } from '@angular/router';
@@ -56,6 +57,9 @@ export class CustomerAnalyticsComponent implements OnInit {
   private translate = inject(TranslateService);
   private router = inject(Router);
   private destroyRef = inject(DestroyRef);
+  private authService = inject(AuthService);
+  /** The bank admins list is the platform owner's (banks.viewAdmin). */
+  readonly canSeeBankAdmins = this.authService.hasPermission('banks', 'viewAdmin' as any);
 
   data: CustomerSummary | null = null;
   loading = true;

@@ -1,8 +1,8 @@
-<app-button *ngIf="options?.enabled" variant="primary" icon="pi-credit-card" data-testid="pay-online-open"
+<app-button *ngIf="options && (options.enabled || options.outstanding > 0 || options.depositDue > 0)" variant="primary" icon="pi-credit-card" data-testid="pay-online-open"
             [label]="'PAY_ONLINE.OPEN' | translate" (onClick)="show()"></app-button>
 
 <app-modal-shell [visible]="open" (visibleChange)="open = $event" size="md" headerIcon="pi-credit-card"
-                 [headerTitle]="(branchId ? 'PAY_ONLINE.TITLE_BRANCH' : 'PAY_ONLINE.TITLE') | translate" [headerSubtitle]="'PAY_ONLINE.SUBTITLE' | translate"
+                 [headerTitle]="(branchId ? 'PAY_ONLINE.TITLE_BRANCH' : 'PAY_ONLINE.TITLE') | translate" [headerSubtitle]="(options?.enabled ? (branchId ? 'PAY_ONLINE.SUBTITLE_BRANCH' : 'PAY_ONLINE.SUBTITLE') : 'PAY_ONLINE.SUBTITLE_OFF') | translate"
                  [dismissible]="!busy" [showFooter]="true">
   <div class="space-y-4" data-testid="pay-online-modal">
     <p *ngIf="options?.testMode" class="rounded-lg bg-amber-50 dark:bg-amber-900/20 text-amber-800 dark:text-amber-200 text-[12px] px-3 py-2" data-testid="pay-online-test">
@@ -10,6 +10,10 @@
     </p>
 
     <ng-container *ngIf="step === 'CHOOSE'">
+      <!-- The platform has not switched online payment on yet: cash, UPI or transfer, recorded by the platform team. -->
+      <p *ngIf="!options?.enabled" class="rounded-lg bg-slate-50 dark:bg-slate-800/50 text-slate-600 dark:text-slate-300 text-[12px] px-3 py-2" data-testid="pay-online-off">
+        <i class="pi pi-info-circle text-[11px] mr-1"></i>{{ 'PAY_ONLINE.ONLINE_OFF' | translate }}
+      </p>
       <div class="rounded-xl bg-slate-50 dark:bg-slate-800/50 px-4 py-3 text-[12px] text-slate-600 dark:text-slate-300 space-y-1">
         <p data-testid="pay-online-owed">{{ 'PAY_ONLINE.OWED' | translate: { amount: (options?.outstanding | number:'1.2-2') } }}</p>
         <p *ngIf="options?.depositDue > 0">{{ 'PAY_ONLINE.DEPOSIT_DUE' | translate: { amount: (options.depositDue | number:'1.2-2') } }}</p>
@@ -30,7 +34,7 @@
       <fieldset>
         <legend class="text-[12px] font-semibold text-slate-700 dark:text-slate-200 mb-2">{{ 'PAY_ONLINE.HOW' | translate }}</legend>
         <div class="grid grid-cols-2 sm:grid-cols-3 gap-2" role="radiogroup">
-          <label *ngFor="let m of modes" class="pay-mode flex items-center gap-2 rounded-lg border px-3 py-2.5 text-[12px] cursor-pointer transition-colors"
+          <label *ngFor="let m of modeList" class="pay-mode flex items-center gap-2 rounded-lg border px-3 py-2.5 text-[12px] cursor-pointer transition-colors"
                  [attr.data-testid]="'pay-mode-' + m.code"
                  [class.border-primary-500]="mode === m.code" [class.bg-primary-50]="mode === m.code"
                  [class.dark:bg-primary-900/20]="mode === m.code"

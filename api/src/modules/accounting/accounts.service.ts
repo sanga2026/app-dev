@@ -57,6 +57,8 @@ import {
 import { RecordLockService } from '../record-locks/record-lock.service';
 import { NotificationsService } from '../notifications/notifications.service';
 import { SystemLoggingService } from '../system-logs/system-logging.service';
+import { CustomFieldsService } from '../custom-fields/custom-fields.service';
+import { CustomFieldEntityType } from '../custom-fields/entities/custom-field-definition.entity';
 import { EntityChangeLogService } from '../../common/services/entity-change-log.service';
 import { BankEntity } from '../banks/entities/bank.entity';
 import { BranchEntity } from '../branches/entities/branch.entity';
@@ -112,7 +114,40 @@ export class AccountsService {
     private readonly changeLogService: EntityChangeLogService,
     private readonly backdated: BackdatedPostingService,
     private readonly bankingMessages: BankingMessagesService,
+    private readonly customFieldsService: CustomFieldsService,
   ) {}
+
+  /** Save the bank's own custom field values on one account. */
+  async updateCustomFields(
+    bankId: string,
+    branchId: string,
+    customerId: string,
+    accountId: string,
+    values: Record<string, any>,
+    user: UserEntity,
+  ): Promise<{ customFields: Record<string, any> | null }> {
+    this.assertScope(user, bankId, branchId);
+    const account = await this.findOne(bankId, branchId, customerId, accountId, user);
+    if (account.status === AccountStatus.CLOSED)
+      throw new CodedBadRequestException('ACCOUNTS.CANNOT_MODIFY_CLOSED', 'Cannot modify a closed account.');
+    const before = account.customFields ?? {};
+    const merged = await this.customFieldsService.mergeAndValidate(
+      bankId, CustomFieldEntityType.ACCOUNT, before, values,
+    );
+    const next = Object.keys(merged).length ? merged : null;
+    await this.repo.update({ id: accountId, bankId }, { customFields: next, updatedBy: user.id } as any);
+    await this.changeLogService.record({
+      resource: 'account',
+      entityId: accountId,
+      before: { customFields: before },
+      after: { customFields: next ?? {} },
+      trackedFields: ['customFields'],
+      bankId,
+      branchId,
+      userId: user.id,
+    });
+    return { customFields: next };
+  }
 
   // ── Helpers ──────────────────────────────────────────────────────────────
 
@@ -1627,6 +1662,12 @@ export class AccountsService {
   ): Promise<AccountEntity> {
     this.assertScope(user, bankId, branchId);
 
+    // The bank's own custom fields for accounts — checked first, so a bad
+    // value is reported before anything else is looked up.
+    const customFields = await this.customFieldsService.cleanForCreate(
+      bankId, CustomFieldEntityType.ACCOUNT, dto.customFields,
+    );
+
     // 🛡️ Bank+branch operational gate — account creation had NO enforcement
     // here at all before the 2026-08 deployment redesign (only tenant-scope
     // authorization via assertScope() above). Reuses the dataSource.manager
@@ -1963,6 +2004,7 @@ export class AccountsService {
     // Inherit IFSC + MICR from branch
     const account = this.repo.create({
       ...dto,
+      customFields: Object.keys(customFields).length ? customFields : null,
       ...productTerms,
       accountNumber,
       bankId,
@@ -3235,9 +3277,10 @@ export class AccountsService {
           if (inDrawer !== null && amount > inDrawer + 0.005) {
             throw new CodedBadRequestException(
               'ACCOUNTS.BRANCH_CASH_INSUFFICIENT',
-              `This branch holds ₹${inDrawer.toFixed(2)} in cash, which is less than the `
-              + `₹${Number(amount).toFixed(2)} being paid out. Draw cash from the bank first, `
-              + 'or pay by transfer.',
+              `Only ₹${inDrawer.toFixed(2)} cash is in the drawer, less than the `
+              + `₹${Number(amount).toFixed(2)} being paid out. Pay up to ₹${inDrawer.toFixed(2)} `
+              + 'in cash and the rest by transfer, or first move money from the bank to cash '
+              + '(Ledger → Cash & bank).',
               { available: inDrawer.toFixed(2), requested: Number(amount).toFixed(2) },
             );
           }

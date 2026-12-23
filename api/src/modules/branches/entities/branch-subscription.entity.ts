@@ -81,6 +81,10 @@ export class BranchSubscriptionEntity extends BaseBankingEntity {
   @Column({ type: 'decimal', precision: 12, scale: 2, default: 0 })
   promotionDiscountAmount: number;
 
+  /** Bills still to get the offer's discount; null = no limit. */
+  @Column({ type: 'integer', nullable: true })
+  promotionCyclesLeft: number | null;
+
   @Column({ type: 'timestamptz' })
   subscribedAt: Date;
 

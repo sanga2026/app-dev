@@ -8,6 +8,7 @@ import {
   IsEmail,
   IsArray,
   ValidateNested,
+  IsObject,
 } from 'class-validator';
 import { Type } from 'class-transformer';
 import { AttachmentDto } from '../../../common/uploads/attachment.dto';
@@ -124,4 +125,9 @@ export class CreateLoanApplicationDto {
   @ValidateNested({ each: true })
   @Type(() => LoanDeductionDto)
   deductions?: LoanDeductionDto[];
+  /** The bank's own custom fields: { fieldKey: value }. Checked against
+   *  the bank's field list by CustomFieldsService. */
+  @IsOptional()
+  @IsObject()
+  customFields?: Record<string, any>;
 }

@@ -17,6 +17,9 @@ import { ButtonComponent } from '../../../shared/components/ui/button/button.com
 import { OfflineService } from '../../../core/offline/offline.service';
 import { OfflineEntry } from '../../../core/offline/offline.models';
 import { SearchSelectComponent, SearchSelectOption } from '../../../shared/components/ui/search-select/search-select.component';
+import { Router } from '@angular/router';
+import { AuthService } from '../../auth/auth.service';
+import { formatCurrencyExact } from '../../../shared/utils/format.util';
 
 export type TxnType = 'CREDIT' | 'DEBIT';
 
@@ -116,6 +119,27 @@ export class QuickTransactionModalComponent implements OnChanges {
   saving   = signal(false);
   done     = signal(false);
   errorMsg = signal('');
+  /** Set when the branch has less cash in the drawer than is being paid out. */
+  cashShort = signal<{ available: number; requested: number } | null>(null);
+  private readonly router = inject(Router);
+  private readonly auth = inject(AuthService);
+  get canMoveCash(): boolean { return this.auth.hasPermission('general-ledger', 'bankTransfer'); }
+  money(n: number): string { return formatCurrencyExact(n); }
+
+  /** Pay what the drawer holds in cash; the member takes the rest by transfer. */
+  useAvailableCash(available: number) {
+    this.amount = Math.floor(available * 100) / 100;
+    this.cashShort.set(null);
+    this.errorMsg.set('');
+    this.step = 1;
+    this.cdr.detectChanges();
+  }
+
+  /** The ledger's Cash & bank tab, where bank money is drawn into cash. */
+  openCashBank() {
+    this.closeModal();
+    this.router.navigate(['/ledger'], { queryParams: { tab: 'CASH_BANK' } });
+  }
 
   // Holds the balance returned from the API after success
   private _newBalance = 0;
@@ -206,7 +230,7 @@ export class QuickTransactionModalComponent implements OnChanges {
     if (this.step > 0) { this.step--; this.cdr.detectChanges(); }
   }
 
-  clearError() { this.errorMsg.set(''); }
+  clearError() { this.errorMsg.set(''); this.cashShort.set(null); }
 
   submit() {
     if (!this.selectedAccount || !this.amount || this.amount <= 0) return;
@@ -243,6 +267,10 @@ export class QuickTransactionModalComponent implements OnChanges {
           ? err.error.message[0]
           : (err.error?.message || err.message || this.translate.instant('QUICK_TXN_MODAL.POST_FAILED'));
         this.errorMsg.set(msg);
+        const p = err.error?.messageParams;
+        this.cashShort.set(err.error?.messageCode === 'ACCOUNTS.BRANCH_CASH_INSUFFICIENT' && p
+          ? { available: Number(p.available) || 0, requested: Number(p.requested) || 0 }
+          : null);
         this.cdr.detectChanges();
       }
     });
@@ -263,6 +291,7 @@ export class QuickTransactionModalComponent implements OnChanges {
     this.done.set(false);
     this.offlineEntry = null;
     this.errorMsg.set('');
+    this.cashShort.set(null);
     this.visible = false;
     this.visibleChange.emit(false);
     this.cdr.detectChanges();

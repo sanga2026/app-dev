@@ -1,3 +1,4 @@
+import { PlatformMoney } from '../../common/decorators/platform-money.decorator';
 import { SubscriptionBillingService } from '../banks/subscription-billing.service';
 import {
   Controller,
@@ -36,6 +37,7 @@ import { UpdateBranchDto } from './dto/update-branch.dto';
 import { UpdateBranchDataEntryDto } from './dto/update-branch-data-entry.dto';
 import { CreateUserDto } from '../users/dto/create-user.dto';
 import { RecordPaymentDto } from '../banks/dto/record-payment.dto';
+import { ApplyOfferDto, RemoveOfferDto } from '../banks/dto/branch-offer.dto';
 import { UpdateBankSubscriptionDto } from '../banks/dto/update-bank-subscription.dto';
 
 import { BranchStatusDto } from './dto/branch-status.dto';
@@ -117,6 +119,7 @@ export class BranchesController {
 
   /** Every branch's plan and what it owes — for head office and the platform (plans per branch). */
   @Get('billing/overview')
+  @PlatformMoney('read')
   // Billing is the platform's own business, not bank data: read under
   // 'banks' (no support-access grant needed). Who may act is checked below.
   @RequirePermissions('banks', 'read')
@@ -125,6 +128,16 @@ export class BranchesController {
     this.assertBankTierOrPlatform(user, bankId, 'BRANCHES.BILLING_OVERVIEW_DENIED',
       "Only the bank's head office or the platform team can see every branch's bills.");
     return { success: true, data: await this.branchSubscriptionService.listForBank(bankId) };
+  }
+
+  /** The billing notice at the top of the screen: stopped, overdue or due soon (head office and branch staff). */
+  @Get('billing/alert')
+  @SkipPermissionCheck()
+  @ApiOperation({ summary: 'Branches of this bank that are stopped, overdue or due soon (for the signed-in user)' })
+  async billingAlert(@Param('bankId', ParseUUIDPipe) bankId: string, @CurrentUser() user: UserEntity) {
+    // Only the bank's own staff; the platform sees this on its dashboards.
+    if (TenantScope.isPlatformUser(user) || user.bankId !== bankId) return { success: true, data: [] };
+    return { success: true, data: await this.branchSubscriptionService.alertFor(bankId, user.branchId ?? null) };
   }
 
   @Get(':branchId')
@@ -211,12 +224,18 @@ export class BranchesController {
   @RequirePermissions('branches', 'read')
   @ApiOperation({ summary: "This branch's own field-level edit/status-change history" })
   async getChangeLog(
+    @Param('bankId', ParseUUIDPipe) bankId: string,
     @Param('branchId', ParseUUIDPipe) branchId: string,
+    @CurrentUser() user: UserEntity,
     @Query('limit', new DefaultValuePipe(20), ParseIntPipe) limit: number,
     @Query('offset', new DefaultValuePipe(0), ParseIntPipe) offset: number,
     @Query('dateFrom') dateFrom?: string,
     @Query('dateTo') dateTo?: string,
   ) {
+    // Branch staff read only their own branch's history; head office its own bank's.
+    if (!TenantScope.isPlatformUser(user) && (user.bankId !== bankId || (user.branchId && user.branchId !== branchId))) {
+      throw new CodedForbiddenException('BRANCHES.CHANGE_LOG_OTHER_BRANCH', "You can only see your own branch's change history.");
+    }
     const { data, total } = await this.branchService.getChangeLog(branchId, { limit, offset, dateFrom, dateTo });
     return { success: true, data, total };
   }
@@ -323,6 +342,7 @@ export class BranchesController {
   // gate rather than inheriting the bank's. ──
 
   @Get(':branchId/subscription')
+  @PlatformMoney('read')
   // Billing is the platform's own business, not bank data: read under
   // 'banks' (no support-access grant needed). Who may act is checked below.
   @RequirePermissions('banks', 'read')
@@ -342,6 +362,7 @@ export class BranchesController {
   }
 
   @Get(':branchId/plan-summary')
+  @PlatformMoney('read')
   @SkipPermissionCheck()
   @ApiOperation({ summary: "The branch's own plan, for any user of that branch or its head office" })
   async branchPlanSummary(
@@ -354,6 +375,7 @@ export class BranchesController {
   }
 
   @Get(':branchId/subscription/payment-status')
+  @PlatformMoney('read')
   // Billing is the platform's own business, not bank data: read under
   // 'banks' (no support-access grant needed). Who may act is checked below.
   @RequirePermissions('banks', 'read')
@@ -368,6 +390,7 @@ export class BranchesController {
   }
 
   @Patch(':branchId/subscription')
+  @PlatformMoney('update')
   // Billing is the platform's own business, not bank data: read under
   // 'banks' (no support-access grant needed). Who may act is checked below.
   @RequirePermissions('banks', 'read')
@@ -392,7 +415,42 @@ export class BranchesController {
     );
   }
 
+  @Post(':branchId/subscription/offer')
+  @PlatformMoney('update')
+  @RequirePermissions('banks', 'read')
+  @ApiOperation({ summary: "Add an offer to a branch's plan by code (platform, head office, or the branch's manager)" })
+  async applyOffer(
+    @Param('bankId', ParseUUIDPipe) bankId: string,
+    @Param('branchId', ParseUUIDPipe) branchId: string,
+    @Body() dto: ApplyOfferDto,
+    @CurrentUser() user: UserEntity,
+  ) {
+    if (!(user.branchId === branchId && user.bankId === bankId && user.roleType === 'BRANCH_MANAGER')) {
+      this.assertBankTierOrPlatform(user, bankId, 'PROMOTIONS.APPLY_DENIED',
+        "Only this branch's manager, the bank's admins or the platform team can add an offer.");
+    }
+    return await this.branchSubscriptionService.applyOffer(branchId, bankId, dto.code, dto.reason ?? null,
+      { id: user.id, platform: TenantScope.isPlatformUser(user) });
+  }
+
+  @Delete(':branchId/subscription/offer')
+  @PlatformMoney('update')
+  @RequirePermissions('banks', 'read')
+  @ApiOperation({ summary: "Take the offer off a branch's plan from its next bill (platform team only)" })
+  async removeOffer(
+    @Param('bankId', ParseUUIDPipe) bankId: string,
+    @Param('branchId', ParseUUIDPipe) branchId: string,
+    @Body() dto: RemoveOfferDto,
+    @CurrentUser() user: UserEntity,
+  ) {
+    if (!TenantScope.isPlatformUser(user)) {
+      throw new CodedForbiddenException('PROMOTIONS.REMOVE_PLATFORM_ONLY', 'Only the platform team can remove an offer from a branch.');
+    }
+    return await this.branchSubscriptionService.removeOffer(branchId, bankId, dto.reason, user.id);
+  }
+
   @Post(':branchId/subscription/payments')
+  @PlatformMoney('update')
   // Billing is the platform's own business, not bank data: read under
   // 'banks' (no support-access grant needed). Who may act is checked below.
   @RequirePermissions('banks', 'read')
@@ -419,6 +477,7 @@ export class BranchesController {
   }
 
   @Get(':branchId/subscription/bills')
+  @PlatformMoney('read')
   // Billing is the platform's own business, not bank data: read under
   // 'banks' (no support-access grant needed). Who may act is checked below.
   @RequirePermissions('banks', 'read')
@@ -441,6 +500,7 @@ export class BranchesController {
   }
 
   @Get(':branchId/subscription/payments')
+  @PlatformMoney('read')
   // Billing is the platform's own business, not bank data: read under
   // 'banks' (no support-access grant needed). Who may act is checked below.
   @RequirePermissions('banks', 'read')

@@ -1,5 +1,8 @@
 import { PlanLimitsService } from '../../common/billing/plan-limits.service';
 import { Injectable, Logger, HttpException, Inject, forwardRef } from '@nestjs/common';
+import { ModuleRef } from '@nestjs/core';
+import { InterestCreditingService } from '../accounting/interest-crediting.service';
+import { DepositRenewalService } from '../accounting/deposit-renewal.service';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository, ILike } from 'typeorm';
 import { BranchEntity } from './entities/branch.entity';
@@ -42,6 +45,7 @@ export class BranchesService {
   private readonly logger = new Logger(BranchesService.name);
 
   constructor(
+    private readonly moduleRef: ModuleRef,
     @InjectRepository(BranchEntity)
     private readonly branchRepo: Repository<BranchEntity>,
     @InjectRepository(CustomerEntity)
@@ -101,6 +105,18 @@ export class BranchesService {
   /**
    * 🚀 CREATE: Onboards a new branch with Auto-Generated Branch Code
    */
+  /** Default job schedules for a new branch (resolved lazily: no module cycle). */
+  private async scheduleDefaultJobs(bankId: string, branchId: string, userId: string) {
+    for (const svc of [InterestCreditingService, DepositRenewalService] as const) {
+      try {
+        const job = this.moduleRef.get<any>(svc, { strict: false });
+        await job?.ensureBranchDefault(bankId, branchId, userId);
+      } catch (e) {
+        this.logger.warn(`[BRANCH_DEFAULT_JOBS] ${svc.name} for branch ${branchId}: ${getErrorMessage(e)}`);
+      }
+    }
+  }
+
   async create(bankId: string, dto: any, user: UserEntity) {
     try {
       // 🛡️ SUGGESTED-VALUES GUARD
@@ -329,6 +345,11 @@ export class BranchesService {
           'Failed to assign a subscription plan to this branch — onboarding was not completed.',
         );
       }
+
+      // 7a. The branch's scheduled jobs are on from day one, at the default
+      // times (interest 01:00, deposit renewal 02:00); its manager can change
+      // them under System Jobs. Never blocks onboarding.
+      await this.scheduleDefaultJobs(bank.id, saved.id, user.id);
 
       // 🚀 7b. PROVISION THE BRANCH MANAGER — optional, mirrors
       // BanksService.onboardTenant()'s first-admin step exactly one level

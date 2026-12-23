@@ -109,6 +109,8 @@ import { LoanApprovalLimitEntity } from './modules/loans/entities/loan-approval-
 import { TicketEntity } from './modules/tickets/entities/ticket.entity';
 import { TicketCommentEntity } from './modules/tickets/entities/ticket-comment.entity';
 import { ChatMessageEntity } from './modules/chat/entities/chat-message.entity';
+import { ChatConversationEntity } from './modules/chat/entities/chat-conversation.entity';
+import { ChatConversationMemberEntity } from './modules/chat/entities/chat-conversation-member.entity';
 import { SystemLogEntity } from './modules/system-logs/entities/system-log.entity';
 import { RecordLockEntity } from './modules/record-locks/entities/record-lock.entity';
 import { SupportAccessGrantEntity } from './modules/support-access/entities/support-access-grant.entity';
@@ -191,6 +193,8 @@ import { SupportAccessGrantEntity } from './modules/support-access/entities/supp
           TicketEntity,
           TicketCommentEntity,
           ChatMessageEntity,
+          ChatConversationEntity,
+          ChatConversationMemberEntity,
           FeatureExclusionEntity,
           SystemLogEntity,
           RecordLockEntity,

@@ -51,7 +51,11 @@ import { ReferenceListEntryEntity } from '../modules/reference-data/entities/ref
 import { PlatformLanguageEntity } from '../modules/platform-languages/entities/platform-language.entity';
 import { BankDepositRenewalScheduleEntity } from '../modules/accounting/entities/bank-deposit-renewal-schedule.entity';
 import { BankInterestScheduleEntity } from '../modules/accounting/entities/bank-interest-schedule.entity';
+import { BranchInterestScheduleEntity } from '../modules/accounting/entities/branch-interest-schedule.entity';
+import { BranchDepositRenewalScheduleEntity } from '../modules/accounting/entities/branch-deposit-renewal-schedule.entity';
 import { ChatMessageEntity } from '../modules/chat/entities/chat-message.entity';
+import { ChatConversationEntity } from '../modules/chat/entities/chat-conversation.entity';
+import { ChatConversationMemberEntity } from '../modules/chat/entities/chat-conversation-member.entity';
 import { DataAuditLogEntity } from '../modules/audit/entities/data-audit-log.entity';
 import { DepositRenewalRunEntity } from '../modules/accounting/entities/deposit-renewal-run.entity';
 import { InterestCreditingRunEntity } from '../modules/accounting/entities/interest-crediting-run.entity';
@@ -122,7 +126,11 @@ export const AppDataSource = new DataSource({
     PlatformLanguageEntity,
     BankDepositRenewalScheduleEntity,
     BankInterestScheduleEntity,
+    BranchInterestScheduleEntity,
+    BranchDepositRenewalScheduleEntity,
     ChatMessageEntity,
+    ChatConversationEntity,
+    ChatConversationMemberEntity,
     DataAuditLogEntity,
     DepositRenewalRunEntity,
     InterestCreditingRunEntity,

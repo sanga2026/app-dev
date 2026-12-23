@@ -3,8 +3,12 @@ import { BaseBankingEntity } from '../../../common/entities/base-banking.entity'
 
 // The entity this custom field attaches to. Add new values here as the
 // extensibility pattern rolls out to more record types (loans, accounts, ...).
+/** The records a bank can add its own fields to. Stored as text. */
 export enum CustomFieldEntityType {
   CUSTOMER = 'CUSTOMER',
+  ACCOUNT = 'ACCOUNT', // deposit accounts: savings, current, FD, RD, pigmy
+  LOAN = 'LOAN', // loan applications and the loans they become
+  USER = 'USER', // staff users
 }
 
 export enum CustomFieldDataType {
@@ -13,6 +17,10 @@ export enum CustomFieldDataType {
   BOOLEAN = 'BOOLEAN',
   DATE = 'DATE',
   SELECT = 'SELECT',
+  MULTI_SELECT = 'MULTI_SELECT',
+  LONG_TEXT = 'LONG_TEXT',
+  EMAIL = 'EMAIL',
+  PHONE = 'PHONE',
 }
 
 export interface CustomFieldOption {
@@ -34,7 +42,7 @@ export class CustomFieldDefinitionEntity extends BaseBankingEntity {
   bankId: string | null;
 
   @Index()
-  @Column({ type: 'enum', enum: CustomFieldEntityType })
+  @Column({ type: 'varchar', length: 30 })
   entityType: CustomFieldEntityType;
 
   // Machine key stored in the record's customFields JSON bag, e.g. "religion"
@@ -44,8 +52,12 @@ export class CustomFieldDefinitionEntity extends BaseBankingEntity {
   @Column({ type: 'varchar', length: 150 })
   label: string;
 
-  @Column({ type: 'enum', enum: CustomFieldDataType })
+  @Column({ type: 'varchar', length: 20 })
   dataType: CustomFieldDataType;
+
+  /** Short hint shown under the field on the form. */
+  @Column({ type: 'varchar', length: 255, nullable: true })
+  helpText: string | null;
 
   @Column({ type: 'boolean', default: false })
   isRequired: boolean;

@@ -64,9 +64,21 @@ export class OnlinePaymentService {
     return this.gw;
   }
 
+  /** The platform's own switch (Platform Settings → Online payments). Off by
+   * default: until the platform turns it on, banks and branches pay by cash,
+   * UPI or bank transfer and the platform team records it. */
+  async switchedOn(): Promise<boolean> {
+    const [row] = await this.dataSource.query(
+      `SELECT value FROM global_settings WHERE key = 'ONLINE_PAYMENTS_ENABLED'`).catch(() => []);
+    return String(row?.value ?? '').trim().toLowerCase() === 'true';
+  }
+
   /** What the bank can pay online right now, and how this user last chose to pay. */
   async options(bankId: string, userId?: string, branchId: string | null = null) {
-    const g = this.gateway();
+    const gatewayReady = !!this.gateway();
+    const platformOn = await this.switchedOn();
+    // Online only when the platform has switched it on AND a gateway is set up.
+    const g = platformOn ? this.gateway() : null;
     let enabled: boolean, outstanding: number, depositDue: number, advanceUpTo: number;
     if (branchId) {
       // A branch's own bill (plans per branch, docs/plans.md).
@@ -101,6 +113,8 @@ export class OnlinePaymentService {
     const st = (k: string) => (settings.find((r) => r.key === k)?.value || '').trim() || null;
     return {
       enabled,
+      /** Why online is off: 'PLATFORM_OFF' (switch off) or 'NO_GATEWAY' (no keys set up). */
+      offReason: platformOn ? (gatewayReady ? null : 'NO_GATEWAY') : 'PLATFORM_OFF',
       branchId,
       provider: g?.name ?? null,
       testMode: g?.testMode ?? false,
@@ -117,7 +131,7 @@ export class OnlinePaymentService {
   }
 
   async start(bankId: string, userId: string, input: { paymentType: string; amount?: number; mode?: string; remember?: boolean }, returnUrl: string, payerBranchId: string | null = null, branchId: string | null = null) {
-    const g = this.gateway();
+    const g = (await this.switchedOn()) ? this.gateway() : null;
     if (!g) throw new CodedBadRequestException('PAYMENTS.ONLINE_OFF', 'Online payment is not switched on. Pay by UPI, bank transfer or cash and the platform team will record it.');
     const opt = await this.options(bankId, undefined, branchId);
     if (!opt.enabled) throw new CodedBadRequestException('BILLING.NO_SUBSCRIPTION_YET', 'This bank has no subscription plan yet.');

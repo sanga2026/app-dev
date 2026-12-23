@@ -202,16 +202,26 @@ export class DocumentsController {
       return !user.branchId || owner.branchId === user.branchId || owner.createdBy === user.id;
     }
 
-    // chat: the two people in the conversation, nobody else.
-    if (platform) return false;
-    const rows: unknown[] = await this.dataSource.query(
-      `SELECT 1 FROM chat_messages
-        WHERE ("senderId" = $3 OR "recipientId" = $3)
-          AND (attachments @> $1::jsonb OR attachments @> $2::jsonb)
-        LIMIT 1`,
-      [byKey, byUrl, user.id],
+    // chat: the members of the conversation that holds the file, nobody else.
+    const findChat = async () =>
+      (await this.dataSource.query(
+        `SELECT 1 FROM chat_messages m
+           JOIN chat_conversation_members mb ON mb."conversationId" = m."conversationId" AND mb."userId" = $3
+          WHERE m.attachments @> $1::jsonb OR m.attachments @> $2::jsonb
+          LIMIT 1`,
+        [byKey, byUrl, user.id],
+      )).length > 0;
+    if (!platform) return findChat();
+    // Platform support: its own platform chats, then each bank chat it is in.
+    if (await findChat()) return true;
+    const banks: { bankId: string }[] = await this.dataSource.query(
+      `SELECT DISTINCT "bankId" FROM chat_conversation_members WHERE "userId" = $1 AND "bankId" IS NOT NULL`,
+      [user.id],
     );
-    return rows.length > 0;
+    for (const b of banks) {
+      if (await this.inBankScope(b.bankId, findChat)) return true;
+    }
+    return false;
   }
 
   private allowed(check: () => void): boolean {

@@ -43,6 +43,8 @@ import {
 import { BankEntity } from '../banks/entities/bank.entity';
 import { BranchEntity } from '../branches/entities/branch.entity';
 import { BankDeployment } from '../../common/utils/bank-deployment.util';
+import { CustomFieldsService } from '../custom-fields/custom-fields.service';
+import { CustomFieldEntityType } from '../custom-fields/entities/custom-field-definition.entity';
 
 // Max % of a linked deposit's current balance a Loan Against Deposit product
 // can lend against — leaves a buffer so the deposit's value never dips below
@@ -66,6 +68,7 @@ export class LoanOnboardingController {
     private readonly bankRepo: Repository<BankEntity>,
     @InjectRepository(BranchEntity)
     private readonly branchRepo: Repository<BranchEntity>,
+    private readonly customFieldsService: CustomFieldsService,
   ) {}
 
   @Post('initiate')
@@ -85,6 +88,10 @@ export class LoanOnboardingController {
         bankId,
         loanApplicationDto.branchId,
         'this branch',
+      );
+      // The bank's own custom fields for loans — checked first.
+      const customFields = await this.customFieldsService.cleanForCreate(
+        bankId, CustomFieldEntityType.LOAN, loanApplicationDto.customFields,
       );
 
       // 🛡️ Bank+branch operational gate — loan applications had NO
@@ -293,6 +300,7 @@ export class LoanOnboardingController {
         LoanApplicationEntity,
         {
           ...loanApplicationDto,
+          customFields: Object.keys(customFields).length ? customFields : null,
           loanType,
           interestRate,
           makerId: user.id,

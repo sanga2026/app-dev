@@ -19,6 +19,8 @@ import { UserEntity } from '../users/entities/user.entity';
 import { CodedConflictException } from '../../common/utils/coded-exception.util';
 import { cycleBaseOf, PLAN_CYCLE_MONTHS } from './plan-terms.util';
 import { classifyAction } from './constants/api-call-tiers.constant';
+import { PromotionsService } from './promotion.service';
+import { PromotionDiscountType } from './entities/promotion.entity';
 
 export const CYCLE_MONTHS: Record<string, number> = {
   [BillingCycle.MONTHLY]: 1,
@@ -100,6 +102,7 @@ export class SubscriptionBillingService {
     @InjectRepository(BranchEntity) private readonly branchRepo: Repository<BranchEntity>,
     @InjectRepository(UserEntity) private readonly userRepo: Repository<UserEntity>,
     private readonly dataSource: DataSource,
+    private readonly promotions: PromotionsService,
   ) {}
 
   // ── Usage and price ─────────────────────────────────────────────────────
@@ -347,12 +350,72 @@ export class SubscriptionBillingService {
    * before the period ends — usage is then counted up to now, and the next
    * bill picks up from there.
    */
+  /**
+   * One more bill has had the offer's discount. When the offer's agreed
+   * number of bills is used up, the discount ends and the next bill is at
+   * the full price. Changes the in-memory subscription too, so a later save
+   * of it keeps the count.
+   */
+  private async countDownOffer(ref: SubscriptionRef): Promise<void> {
+    const sub = ref.sub as any;
+    if (sub.promotionCyclesLeft === null || sub.promotionCyclesLeft === undefined) return;
+    const left = Math.max(0, Number(sub.promotionCyclesLeft) - 1);
+    const table = ref.kind === 'BANK' ? 'bank_subscriptions' : 'branch_subscriptions';
+    if (left > 0) {
+      sub.promotionCyclesLeft = left;
+      await this.dataSource.query(`UPDATE ${table} SET "promotionCyclesLeft" = $2 WHERE id = $1`, [sub.id, left]);
+      return;
+    }
+    this.logger.log(`[OFFER_ENDED] ${sub.promotionCode} for ${ref.kind.toLowerCase()} ${ref.kind === 'BANK' ? sub.bankId : sub.branchId}: its bills are used up.`);
+    Object.assign(sub, { promotionId: null, promotionCode: null, promotionName: null, promotionDiscountAmount: 0, promotionCyclesLeft: null });
+    await this.dataSource.query(
+      `UPDATE ${table} SET "promotionId" = NULL, "promotionCode" = NULL, "promotionName" = NULL,
+         "promotionDiscountAmount" = 0, "promotionCyclesLeft" = NULL WHERE id = $1`, [sub.id]);
+  }
+
+  /**
+   * At a bill, a subscriber with no offer picks up the best offer that
+   * applies on its own AND is set to reach existing branches — one it has
+   * never had before. Offers without that setting only reach sign-ups and
+   * plan changes. See docs/offers.md.
+   */
+  private async pickRenewalOffer(ref: SubscriptionRef, bankId: string, branchId: string | null): Promise<void> {
+    const sub = ref.sub as any;
+    if (sub.promotionId) return;
+    try {
+      const base = cycleBaseOf({ basePriceMonthly: Number(sub.basePriceMonthly) || 0, cyclePrice: sub.cyclePrice ?? null, billingCycle: sub.billingCycle });
+      if (base <= 0) return;
+      const p = await this.promotions.resolveForSubscribe(sub.billingCycle, base, null, bankId, { branchId, renewalOnly: true });
+      if (!p) return;
+      const raw = p.discountType === PromotionDiscountType.PERCENTAGE ? base * (Number(p.discountValue) / 100) : Number(p.discountValue);
+      const amount = Math.round(Math.min(raw, base) * 100) / 100;
+      Object.assign(sub, {
+        promotionId: p.id, promotionCode: p.code, promotionName: p.name,
+        promotionDiscountAmount: amount, promotionCyclesLeft: p.durationCycles ?? null,
+      });
+      const table = ref.kind === 'BANK' ? 'bank_subscriptions' : 'branch_subscriptions';
+      await this.dataSource.query(
+        `UPDATE ${table} SET "promotionId" = $2, "promotionCode" = $3, "promotionName" = $4,
+           "promotionDiscountAmount" = $5, "promotionCyclesLeft" = $6 WHERE id = $1`,
+        [sub.id, p.id, p.code, p.name, amount, p.durationCycles ?? null]);
+      await this.promotions.recordRedemption({
+        promotionId: p.id, bankId, branchId, kind: ref.kind, newCustomer: false,
+        discountPerBill: amount, billingCycle: sub.billingCycle, source: 'RENEWAL',
+      });
+      this.logger.log(`[OFFER_AT_RENEWAL] ${p.code} for ${ref.kind.toLowerCase()} ${branchId ?? bankId}: ₹${amount} off.`);
+    } catch (e: any) {
+      // An offer must never stop a bill from being raised.
+      this.logger.warn(`[OFFER_AT_RENEWAL_SKIPPED] ${branchId ?? bankId}: ${e?.message ?? e}`);
+    }
+  }
+
   async ensureBill(ref: SubscriptionRef, now: Date, early: boolean): Promise<SubscriptionBillEntity | null> {
     const { bankId, branchId } = this.scopeOf(ref);
     const periodEnd = new Date(ref.sub.nextBillingDate);
     if (!early && now < periodEnd) return null;
     const existing = await this.billRepo.findOne({ where: { ...this.whereScope(bankId, branchId), periodEnd } });
     if (existing) return existing;
+    if (!early) await this.pickRenewalOffer(ref, bankId, branchId);
 
     const months = CYCLE_MONTHS[ref.sub.billingCycle] ?? 1;
     const periodStart = addMonths(periodEnd, -months);
@@ -395,6 +458,7 @@ export class SubscriptionBillingService {
       planName, billingModel: model, billingCycle: ref.sub.billingCycle,
       lines: priced.lines,
       baseAmount: priced.base, discountAmount: priced.discount, overageAmount: priced.overage,
+      promotionId: priced.discount > 0 ? ((ref.sub as any).promotionId ?? null) : null,
       totalAmount: priced.total,
       amountPaid: 0,
       status: priced.total <= 0 ? SubscriptionBillStatus.PAID : SubscriptionBillStatus.OPEN,
@@ -402,6 +466,7 @@ export class SubscriptionBillingService {
     });
     const saved = await this.billRepo.save(bill);
     if (charges.length) await this.clearPendingCharges(ref.sub.id, charges);
+    if (saved.promotionId) await this.countDownOffer(ref);
     this.logger.log(`[BILL_RAISED] ${saved.billNumber} ${branchId ? 'branch ' + branchId : 'bank ' + bankId} ₹${saved.totalAmount} (${periodStart.toISOString().slice(0, 10)} → ${periodEnd.toISOString().slice(0, 10)})`);
     return saved;
   }
@@ -624,6 +689,7 @@ export class SubscriptionBillingService {
       planName: plan?.plan?.name ?? 'Subscription', billingModel: plan?.plan?.billingModel ?? 'TIERED', billingCycle: sub.billingCycle,
       lines: p.lines,
       baseAmount: p.base, discountAmount: p.discount, overageAmount: p.overage,
+      promotionId: p.discount > 0 ? (sub.promotionId ?? null) : null,
       totalAmount: p.total, amountPaid: 0,
       status: p.total <= 0 ? SubscriptionBillStatus.PAID : SubscriptionBillStatus.OPEN,
       paidAt: p.total <= 0 ? now : null,
@@ -687,8 +753,24 @@ export class SubscriptionBillingService {
       take: Math.min(100, Math.max(1, limit)),
       skip: Math.max(0, offset),
     });
+    const ids = bills.map((b) => b.id);
+    const pays: any[] = ids.length ? await this.dataSource.query(
+      `SELECT p.id, p."paymentDate", p.method, p.gateway, p."referenceNumber", p.notes, a->>'billId' AS "billId", (a->>'amount')::float AS amount,
+              o."payMode"
+         FROM subscription_payments p
+         CROSS JOIN LATERAL jsonb_array_elements(COALESCE(p.allocations, '[]'::jsonb)) a
+         LEFT JOIN payment_orders o ON o."paymentId" = p.id
+        WHERE p.deleted_at IS NULL AND p."bankId" = $1 AND a->>'billId' = ANY($2)
+        ORDER BY p."paymentDate", p.created_at`, [bankId, ids]) : [];
+    const byBill = new Map<string, any[]>();
+    for (const p of pays) {
+      const list = byBill.get(p.billId) ?? [];
+      list.push({ id: p.id, date: p.paymentDate, method: p.method ?? (p.gateway ? 'GATEWAY' : 'OTHER'), gateway: p.gateway, payMode: p.payMode ?? null,
+        reference: p.referenceNumber, amount: Math.round(Number(p.amount) * 100) / 100 });
+      byBill.set(p.billId, list);
+    }
     return {
-      bills,
+      bills: bills.map((b) => Object.assign(b, { payments: byBill.get(b.id) ?? [] })),
       total,
       summary: {
         outstanding: await this.outstanding(bankId, branchId),

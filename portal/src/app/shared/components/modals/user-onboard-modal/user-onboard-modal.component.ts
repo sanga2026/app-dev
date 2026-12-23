@@ -1,3 +1,7 @@
+import { CustomFieldsInputsComponent } from '../../custom-fields/custom-fields-inputs/custom-fields-inputs.component';
+import { activeDefs, buildCustomFieldsGroup, customFieldsPayload } from '../../custom-fields/custom-fields.util';
+import { CustomFieldsService } from '../../../services/custom-fields.service';
+import { CustomFieldDefinition } from '../../../models/custom-field.model';
 import {
   Component, OnInit, OnDestroy, OnChanges, SimpleChanges,
   Input, Output, EventEmitter, inject, ChangeDetectorRef, HostListener,
@@ -36,6 +40,8 @@ const CLIENT_ROLE_RANK: Record<string, number> = {
   KYC_OFFICER: 1,
   AUDITOR: 1,
   STAFF: 1,
+  SUPPORT: 1,
+  PLATFORM_BILLING: 1,
   CUSTOMER: 0,
 };
 
@@ -88,6 +94,7 @@ interface RoleOption {
   selector: 'app-user-onboard-modal',
   standalone: true,
   imports: [
+    CustomFieldsInputsComponent,
     CommonModule, ReactiveFormsModule, FormsModule,
     TranslateModule, DigitsOnlyDirective, ButtonComponent, ModalShellComponent,
     BankFilterComponent, BranchFilterComponent, SearchSelectComponent,
@@ -109,6 +116,7 @@ export class UserOnboardModalComponent implements OnInit, OnDestroy, OnChanges {
   @Output() onUserCreated = new EventEmitter<any>();
 
   private fb   = inject(FormBuilder);
+  private customFieldsSvc = inject(CustomFieldsService);
   private http = inject(HttpClient);
   private msg  = inject(MessageService);
   private translate = inject(TranslateService);
@@ -340,7 +348,29 @@ export class UserOnboardModalComponent implements OnInit, OnDestroy, OnChanges {
       // Branch staff names follow their branch's data entry setting;
       // bank-level staff (no branch) are kept in English only.
       this.translit.useBranch(this.effectiveBranchId);
+      this.loadUserCustomFields();
     }
+  }
+
+  // ── The bank's own custom fields for staff users ──────────────────────────
+  private allUserCustomDefs: CustomFieldDefinition[] = [];
+  userCustomDefs: CustomFieldDefinition[] = [];
+  userCustomGroup: FormGroup | null = null;
+
+  private loadUserCustomFields() {
+    this.customFieldsSvc.getAll('USER').pipe(takeUntil(this.destroy$)).subscribe({
+      next: (defs) => { this.allUserCustomDefs = defs ?? []; this.refreshUserCustomFields(); },
+      error: () => { this.allUserCustomDefs = []; this.refreshUserCustomFields(); },
+    });
+  }
+
+  /** Only the chosen bank's fields (a platform user sees every bank's list). */
+  private refreshUserCustomFields() {
+    const bankId = this.effectiveBankId;
+    const list = bankId ? activeDefs(this.allUserCustomDefs.filter((d) => d.bankId === null || d.bankId === bankId)) : [];
+    this.userCustomDefs = list;
+    this.userCustomGroup = list.length ? buildCustomFieldsGroup(this.fb, list) : null;
+    this.cdr.detectChanges();
   }
 
   ngOnDestroy() {
@@ -495,6 +525,7 @@ export class UserOnboardModalComponent implements OnInit, OnDestroy, OnChanges {
   public onBankChange(bankId: string | null, bankName?: string) {
     this.selectedBankId = bankId;
     this.selectedBankName = bankName ?? null;
+    this.refreshUserCustomFields();
     // Branch + reports-to + role were scoped to the old bank — reset all three.
     this.selectedBranchId = null; this.selectedBranchName = null;
     this.resolvedReportsTo = null; this.reportsToQuery = ''; this.reportsToSuggestions = [];
@@ -646,7 +677,7 @@ export class UserOnboardModalComponent implements OnInit, OnDestroy, OnChanges {
     // at all (both are platform-scoped identities) — matches the backend's
     // own bankId-mandatory check in UsersController.createUser(). Every
     // other role, including any bank-custom one, still needs a bank.
-    const isPlatformLevelUser = selectedRole?.role === 'PLATFORM_OWNER' || selectedRole?.role === 'SUPPORT';
+    const isPlatformLevelUser = ['PLATFORM_OWNER', 'PLATFORM_BILLING', 'SUPPORT'].includes(selectedRole?.role ?? '');
 
     if (!effectiveBankId && !isPlatformLevelUser) {
       this.msg.add({ severity: 'warn', summary: this.translate.instant('USER_ONBOARD_MODAL.TOASTS.BANK_REQUIRED_TITLE'),
@@ -654,10 +685,19 @@ export class UserOnboardModalComponent implements OnInit, OnDestroy, OnChanges {
       return;
     }
 
+    if (this.userCustomGroup?.invalid) {
+      this.userCustomGroup.markAllAsTouched();
+      this.serverError = this.translate.instant('CUSTOM_FIELD_INPUTS.FIX_ERRORS');
+      this.cdr.detectChanges();
+      return;
+    }
+
     this.isSubmitting = true;
     this.serverError = null;
 
+    const userCustom = this.userCustomGroup ? customFieldsPayload(this.userCustomDefs, this.userCustomGroup.getRawValue()) : {};
     const payload = {
+      ...(Object.keys(userCustom).length ? { customFields: userCustom } : {}),
       firstName:   val.firstName.trim(),
       middleName:  val.middleName?.trim() || null,
       lastName:    val.lastName.trim(),

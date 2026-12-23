@@ -22,6 +22,7 @@ export interface RealtimeChangeEvent {
  * so this cannot leak data the viewer isn't authorized to see.
  */
 export interface ChatReadReceipt {
+  conversationId?: string;
   readerId: string;
   messageIds: string[];
   readAt: string;
@@ -29,8 +30,14 @@ export interface ChatReadReceipt {
 
 export interface ChatMessageDeletedEvent {
   id: string;
+  conversationId?: string;
   senderId: string;
-  recipientId: string;
+}
+
+/** A chat I am in was created, changed, or I was removed from it. */
+export interface ChatConversationEvent {
+  id: string;
+  action: 'ADDED' | 'UPDATED' | 'REMOVED';
 }
 
 export interface NewNotificationEvent {
@@ -54,6 +61,7 @@ export class RealtimeService {
   private chatMessageUpdated$ = new Subject<any>();
   private chatMessageDeleted$ = new Subject<ChatMessageDeletedEvent>();
   private chatRead$ = new Subject<ChatReadReceipt>();
+  private chatConversation$ = new Subject<ChatConversationEvent>();
   private notification$ = new Subject<NewNotificationEvent>();
   private loginApprovalRequest$ = new Subject<LoginApprovalRequestEvent>();
   // A user in both a bank room and their own branch room gets the same branch-level
@@ -83,6 +91,7 @@ export class RealtimeService {
     this.socket.on('chat:message-updated', (message: any) => this.chatMessageUpdated$.next(message));
     this.socket.on('chat:message-deleted', (payload: ChatMessageDeletedEvent) => this.chatMessageDeleted$.next(payload));
     this.socket.on('chat:read', (receipt: ChatReadReceipt) => this.chatRead$.next(receipt));
+    this.socket.on('chat:conversation', (e: ChatConversationEvent) => this.chatConversation$.next(e));
     this.socket.on('notification:new', (event: NewNotificationEvent) => this.notification$.next(event));
     this.socket.on('login-approval:request', (event: LoginApprovalRequestEvent) => this.loginApprovalRequest$.next(event));
   }
@@ -121,6 +130,11 @@ export class RealtimeService {
   /** The other person just opened our thread and their unread messages were marked read. */
   onChatRead() {
     return this.chatRead$.asObservable();
+  }
+
+  /** A team or chat I am in was created, changed, or I left / was removed. */
+  onChatConversation() {
+    return this.chatConversation$.asObservable();
   }
 
   /** A new notification (ticket reply, loan decision, KYC decision, ...) just landed for me. */

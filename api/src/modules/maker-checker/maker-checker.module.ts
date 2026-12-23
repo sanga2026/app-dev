@@ -1,3 +1,4 @@
+import { CustomFieldsModule } from '../custom-fields/custom-fields.module';
 import { Module } from '@nestjs/common';
 import { GeneralLedgerModule } from '../general-ledger/general-ledger.module';
 import { TypeOrmModule } from '@nestjs/typeorm';
@@ -18,6 +19,7 @@ import { NotificationsModule } from '../notifications/notifications.module';
     TypeOrmModule,
     NumberRangeModule, // for loanNumber generation
     NotificationsModule,
+    CustomFieldsModule,
   ],
   controllers: [
     MakerCheckerController,

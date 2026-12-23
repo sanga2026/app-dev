@@ -18,6 +18,8 @@ import { Country, State, Town, Taluk, Village } from '../../../../shared/models/
 import { scrollToFirstInvalidField, scrollContainerToTop } from '../../../../core/utils/form-scroll.util';
 import { ReferenceListService, DropdownOption } from '../../../../core/services/reference-list.service';
 import { SubscriptionPlansService } from '../../../../shared/services/subscription-plans.service';
+import { PromotionsService } from '../../../../shared/services/promotions.service';
+import { BankOffer } from '../../../../shared/models/bank.model';
 import { PlanOption, PlanFeature, BillingCycle } from '../../../../shared/models/bank.model';
 import { BILLING_CYCLE_OPTIONS } from '../../../../shared/constants/billing-cycle-options.constant';
 
@@ -65,6 +67,11 @@ export class BranchOnboardModalComponent implements OnInit, OnDestroy, OnChanges
   private geoSvc = inject(GeographyService);
   private referenceListSvc = inject(ReferenceListService);
   private subscriptionPlansService = inject(SubscriptionPlansService);
+  private promotionsService = inject(PromotionsService);
+  /** Offers this bank can use (its own chosen ones, plus all-bank offers that apply on their own). */
+  public bankOffers: BankOffer[] = [];
+  /** The offer code typed or picked for this branch's plan. */
+  public promoCode = '';
   private languageSvc = inject(PlatformLanguageService);
   private destroy$ = new Subject<void>();
 
@@ -134,6 +141,7 @@ export class BranchOnboardModalComponent implements OnInit, OnDestroy, OnChanges
     this.isLoadingPlans = true;
     // The bank-readable catalogue: a bank admin may not read the platform's
     // plan list, but may always see the plans its branches can choose.
+    this.loadOffers();
     this.subscriptionPlansService.forBank(this.bankId)
       .pipe(takeUntil(this.destroy$), finalize(() => { this.isLoadingPlans = false; this.cdr.detectChanges(); }))
       .subscribe({
@@ -153,6 +161,30 @@ export class BranchOnboardModalComponent implements OnInit, OnDestroy, OnChanges
         // uncaught HttpErrorResponse crashing the modal.
         error: () => { this.availablePlans = []; },
       });
+  }
+  private loadOffers() {
+    this.promotionsService.forBank(this.bankId)
+      .pipe(takeUntil(this.destroy$))
+      .subscribe({ next: (o) => { this.bankOffers = o; this.cdr.detectChanges(); }, error: () => { this.bankOffers = []; } });
+  }
+  /** Offers that fit the chosen frequency. */
+  /** Search entries for the offers that fit the chosen frequency; rebuilt only when either changes. */
+  private offerOptsKey = '';
+  private offerOptsCache: SearchSelectOption[] = [];
+  get offerOptions(): SearchSelectOption[] {
+    const key = this.chosenCycle + '|' + this.bankOffers.map((o) => o.id).join(',');
+    if (key !== this.offerOptsKey) {
+      this.offerOptsKey = key;
+      this.offerOptsCache = PromotionsService.searchOptions(this.offersForCycle, this.translate);
+    }
+    return this.offerOptsCache;
+  }
+  get offersForCycle(): BankOffer[] {
+    return this.bankOffers.filter((o) => !o.applicableBillingCycles?.length || o.applicableBillingCycles.includes(this.chosenCycle));
+  }
+  public useOffer(o: BankOffer) {
+    this.promoCode = this.promoCode === o.code ? '' : o.code;
+    this.cdr.detectChanges();
   }
   public selectPlan(planId: string) {
     this.branchForm.get('planId')?.setValue(planId);
@@ -386,6 +418,7 @@ export class BranchOnboardModalComponent implements OnInit, OnDestroy, OnChanges
 
   private resetForm() {
     const defaultLangCode = this.languages.find(l => l.isDefault)?.code ?? this.languages[0]?.code ?? '';
+    this.promoCode = '';
     this.branchForm?.reset({
       branchType: 'RETAIL_BRANCH', tier: 'URBAN',
       phoneCode: '+91', weeklySchedule: null, isAtmAvailable: false,
@@ -473,6 +506,7 @@ export class BranchOnboardModalComponent implements OnInit, OnDestroy, OnChanges
         rows: [
           { label: this.translate.instant('BANK_DETAIL.BRANCH_MODAL.SUBSCRIPTION.PLAN_LABEL'), value: this.availablePlans.find(p => p.id === val.planId)?.name || '—' },
           { label: this.translate.instant('BANKS.FORM.BILLING_CYCLE'), value: val.billingCycle ? this.translate.instant('DROPDOWN_VALUES.BILLING_CYCLES.' + val.billingCycle) : '—' },
+          { label: this.translate.instant('BANK_DETAIL.BRANCH_MODAL.SUBSCRIPTION.OFFER_LABEL'), value: this.promoCode.trim() ? this.promoCode.trim().toUpperCase() : '—' },
         ],
       },
     ];
@@ -642,6 +676,7 @@ export class BranchOnboardModalComponent implements OnInit, OnDestroy, OnChanges
       // BANK_ONLY these stay unset, matching CreateBranchDto's optional
       // fields on the backend (see BranchesService.create()).
       ...(this.branchBillingMode === 'BANK_AND_BRANCH' ? { planId: vals.planId, billingCycle: vals.billingCycle } : {}),
+      ...(this.branchBillingMode === 'BANK_AND_BRANCH' && this.promoCode.trim() ? { promoCode: this.promoCode.trim().toUpperCase() } : {}),
       ...(this.planQuote?.needsConsent && this.acceptPlanCharges ? { acceptPlanCharges: true } : {}),
       // Real BranchEntity columns as of the 2026-08 metadata-to-columns
       // migration — no more nested metadata object. managerId/managerName

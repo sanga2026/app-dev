@@ -22,6 +22,8 @@ export interface PositionSummary {
     };
   };
   cash: { inHand: number; atBanks: number; total: number } | null;
+  /** Branch only: today's cash, as the ledger's day book counts it. */
+  cashToday?: { date: string; opening: number; receipts: number; payments: number; closing: number } | null;
   creditDepositRatio: number | null;
   ledger: { deposits: number; loans: number; depositsMatch: boolean; loansMatch: boolean } | null;
 }

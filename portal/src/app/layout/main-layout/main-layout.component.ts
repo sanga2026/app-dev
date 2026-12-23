@@ -11,6 +11,7 @@ import { OfflineBannerComponent } from '../../shared/components/offline-banner/o
 import { OfflineEntriesPanelComponent } from '../../shared/components/offline-entries-panel/offline-entries-panel.component';
 import { DeploymentService } from '../../core/services/deployment.service';
 import { LicenceBannerComponent } from '../../shared/components/licence-banner/licence-banner.component';
+import { BillingBannerComponent } from '../../shared/components/billing-banner/billing-banner.component';
 import { WorkingDateService } from '../../core/services/working-date.service';
 import { AuthService } from '../../features/auth/auth.service';
 import { RealtimeService } from '../../core/services/realtime.service';
@@ -61,7 +62,7 @@ interface NavItem {
 
 @Component({
   selector: 'app-layout', standalone: true,
-  imports: [CommonModule, RouterModule, TranslateModule, HeaderComponent, ChatWidgetComponent, LoginApprovalModalComponent, WorkingDateBannerComponent, OfflineBannerComponent, OfflineEntriesPanelComponent, LicenceBannerComponent, SupportViewBarComponent, KeyboardHelpComponent, PdfPreviewComponent],
+  imports: [CommonModule, RouterModule, TranslateModule, HeaderComponent, ChatWidgetComponent, LoginApprovalModalComponent, WorkingDateBannerComponent, OfflineBannerComponent, OfflineEntriesPanelComponent, LicenceBannerComponent, BillingBannerComponent, SupportViewBarComponent, KeyboardHelpComponent, PdfPreviewComponent],
   templateUrl: './main-layout.component.html',
 })
 export class LayoutComponent implements OnInit, OnDestroy {
@@ -176,7 +177,10 @@ export class LayoutComponent implements OnInit, OnDestroy {
     // My Tasks item above — Platform Owner (read-only on loans) and any other
     // noBranch-scoped non-approver never has anything routed here either;
     // they still track loans fully via Manage Loans -> loan detail.
-    { label: 'NAV.MY_TASKS',   route: '/my-tasks',   icon: 'pi-briefcase',        group: 'Banking', resource: 'loans',      noBranch: true, requiresApprover: true },
+    // Keyed on 'dashboard', not 'loans': the bank tier hides Manage Loans
+    // (loans nav off) but its approvers still need the escalation queue.
+    // requiresApprover is the real gate.
+    { label: 'NAV.MY_TASKS',   route: '/my-tasks',   icon: 'pi-briefcase',        group: 'Banking', resource: 'dashboard',  noBranch: true, requiresApprover: true },
     { label: 'NAV.CUSTOMERS',  route: '/customers',  icon: 'pi-id-card',          group: 'Banking', resource: 'customers',  noBranch: true },
     { label: 'NAV.ACCOUNTING', route: '/accounting', icon: 'pi-chart-line',       group: 'Banking', resource: 'accounting', noBranch: true },
     { label: 'NAV.LEDGER',     route: '/ledger',     icon: 'pi-book',             group: 'Banking', resource: 'general-ledger', noBranch: true },
@@ -222,7 +226,6 @@ export class LayoutComponent implements OnInit, OnDestroy {
     { label: 'NAV.CUSTOM_FIELDS', route: '/custom-fields', icon: 'pi-sliders-h', group: 'Admin', resource: 'custom-fields' },
     { label: 'NAV.ROLES',       route: '/roles',       icon: 'pi-shield', group: 'Admin', resource: 'roles'       },
     { label: 'NAV.OFFICE_SERVERS', route: '/office-servers', icon: 'pi-server', group: 'Admin', resource: 'platform-customers', cloudOnly: true },
-    { label: 'NAV.SUPPORT_TEAM', route: '/support-team', icon: 'pi-headphones', group: 'Admin', resource: 'support-team' },
     { label: 'NAV.PLATFORM_SETTINGS', route: '/platform-settings', icon: 'pi-sliders-v', group: 'Admin', resource: 'global-settings' },
     { label: 'NAV.SYSTEM_JOBS', route: '/system-jobs', icon: 'pi-cog', group: 'Admin', resource: 'system-jobs' },
     { label: 'NAV.SYSTEM_LOGS', route: '/system-logs', icon: 'pi-exclamation-triangle', group: 'Admin', resource: 'system-logs' },
@@ -512,16 +515,52 @@ export class LayoutComponent implements OnInit, OnDestroy {
       placed.sort((a, b) => a.key - b.key);
       this.filteredMenuItems = placed.map(p => p.item);
     } else if (!hasBranchId) {
-      // Bank tier: keep each section together (header printed once) —
-      // Banking, then Admin — with the rank order above inside a section,
-      // and the header-less utility links (About) last.
-      const order = ['', 'Banking', 'Admin'];
-      const sec = (i: NavItem) => !i.resource ? order.length : Math.max(0, order.indexOf(i.group ?? ''));
-      const pos = new Map(this.filteredMenuItems.map((i, idx) => [i, idx]));
-      this.filteredMenuItems = [...this.filteredMenuItems]
-        .sort((a, b) => sec(a) - sec(b) || pos.get(a)! - pos.get(b)!);
+      // Bank tier: fixed sections like the platform's (BANK_LAYOUT). The
+      // Bank Admin's menu is administration only; branch records (customers,
+      // loans, ledger…) sit under "Bank records" for roles that are given
+      // them, such as the Auditor. Header-less links (Help, About) last.
+      const L = LayoutComponent.BANK_LAYOUT;
+      const S = LayoutComponent.BANK_SECTIONS;
+      const placed = this.filteredMenuItems.map(i => {
+        const spot = L[i.route] ?? (i.resource ? ['SYSTEM', 900] as const : ['', 9999] as const);
+        const within = this.customNavOrder(perms, i.resource) ?? spot[1];
+        const key = i.resource ? Math.max(0, S.indexOf(spot[0])) * 100000 + within : Number.MAX_SAFE_INTEGER;
+        return { item: { ...i, group: spot[0] }, key };
+      });
+      placed.sort((a, b) => a.key - b.key);
+      this.filteredMenuItems = placed.map(p => p.item);
     }
   }
+
+  /** Bank sections, in sidebar order. '' = no header (Dashboard, My Tasks). */
+  private static readonly BANK_SECTIONS = ['', 'YOUR_BANK', 'CONTENT', 'SUPPORT', 'ACCESS', 'BANK_DATA', 'SYSTEM'];
+
+  /** Bank tier: route -> [section, order within section]. */
+  private static readonly BANK_LAYOUT: Record<string, readonly [string, number]> = {
+    '/dashboard':            ['', 10],
+    '/my-tasks':             ['', 20],
+    '/bank/profile':         ['YOUR_BANK', 10],
+    '/branches':             ['YOUR_BANK', 20],
+    '/account-products':     ['YOUR_BANK', 30],
+    '/number-ranges':        ['YOUR_BANK', 40],
+    '/document-templates':   ['CONTENT', 10],
+    '/message-templates':    ['CONTENT', 20],
+    '/tickets':              ['SUPPORT', 10],
+    '/support-access/queue': ['SUPPORT', 20],
+    '/users':                ['ACCESS', 10],
+    '/roles':                ['ACCESS', 20],
+    '/customers':            ['BANK_DATA', 10],
+    '/accounting':           ['BANK_DATA', 20],
+    '/loans':                ['BANK_DATA', 30],
+    '/ledger':               ['BANK_DATA', 40],
+    '/investments':          ['BANK_DATA', 50],
+    '/reports':              ['BANK_DATA', 60],
+    '/bank/subscription':    ['BANK_DATA', 70],
+    '/custom-fields':        ['SYSTEM', 10],
+    '/system-logs':          ['SYSTEM', 30],
+    '/record-locks':         ['SYSTEM', 40],
+    '/system':               ['SYSTEM', 50],
+  };
 
   /** Platform sections, in sidebar order. '' = no header (Dashboard). */
   private static readonly PLATFORM_SECTIONS = ['', 'CUSTOMERS', 'SUPPORT', 'CONTENT', 'SETUP', 'ACCESS', 'BANK_DATA', 'SYSTEM'];
@@ -540,7 +579,6 @@ export class LayoutComponent implements OnInit, OnDestroy {
     // Helping banks
     '/tickets':             ['SUPPORT', 10],
     '/support-access/mine': ['SUPPORT', 20],
-    '/support-team':        ['SUPPORT', 30],
     // What banks print and send
     '/document-templates':  ['CONTENT', 10],
     '/message-templates':   ['CONTENT', 20],

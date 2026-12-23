@@ -1,3 +1,4 @@
+import { BranchPlansOverviewComponent } from '../../shared/components/billing/branch-plans-overview/branch-plans-overview.component';
 import {
   Component, OnInit, OnDestroy, inject, signal, ChangeDetectorRef,
   ChangeDetectionStrategy,
@@ -13,8 +14,8 @@ import { TooltipModule } from 'primeng/tooltip';
 
 import { AuthService } from '../auth/auth.service';
 import { RealtimeService } from '../../core/services/realtime.service';
-import { TxnFlowChartComponent, TxnFlowPoint } from '../../shared/components/charts/txn-flow-chart/txn-flow-chart.component';
-import { TrendAreaChartComponent, TrendPoint } from '../../shared/components/charts/trend-area-chart/trend-area-chart.component';
+import { TxnFlowPoint } from '../../shared/components/charts/txn-flow-chart/txn-flow-chart.component';
+import { TrendPoint } from '../../shared/components/charts/trend-area-chart/trend-area-chart.component';
 import { DonutChartComponent } from '../../shared/components/charts/donut-chart/donut-chart.component';
 import { MultiTrendChartComponent } from '../../shared/components/charts/multi-trend-chart/multi-trend-chart.component';
 import { RadialGaugeChartComponent } from '../../shared/components/charts/radial-gauge-chart/radial-gauge-chart.component';
@@ -24,7 +25,6 @@ import { BranchFilterComponent } from '../../shared/components/ui/branch-filter/
 import { CountUpDirective } from '../../shared/directives/count-up.directive';
 import { formatCurrencyExact } from '../../shared/utils/format.util';
 import { bucketDayRange, growthTotal, loanFigureFor, loanFlowPoints, loanTotals, txnTotals } from '../../shared/utils/dashboard-chart.util';
-import { CashFlowComponent } from '../../shared/components/dashboard/cash-flow/cash-flow.component';
 import { NavZoneDirective } from '../../shared/directives/nav-zone.directive';
 import { NavConfirmDialogComponent } from '../../shared/components/nav-confirm/nav-confirm-dialog.component';
 import { readListFilters, writeListFilters } from '../../core/utils/list-filter-sync.util';
@@ -32,7 +32,7 @@ import { ButtonComponent } from '../../shared/components/ui/button/button.compon
 import { ModalShellComponent } from '../../shared/components/ui/modal-shell/modal-shell.component';
 import { TimeAgoPipe } from '../../shared/pipes/time-ago.pipe';
 import { PositionSummaryComponent } from '../../shared/components/dashboard/position-summary/position-summary.component';
-import { DepositFlowComponent, DepositFlow } from '../../shared/components/dashboard/deposit-flow/deposit-flow.component';
+import { DepositFlow } from '../../shared/components/dashboard/deposit-flow/deposit-flow.component';
 
 import { CustomerAnalyticsComponent } from '../../shared/components/dashboard/customer-analytics/customer-analytics.component';
 @Component({
@@ -41,9 +41,10 @@ import { CustomerAnalyticsComponent } from '../../shared/components/dashboard/cu
   imports: [
     CustomerAnalyticsComponent,
     CommonModule, FormsModule, RouterModule, DatePipe, TranslateModule, TooltipModule,
-    TxnFlowChartComponent, TrendAreaChartComponent, DonutChartComponent, RadialGaugeChartComponent, ChartExpandModalComponent, MultiTrendChartComponent,
+    DonutChartComponent, RadialGaugeChartComponent, ChartExpandModalComponent, MultiTrendChartComponent,
     BankFilterComponent, BranchFilterComponent, CountUpDirective, ButtonComponent, ModalShellComponent, TimeAgoPipe,
-    PositionSummaryComponent, DepositFlowComponent, NavZoneDirective, NavConfirmDialogComponent, CashFlowComponent,
+    PositionSummaryComponent, NavZoneDirective, NavConfirmDialogComponent,
+    BranchPlansOverviewComponent,
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './dashboard.component.html',
@@ -139,6 +140,13 @@ export class DashboardComponent implements OnInit, OnDestroy {
     return this.authService.getUserProfile()?.hierarchyLevel === 'L1';
   }
 
+  /** Head office of a bank (not the platform, not a branch user): its own bank id. */
+  headOfficeBankId(): string | null {
+    const u: any = this.authService.getUserProfile();
+    if (this.isPlatformScoped() || !u?.bankId || u?.branchId) return null;
+    return this.authService.hasPermission('banks', 'read') ? u.bankId : null;
+  }
+
   // ── First-time-setup readiness checklist ─────────────────────────────────
   // The single home for "what does a Bank Admin still need to configure
   // before this bank can go live" — previously duplicated as an itemized
@@ -173,7 +181,8 @@ export class DashboardComponent implements OnInit, OnDestroy {
     NUMBER_RANGES: 'BANK_DETAIL.DEPLOY.CHECKLIST.RANGES_LABEL',
     SUBSCRIPTION_DEPOSIT: 'BANK_DETAIL.DEPLOY.CHECKLIST.DEPOSIT_LABEL',
   };
-  checklistLabel(key: string): string {
+  checklistLabel(key: string, item?: { meta?: any }): string {
+    if (key === 'SUBSCRIPTION_DEPOSIT' && item?.meta?.branchPlans) return this.translate.instant('BANK_DETAIL.DEPLOY.CHECKLIST.BRANCH_PLANS_LABEL');
     return this.translate.instant(this.checklistLabelKeys[key] ?? key);
   }
 
@@ -247,6 +256,8 @@ export class DashboardComponent implements OnInit, OnDestroy {
           ? this.translate.instant('BANK_DETAIL.DEPLOY.CHECKLIST.RANGES_PASS')
           : this.translate.instant('BANK_DETAIL.DEPLOY.CHECKLIST.RANGES_FAIL', { types: (m.missingTypes || []).map((t: string) => this.rangeTypeLabel(t)).join(', ') });
       case 'SUBSCRIPTION_DEPOSIT':
+        // Plans per branch: the bank itself has no plan to pay for.
+        if (m.branchPlans) return this.translate.instant('BANK_DETAIL.DEPLOY.CHECKLIST.BRANCH_PLANS_DETAIL');
         if (!m.hasSubscription) return this.translate.instant('BANK_DETAIL.DEPLOY.CHECKLIST.DEPOSIT_NO_PLAN');
         return item.passed
           ? this.translate.instant('BANK_DETAIL.DEPLOY.CHECKLIST.DEPOSIT_PASS')
@@ -497,7 +508,13 @@ export class DashboardComponent implements OnInit, OnDestroy {
       });
   }
 
+  /** Revenue and bills are for the platform billing team and the owner. */
+  canSeeMoney(): boolean {
+    return this.authService.hasPermission('platform-billing', 'read');
+  }
+
   loadPlatformRevenueTrend() {
+    if (!this.canSeeMoney()) return;
     this.revenueTrendLoading.set(true);
     this.http.get<any>(`/banks/platform-revenue-trend`, { params: { days: this.revenueTrendDays() } })
       .pipe(takeUntil(this.destroy$), finalize(() => { this.revenueTrendLoading.set(false); this.cdr.detectChanges(); }))

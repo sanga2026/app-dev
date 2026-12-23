@@ -57,12 +57,14 @@
       <p class="stat-value leading-tight mt-1">{{ position?.cash ? money(position!.cash!.inHand) : '—' }}</p>
       <p class="text-[11px] text-slate-400 mt-1 leading-snug">{{ 'POSITION.CASH_SUB' | translate }}</p>
     </a>
+    <!-- Bank view: money held at other banks and the loans-to-deposits ratio. -->
+    <ng-container *ngIf="scope === 'BANK'">
     <a class="card p-4 block no-underline cursor-pointer hover:shadow-md hover:-translate-y-0.5 transition-all" [routerLink]="['/figures', 'AT_BANKS']" [queryParams]="q()" data-testid="position-at-banks">
       <p class="field-label">{{ 'POSITION.AT_BANKS' | translate }}</p>
       <p class="stat-value leading-tight mt-1">{{ position?.cash ? money(position!.cash!.atBanks) : '—' }}</p>
       <p class="text-[11px] text-slate-400 mt-1 leading-snug">{{ 'POSITION.AT_BANKS_SUB' | translate }}</p>
-    </a>
-    <a class="card p-4 block no-underline cursor-pointer hover:shadow-md hover:-translate-y-0.5 transition-all" [routerLink]="['/figures', 'CD_RATIO']" [queryParams]="q()" data-testid="position-cd">
+      </a>
+      <a class="card p-4 block no-underline cursor-pointer hover:shadow-md hover:-translate-y-0.5 transition-all" [routerLink]="['/figures', 'CD_RATIO']" [queryParams]="q()" data-testid="position-cd">
       <p class="field-label flex items-center gap-1">{{ 'POSITION.CD_RATIO' | translate }}
         <i class="pi pi-info-circle text-[10px] text-slate-400 cursor-help" [pTooltip]="'POSITION.CD_RATIO_TIP' | translate" tooltipPosition="top"></i>
       </p>
@@ -70,7 +72,26 @@
       <p class="text-[11px] text-slate-400 mt-1 leading-snug" *ngIf="position?.creditDepositRatio != null">
         {{ 'POSITION.CD_RATIO_SUB' | translate:{ amount: '₹' + (position!.creditDepositRatio! | number:'1.0-0') } }}
       </p>
-    </a>
+      </a>
+    </ng-container>
+    <!-- Branch view: today's cash, the same figures as the ledger's day book. -->
+    <ng-container *ngIf="scope === 'BRANCH'">
+      <a class="card p-4 block no-underline cursor-pointer hover:shadow-md hover:-translate-y-0.5 transition-all" routerLink="/ledger" [queryParams]="{ tab: 'DAY_BOOK' }" data-testid="position-cash-opening">
+        <p class="field-label">{{ 'LEDGER.DB.CASH_OPENING' | translate }}</p>
+        <p class="stat-value leading-tight mt-1">{{ position?.cashToday ? money(position!.cashToday!.opening) : '—' }}</p>
+        <p class="text-[11px] text-slate-400 mt-1 leading-snug">{{ 'POSITION.CASH_OPENING_SUB' | translate }}</p>
+      </a>
+      <a class="card p-4 block no-underline cursor-pointer hover:shadow-md hover:-translate-y-0.5 transition-all" routerLink="/ledger" [queryParams]="{ tab: 'DAY_BOOK' }" data-testid="position-cash-closing">
+        <p class="field-label">{{ 'LEDGER.DB.CASH_CLOSING' | translate }}</p>
+        <p class="stat-value leading-tight mt-1">{{ position?.cashToday ? money(position!.cashToday!.closing) : '—' }}</p>
+        <p class="text-[11px] mt-1 leading-snug" *ngIf="position?.cashToday as c">
+          <span class="text-emerald-600">+{{ money(c.receipts) }}</span>
+          <span class="text-slate-400"> · </span>
+          <span class="text-amber-600">−{{ money(c.payments) }}</span>
+          <span class="text-slate-400"> {{ 'POSITION.CASH_TODAY' | translate }}</span>
+        </p>
+      </a>
+    </ng-container>
   </div>
 
   <!-- Where the deposits are, and how healthy the loan book is -->

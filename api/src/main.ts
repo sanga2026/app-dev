@@ -52,6 +52,23 @@ function flattenValidationErrors(
 async function bootstrap() {
   const logger = new Logger('Bootstrap');
 
+  // Sign-in tokens are only as safe as their secrets: on a real server refuse
+  // to start with a missing, short, placeholder or shared secret.
+  {
+    const a = process.env.JWT_ACCESS_SECRET ?? '', r = process.env.JWT_REFRESH_SECRET ?? '';
+    const weak = (x: string) => x.length < 32 || /change_me|generate:|^<|secret$/i.test(x);
+    const problem = weak(a) ? 'JWT_ACCESS_SECRET is missing, shorter than 32 characters or a placeholder'
+      : weak(r) ? 'JWT_REFRESH_SECRET is missing, shorter than 32 characters or a placeholder'
+      : a === r ? 'JWT_ACCESS_SECRET and JWT_REFRESH_SECRET must be different' : null;
+    if (problem) {
+      if (process.env.NODE_ENV === 'production') {
+        logger.error(`FATAL: ${problem}. Generate new ones (e.g. openssl rand -hex 32) and restart.`);
+        process.exit(1);
+      }
+      logger.warn(`Security: ${problem}. A production server would refuse to start.`);
+    }
+  }
+
   // Must happen before any DataSource is created — patches Repository's
   // manager resolution so it can transparently pick up the ALS-held
   // transactional EntityManager TenantTransactionInterceptor establishes

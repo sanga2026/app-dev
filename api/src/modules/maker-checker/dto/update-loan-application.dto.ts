@@ -1,6 +1,14 @@
 import {
-  IsArray, IsNumber, IsOptional, IsString, IsUUID, Min, MaxLength, IsBoolean,
+  IsArray,
+  IsNumber,
+  IsOptional,
+  IsString,
+  IsUUID,
+  Min,
+  MaxLength,
+  IsBoolean,
   ValidateNested,
+  IsObject,
 } from 'class-validator';
 import { Type } from 'class-transformer';
 import { LoanGuarantorDto } from '../../loans/dto/loan-guarantor.dto';
@@ -56,5 +64,4 @@ export class UpdateLoanApplicationDto {
   /** Send it straight back for approval instead of leaving it parked. */
   @IsOptional()
   @IsBoolean()
-  resubmit?: boolean;
-}
+  resubmit?: boolean;}

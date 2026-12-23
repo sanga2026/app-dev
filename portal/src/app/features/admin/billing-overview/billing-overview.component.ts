@@ -13,6 +13,7 @@ import { BILLING_CYCLE_OPTIONS } from '../../../shared/constants/billing-cycle-o
 import { RecordCountComponent } from '../../../shared/components/ui/record-count/record-count.component';
 import { InfiniteScrollDirective } from '../../../shared/directives/infinite-scroll.directive';
 import { GlobalSettingsService } from '../../../core/services/global-settings.service';
+import { BranchPlansOverviewComponent } from '../../../shared/components/billing/branch-plans-overview/branch-plans-overview.component';
 
 /**
  * PLATFORM BILLING OVERVIEW — platform-wide rollup across every bank.
@@ -34,7 +35,7 @@ import { GlobalSettingsService } from '../../../core/services/global-settings.se
 @Component({
   selector: 'app-billing-overview',
   standalone: true,
-  imports: [CommonModule, FormsModule, TranslateModule, RecordCountComponent, InfiniteScrollDirective],
+  imports: [CommonModule, FormsModule, TranslateModule, RecordCountComponent, InfiniteScrollDirective, BranchPlansOverviewComponent],
   templateUrl: './billing-overview.component.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
@@ -53,6 +54,20 @@ export class BillingOverviewComponent implements OnInit, OnDestroy {
   public isLoadingMore = false;
   public overview: PlatformBillingOverview | null = null;
   public banks: PlatformBankBillingRow[] = [];
+  /** Bank whose branches are shown under its row. */
+  public openBank: string | null = null;
+
+  toggleBranches(bankId: string, ev: Event) {
+    ev.stopPropagation();
+    this.openBank = this.openBank === bankId ? null : bankId;
+    this.cdr.markForCheck();
+  }
+
+  /** Bar length for one payment method, against the biggest. */
+  modeShare(total: number): number {
+    const max = Math.max(0, ...(this.overview?.byMethod ?? []).map((m) => m.total));
+    return max > 0 ? Math.max(2, Math.round((total / max) * 100)) : 0;
+  }
   public readonly formatCurrency = formatCurrencyExact;
 
   public searchQuery = '';

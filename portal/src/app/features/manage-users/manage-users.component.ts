@@ -17,9 +17,9 @@ import { InfiniteScrollDirective } from '../../shared/directives/infinite-scroll
 import { LoadingSkeletonComponent } from '../../shared/components/ui/loading-skeleton/loading-skeleton.component';
 import { UserOnboardModalComponent } from '../../shared/components/modals/user-onboard-modal/user-onboard-modal.component';
 import { ConfirmModalComponent } from '../../shared/components/modals/confirm-modal/confirm-modal.component';
-import { BankFilterComponent } from '../../shared/components/ui/bank-filter/bank-filter.component';
 import { BranchFilterComponent } from '../../shared/components/ui/branch-filter/branch-filter.component';
 import { roleTypeLabel } from '../../shared/utils/role-type-label.util';
+import { canManageUser } from '../../shared/utils/can-manage-user.util';
 import { RecordCountComponent } from '../../shared/components/ui/record-count/record-count.component';
 import { SearchSelectComponent, SearchSelectOption } from '../../shared/components/ui/search-select/search-select.component';
 import { ButtonComponent } from '../../shared/components/ui/button/button.component';
@@ -31,7 +31,7 @@ import { BankAdminsComponent } from './bank-admins/bank-admins.component';
   imports: [
     CommonModule, FormsModule, TranslateModule, RouterModule,
     HasPermissionDirective, InfiniteScrollDirective, LoadingSkeletonComponent, UserOnboardModalComponent,
-    ConfirmModalComponent, BankFilterComponent, BranchFilterComponent, RecordCountComponent, SearchSelectComponent,
+    ConfirmModalComponent, BranchFilterComponent, RecordCountComponent, SearchSelectComponent,
     ButtonComponent, BankAdminsComponent,
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -53,6 +53,10 @@ export class ManageUsersComponent implements OnInit, OnDestroy {
   // Scope from JWT — pre-fills the modal; PLATFORM_OWNER has no bankId → modal is fully editable
   myBankId   = '';
   myBranchId = '';
+  private me: any = null;
+
+  /** May the signed-in person change this user? Others are view-only. */
+  canManage(u: any): boolean { return canManageUser(this.me, u); }
   scopeLabel = '';
 
   users: any[]  = [];
@@ -66,7 +70,14 @@ export class ManageUsersComponent implements OnInit, OnDestroy {
   activeStatus  = 'ALL';
   selectedBankId: string | null = null;
   selectedBranchId: string | null = null;
+  /** Role filter: a role id, or a role type such as SUPPORT from an old link. */
+  selectedRole: string | null = null;
+  roles: { id: string; name: string; role: string }[] = [];
   showCreateModal = false;
+
+  get roleSelectOptions(): SearchSelectOption[] {
+    return this.roles.map((r) => ({ value: r.id, label: r.name }));
+  }
 
   branchFilterBankId(): string | null {
     return this.myBankId || this.selectedBankId;
@@ -98,11 +109,14 @@ export class ManageUsersComponent implements OnInit, OnDestroy {
     const profile = this.authService.getUserProfile();
     this.myBankId   = profile?.bankId   || '';
     this.myBranchId = profile?.branchId || '';
+    this.me = profile;
 
-    // Build scope label for the subtitle
-    if (this.myBranchId) this.scopeLabel = 'MANAGE_USERS_PAGE.SCOPE_BRANCH';
-    else if (this.myBankId) this.scopeLabel = 'MANAGE_USERS_PAGE.SCOPE_BANK';
-    else this.scopeLabel = '';  // platform owner — no scope restriction shown
+    // What the list holds, said plainly in the subtitle.
+    if (this.myBranchId) {
+      this.scopeLabel = profile?.roleType === 'BRANCH_MANAGER'
+        ? 'MANAGE_USERS_PAGE.SCOPE_BRANCH_MANAGER' : 'MANAGE_USERS_PAGE.SCOPE_BRANCH_STAFF';
+    } else if (this.myBankId) this.scopeLabel = 'MANAGE_USERS_PAGE.SCOPE_BANK_ALL';
+    else this.scopeLabel = 'MANAGE_USERS_PAGE.SCOPE_PLATFORM';
 
     // Restore filters from the URL — survives a detail-page-and-back trip
     // (BackButtonComponent's Location.back() lands on this exact URL) and a
@@ -110,8 +124,10 @@ export class ManageUsersComponent implements OnInit, OnDestroy {
     const qp = readListFilters(this.route);
     if (qp['search']) this.searchQuery = qp['search'];
     if (qp['status']) this.activeStatus = qp['status'];
-    if (qp['bankId']) this.selectedBankId = qp['bankId'];
-    if (qp['branchId']) this.selectedBranchId = qp['branchId'];
+    // Platform: platform users only, so no bank/branch filter applies.
+    if (qp['branchId'] && this.myBankId) this.selectedBranchId = qp['branchId'];
+    if (qp['role']) this.selectedRole = qp['role'];
+    this.loadRoles();
     if (this.route.snapshot.queryParamMap.get('view') === 'bank-admins' && !profile?.bankId && !profile?.branchId) this.view = 'bank-admins';
 
     this.fetch();
@@ -130,8 +146,35 @@ export class ManageUsersComponent implements OnInit, OnDestroy {
       status: this.activeStatus,
       bankId: this.selectedBankId,
       branchId: this.selectedBranchId,
+      role: this.selectedRole,
     });
   }
+
+  /** The roles of this level (platform roles for the platform, the bank's
+   *  roles for a bank), for the Role filter. */
+  private loadRoles() {
+    const url = this.myBankId ? `/roles?bankId=${this.myBankId}&limit=100` : '/roles?limit=100';
+    this.http.get<any>(url).pipe(takeUntil(this.destroy$)).subscribe({
+      next: (res) => {
+        const raw: any[] = res?.data || res || [];
+        this.roles = raw
+          // Staff roles only: customers aren't listed on this page.
+          .filter((r) => r.isActive !== false && r.role !== 'CUSTOMER')
+          .map((r) => ({ id: r.id, name: r.name, role: r.role }))
+          .sort((a, b) => a.name.localeCompare(b.name));
+        // An old link (e.g. the former Support Team page) passes a role type;
+        // show it as the matching role in the dropdown.
+        if (this.selectedRole && !this.roles.some((r) => r.id === this.selectedRole)) {
+          const match = this.roles.find((r) => r.role === this.selectedRole);
+          if (match) { this.selectedRole = match.id; this.persistFilters(); }
+        }
+        this.cdr.markForCheck();
+      },
+      error: () => { this.roles = []; this.cdr.markForCheck(); },
+    });
+  }
+
+  onRoleFilterChange(role: string | null) { this.selectedRole = role; this.persistFilters(); this.fetch(); }
 
   fetch(more = false) {
     if (!more) { this.offset = 0; this.users = []; }
@@ -145,8 +188,11 @@ export class ManageUsersComponent implements OnInit, OnDestroy {
 
     if (this.activeStatus === 'active')   params = params.set('isActive', 'true');
     if (this.activeStatus === 'inactive') params = params.set('isActive', 'false');
-    if (this.selectedBankId) params = params.set('bankId', this.selectedBankId);
-    if (this.selectedBranchId) params = params.set('branchId', this.selectedBranchId);
+    if (this.myBankId && this.selectedBranchId) params = params.set('branchId', this.selectedBranchId);
+    if (this.selectedRole) params = params.set('role', this.selectedRole);
+    // Branch staff see the whole bank here (head office + every branch,
+    // view-only); other screens that list users stay on their own branch.
+    if (this.myBranchId) params = params.set('allBranches', 'true');
 
     // The API automatically scopes by the requester's bankId — a platform
     // owner with no bankId filter sees only platform-native accounts
@@ -181,7 +227,7 @@ export class ManageUsersComponent implements OnInit, OnDestroy {
   onBranchFilterChange(branchId: string | null) { this.selectedBranchId = branchId; this.persistFilters(); this.fetch(); }
 
   hasActiveFilters(): boolean {
-    return !!this.searchQuery || this.activeStatus !== 'ALL' || !!this.selectedBankId || !!this.selectedBranchId;
+    return !!this.searchQuery || this.activeStatus !== 'ALL' || !!this.selectedBankId || !!this.selectedBranchId || !!this.selectedRole;
   }
 
   clearFilters() {
@@ -189,6 +235,7 @@ export class ManageUsersComponent implements OnInit, OnDestroy {
     this.activeStatus = 'ALL';
     this.selectedBankId = null;
     this.selectedBranchId = null;
+    this.selectedRole = null;
     this.persistFilters();
     this.fetch();
   }

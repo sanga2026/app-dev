@@ -354,7 +354,7 @@ export const INVOICE_TEMPLATE: { code: string; name: string; description: string
       { id: ivId(), type: 'heading', text: 'INVOICE', level: 2, style: { align: 'center', marginTop: 1, marginBottom: 1 } },
       { id: ivId(), type: 'fields', columns: 2, items: [
         { label: 'Invoice number', value: '{{invoice.number}}' }, { label: 'Invoice date', value: '{{invoice.date | date}}' },
-        { label: 'Billed to', value: '{{bank.name}}' }, { label: 'Bank GSTIN', value: '{{bank.gstin}}' },
+        { label: 'Billed to', value: '{{invoice.billedTo}}' }, { label: 'Bank GSTIN', value: '{{bank.gstin}}' },
         { label: 'Address', value: '{{bank.address}}' }, { label: 'Plan', value: '{{invoice.plan}} ({{invoice.frequency}})' },
         { label: 'Period', value: '{{invoice.periodFrom | date}} to {{invoice.periodTo | date}}' }, { label: 'Pay by', value: '{{invoice.payBy | date}}' },
       ] },
@@ -403,5 +403,13 @@ export async function seedStandardDocumentTemplates() {
     );
     added++;
   }
+  // Branch bills have invoices too: name the branch on the standard invoice
+  // (only the platform's own copy; a changed copy is left as it is).
+  await AppDataSource.query(
+    `UPDATE document_templates
+        SET layout = replace(layout::text, '{"label": "Billed to", "value": "{{bank.name}}"}', '{"label": "Billed to", "value": "{{invoice.billedTo}}"}')::jsonb
+      WHERE code = 'STD_SUBSCRIPTION_INVOICE' AND "bankId" IS NULL
+        AND layout::text LIKE '%"label": "Billed to", "value": "{{bank.name}}"%'`,
+  );
   console.log(`✅ Standard forms: ${added} added, ${STANDARD_TEMPLATES.length + LANGUAGE_TEMPLATES.length + 1 - added} already there`);
 }

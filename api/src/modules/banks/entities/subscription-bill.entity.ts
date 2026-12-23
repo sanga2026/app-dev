@@ -86,6 +86,10 @@ export class SubscriptionBillEntity extends BaseBankingEntity {
   @Column({ type: 'decimal', precision: 12, scale: 2, default: 0 })
   discountAmount: number;
 
+  /** The offer that gave this bill's discount (null = none). */
+  @Column({ type: 'uuid', nullable: true })
+  promotionId: string | null;
+
   @Column({ type: 'decimal', precision: 12, scale: 2, default: 0 })
   overageAmount: number;
 

@@ -211,7 +211,7 @@
   </div>
 </div>
 
-<app-modal-shell [visible]="showOnboardModal" (visibleChange)="showOnboardModal = $event" size="lg"
+<app-modal-shell [visible]="showOnboardModal" (visibleChange)="showOnboardModal = $event" size="2xl"
                  [dismissible]="!isSubmitting" contentClass="!p-0 !space-y-0 overflow-hidden flex flex-col max-h-[85vh]"
                  [headerTitle]="'BANKS.MODAL_TITLE' | translate"
                  [headerSubtitle]="'COMMON.MISC.STEP_X_OF_Y' | translate: { current: currentStepIndex + 1, total: steps.length }"
@@ -291,12 +291,12 @@
 
         <!-- ── STEP 1: Identity ── -->
         <div *ngIf="currentStepIndex === 0" formGroupName="identity"
-             class="space-y-4"
+             class="grid grid-cols-1 md:grid-cols-3 gap-4"
              [class.animate-slide-right]="stepDirection === 'forward'"
              [class.animate-slide-left]="stepDirection === 'backward'">
 
-          <!-- Bank Name — full width -->
-          <div class="form-group">
+          <!-- Bank Name — two columns wide -->
+          <div class="form-group md:col-span-2">
             <label>{{ 'BANKS.FORM.BANK_NAME' | translate }} <span class="text-red-500">*</span></label>
             <div class="input-icon-wrap">
               <i class="pi pi-building"></i>
@@ -314,7 +314,7 @@
           </div>
 
           <!-- IFSC + Tax ID -->
-          <div class="grid grid-cols-2 gap-4">
+          <div class="contents">
             <div class="form-group">
               <label>{{ 'BANKS.FORM.IFSC_PREFIX' | translate }} <span class="text-slate-400 font-normal text-[10px] ml-1">{{ 'COMMON.FORM.OPTIONAL' | translate }}</span></label>
               <input type="text" formControlName="ifscPrefix"
@@ -358,7 +358,7 @@
 
           <!-- RBI License + PAN (kept together — both are the institution's
                own regulatory ID numbers, unlike SWIFT/Category/Website below) -->
-          <div class="grid grid-cols-2 gap-4">
+          <div class="contents">
             <div class="form-group">
               <label>{{ 'BANKS.FORM.RBI_LICENSE' | translate }} <span class="text-slate-400 font-normal text-[10px] ml-1">{{ 'COMMON.FORM.OPTIONAL' | translate }}</span></label>
               <input type="text" formControlName="rbiLicenseNumber"
@@ -387,7 +387,7 @@
           </div>
 
           <!-- Sector + Website -->
-          <div class="grid grid-cols-2 gap-4">
+          <div class="contents">
             <div class="form-group">
               <label>{{ 'BANKS.FORM.CATEGORY' | translate }} <span class="text-red-500">*</span></label>
               <app-search-select formControlName="bankCategory" [options]="bankCategories"
@@ -409,7 +409,7 @@
           </div>
 
           <!-- SWIFT Code + Base Currency -->
-          <div class="grid grid-cols-2 gap-4">
+          <div class="contents">
             <div class="form-group">
               <label>{{ 'BANKS.FORM.SWIFT_CODE' | translate }} <span class="text-slate-400 font-normal text-[10px] ml-1">{{ 'COMMON.FORM.OPTIONAL' | translate }}</span></label>
               <input type="text" formControlName="swiftCode"
@@ -437,7 +437,7 @@
           </div>
 
           <!-- Timezone + Established Date -->
-          <div class="grid grid-cols-2 gap-4">
+          <div class="contents">
             <div class="form-group">
               <label>{{ 'BANKS.FORM.TIMEZONE' | translate }} <span class="text-red-500">*</span>
                 <span class="text-slate-400 font-normal text-[10px] ml-1">{{ 'BANKS.FORM.IMMUTABLE_HINT' | translate }}</span>
@@ -462,12 +462,12 @@
 
         <!-- ── STEP 2: Contact ── -->
         <div *ngIf="currentStepIndex === 1" formGroupName="contact"
-             class="space-y-4"
+             class="grid grid-cols-1 md:grid-cols-6 gap-4"
              [class.animate-slide-right]="stepDirection === 'forward'"
              [class.animate-slide-left]="stepDirection === 'backward'">
 
           <!-- Email -->
-          <div class="form-group">
+          <div class="form-group md:col-span-3">
             <label>{{ 'BANKS.FORM.HQ_EMAIL' | translate }} <span class="text-red-500">*</span></label>
             <div class="input-icon-wrap">
               <i class="pi pi-envelope"></i>
@@ -483,7 +483,7 @@
           </div>
 
           <!-- Phone -->
-          <div class="form-group">
+          <div class="form-group md:col-span-3">
             <label>{{ 'BANKS.FORM.HQ_PHONE' | translate }} <span class="text-red-500">*</span></label>
             <div class="flex gap-2">
               <app-search-select formControlName="phoneCode" [options]="countryCodes" class="w-32 flex-shrink-0"></app-search-select>
@@ -499,7 +499,7 @@
           </div>
 
           <!-- Address Line 1 -->
-          <div class="form-group">
+          <div class="form-group md:col-span-3">
             <label>{{ 'BANKS.FORM.ADDRESS_1' | translate }} <span class="text-red-500">*</span></label>
             <div class="input-icon-wrap">
               <i class="pi pi-map-marker"></i>
@@ -515,7 +515,7 @@
           </div>
 
           <!-- Address Line 2 (optional) -->
-          <div class="form-group">
+          <div class="form-group md:col-span-3">
             <label>
               {{ 'BANK_DETAIL.BRANCH_MODAL.LOCATION.ADDRESS_2_LABEL' | translate }}
               <span class="text-slate-400 font-normal text-[10px] ml-1">{{ 'COMMON.FORM.OPTIONAL' | translate }}</span>
@@ -525,10 +525,10 @@
           </div>
 
           <!-- Cascade: Country → State → City → Village (2-col grid) -->
-          <div class="grid grid-cols-2 gap-3">
+          <div class="contents">
 
             <!-- Country -->
-            <div class="form-group">
+            <div class="form-group md:col-span-2">
               <label>{{ 'BANKS.FORM.COUNTRY' | translate }} <span class="text-red-500">*</span></label>
               <app-search-select formControlName="countryCode" [options]="countryOptions" [loading]="isLoadingCountries"
                       [class.border-red-400]="isFieldInvalid('contact','countryCode')"></app-search-select>
@@ -540,7 +540,7 @@
             </div>
 
             <!-- State -->
-            <div class="form-group">
+            <div class="form-group md:col-span-2">
               <label>{{ 'BANKS.FORM.STATE' | translate }} <span class="text-red-500">*</span></label>
               <app-search-select formControlName="stateId" [options]="stateOptions" [loading]="isLoadingStates"
                       [class.border-red-400]="isFieldInvalid('contact','stateId')"></app-search-select>
@@ -552,7 +552,7 @@
             </div>
 
             <!-- City -->
-            <div class="form-group">
+            <div class="form-group md:col-span-2">
               <label>{{ 'ADDRESS.DISTRICT' | translate }} <span class="text-red-500">*</span></label>
               <app-search-select formControlName="city" [options]="cityOptions" [loading]="isLoadingCities"
                       [class.border-red-400]="isFieldInvalid('contact','city')"></app-search-select>
@@ -564,7 +564,7 @@
             </div>
 
             <!-- Taluk (required when the district has taluks) -->
-            <div class="form-group">
+            <div class="form-group md:col-span-2">
               <label>{{ 'ADDRESS.TALUK' | translate }} <span *ngIf="filteredTaluks.length" class="text-red-500">*</span></label>
               <app-search-select formControlName="taluk" [options]="talukOptions" [loading]="isLoadingTaluks"
                       [class.border-red-400]="isFieldInvalid('contact','taluk')"></app-search-select>
@@ -575,7 +575,7 @@
             </div>
 
             <!-- Village (optional) -->
-            <div class="form-group">
+            <div class="form-group md:col-span-2">
               <label>
                 {{ 'ADDRESS.VILLAGE' | translate }}
                 <span class="text-slate-400 font-normal text-[10px] ml-1">{{ 'COMMON.FORM.OPTIONAL' | translate }}</span>
@@ -590,8 +590,8 @@
 
           </div>
 
-          <!-- Postal Code — full width, after the cascade -->
-          <div class="form-group">
+          <!-- Postal Code — after the cascade -->
+          <div class="form-group md:col-span-2">
             <label>{{ 'BANKS.FORM.POSTAL_CODE' | translate }} <span class="text-red-500">*</span></label>
             <div class="input-icon-wrap">
               <i class="pi pi-hashtag"></i>
@@ -650,15 +650,15 @@
 
         <!-- ── STEP 4: First Bank Admin ── -->
         <div *ngIf="currentStepIndex === 3" formGroupName="adminUser"
-             class="space-y-4 stagger"
+             class="grid grid-cols-1 md:grid-cols-3 gap-4 stagger"
              [class.animate-slide-right]="stepDirection === 'forward'"
              [class.animate-slide-left]="stepDirection === 'backward'">
 
-          <p class="text-xs text-slate-500 dark:text-slate-400 leading-relaxed px-1">
+          <p class="md:col-span-3 text-xs text-slate-500 dark:text-slate-400 leading-relaxed px-1">
             {{ 'BANKS.FORM.ADMIN_INTRO' | translate }}
           </p>
 
-          <div class="grid grid-cols-3 gap-3">
+          <div class="contents">
             <div class="form-group">
               <label>{{ 'COMMON.FORM.FIRST_NAME' | translate }} <span class="text-red-500">*</span></label>
               <input type="text" formControlName="firstName" placeholder="Rajesh" autocomplete="off" maxlength="100"
@@ -715,7 +715,7 @@
             </p>
           </div>
 
-          <div class="flex items-start gap-3 p-4 rounded-2xl bg-blue-50 dark:bg-blue-900/20 border border-blue-100 dark:border-blue-900/40">
+          <div class="md:col-span-3 flex items-start gap-3 p-4 rounded-2xl bg-blue-50 dark:bg-blue-900/20 border border-blue-100 dark:border-blue-900/40">
             <i class="pi pi-envelope text-blue-600 dark:text-blue-400 mt-0.5 shrink-0 text-sm"></i>
             <p class="text-xs text-blue-700 dark:text-blue-300 leading-relaxed">
               {{ 'BANKS.FORM.ADMIN_SETUP_LINK_NOTICE' | translate }}
@@ -741,11 +741,11 @@
               </span>
             </div>
 
-            <div class="px-5 py-4 grid grid-cols-2 gap-x-6 gap-y-3 text-sm">
-              <ng-container *ngFor="let row of reviewRows">
-                <div class="text-slate-500 dark:text-slate-400 font-medium">{{ row.label | translate }}</div>
-                <div class="font-semibold text-slate-900 dark:text-white text-right">{{ row.value }}</div>
-              </ng-container>
+            <div class="px-5 py-4 grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-x-6 gap-y-3 text-sm">
+              <div *ngFor="let row of reviewRows" class="min-w-0">
+                <div class="text-xs text-slate-500 dark:text-slate-400 font-medium">{{ row.label | translate }}</div>
+                <div class="font-semibold text-slate-900 dark:text-white break-words">{{ row.value }}</div>
+              </div>
             </div>
           </div>
 

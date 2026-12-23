@@ -57,6 +57,43 @@
       {{ 'PWA.INSTALL' | translate }}
     </button>
 
+    <!-- Dark / light: one click switches and saves it on the profile. -->
+    <button type="button" data-testid="header-theme" (click)="toggleTheme()"
+            [title]="(isDark ? 'HEADER.THEME_LIGHT' : 'HEADER.THEME_DARK') | translate"
+            [attr.aria-label]="(isDark ? 'HEADER.THEME_LIGHT' : 'HEADER.THEME_DARK') | translate"
+            class="w-9 h-9 rounded-xl flex items-center justify-center text-slate-500 dark:text-slate-300
+                   hover:bg-slate-100 dark:hover:bg-slate-800 hover:text-primary-600 dark:hover:text-primary-400 transition-colors">
+      <i class="pi text-base" [class.pi-moon]="!isDark" [class.pi-sun]="isDark"></i>
+    </button>
+
+    <!-- Language: pick from the platform's languages; saved on the profile. -->
+    <div class="relative" data-testid="header-language">
+      <button type="button" data-testid="header-language-btn" (click)="toggleLangMenu()"
+              [title]="'HEADER.LANGUAGE' | translate" [attr.aria-label]="'HEADER.LANGUAGE' | translate"
+              [attr.aria-expanded]="langMenuOpen" aria-haspopup="menu"
+              class="w-9 h-9 rounded-xl flex items-center justify-center text-slate-500 dark:text-slate-300
+                     hover:bg-slate-100 dark:hover:bg-slate-800 hover:text-primary-600 dark:hover:text-primary-400 transition-colors"
+              [class.bg-slate-100]="langMenuOpen" [class.dark:bg-slate-800]="langMenuOpen">
+        <i class="pi pi-language text-base"></i>
+      </button>
+      <div *ngIf="langMenuOpen" role="menu" data-testid="header-language-menu"
+           class="absolute right-0 top-11 z-50 w-48 rounded-xl border border-slate-200 dark:border-slate-700
+                  bg-white dark:bg-slate-900 shadow-lg py-1.5">
+        <p class="px-3 pt-1 pb-1.5 field-label">{{ 'HEADER.LANGUAGE' | translate }}</p>
+        <p *ngIf="!languages.length" class="px-3 py-2 text-slate-400"><i class="pi pi-spin pi-spinner text-xs"></i></p>
+        <button *ngFor="let l of languages" type="button" role="menuitemradio"
+                [attr.aria-checked]="l.code === currentLang" [attr.data-lang]="l.code"
+                (click)="pickLanguage(l.code)"
+                class="w-full flex items-center justify-between gap-2 px-3 py-2 text-sm text-left
+                       hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors"
+                [class.text-primary-600]="l.code === currentLang" [class.font-semibold]="l.code === currentLang"
+                [class.text-slate-700]="l.code !== currentLang" [class.dark:text-slate-200]="l.code !== currentLang">
+          <span>{{ l.nativeName }}</span>
+          <i *ngIf="l.code === currentLang" class="pi pi-check text-xs"></i>
+        </button>
+      </div>
+    </div>
+
     <!-- Notifications -->
     <app-notification-bell *ngIf="!notificationsExcluded"></app-notification-bell>
 

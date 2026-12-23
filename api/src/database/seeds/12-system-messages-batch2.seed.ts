@@ -53,9 +53,9 @@ const MESSAGES: {
     texts: { en: 'Security Policy: You do not have clearance to delete Platform Owner or Support accounts.', kn: 'ಭದ್ರತಾ ನೀತಿ: ಪ್ಲಾಟ್‌ಫಾರ್ಮ್ ಓನರ್ ಅಥವಾ ಸಪೋರ್ಟ್ ಖಾತೆಗಳನ್ನು ಅಳಿಸಲು ನಿಮಗೆ ಅನುಮತಿ ಇಲ್ಲ.' } },
 
   { code: 'PROMOTIONS.CREATED', category: 'PROMOTIONS',
-    texts: { en: "Promotion '{name}' created.", kn: "ಪ್ರಚಾರ '{name}' ರಚಿಸಲಾಗಿದೆ." } },
+    texts: { en: "Offer '{name}' created.", kn: "ಆಫರ್ '{name}' ರಚಿಸಲಾಗಿದೆ." } },
   { code: 'PROMOTIONS.UPDATED', category: 'PROMOTIONS',
-    texts: { en: "Promotion '{name}' updated. Banks already subscribed under it keep their snapshotted discount.", kn: "ಪ್ರಚಾರ '{name}' ನವೀಕರಿಸಲಾಗಿದೆ. ಈಗಾಗಲೇ ಚಂದಾದಾರರಾಗಿರುವ ಬ್ಯಾಂಕುಗಳು ತಮ್ಮ ಸ್ನ್ಯಾಪ್‌ಶಾಟ್ ಮಾಡಿದ ರಿಯಾಯಿತಿಯನ್ನು ಉಳಿಸಿಕೊಳ್ಳುತ್ತವೆ." } },
+    texts: { en: "Offer '{name}' updated. Branches that already took it keep the discount they got.", kn: "ಆಫರ್ '{name}' ನವೀಕರಿಸಲಾಗಿದೆ. ಈಗಾಗಲೇ ಪಡೆದ ಶಾಖೆಗಳು ತಮಗೆ ಸಿಕ್ಕ ರಿಯಾಯಿತಿಯನ್ನು ಉಳಿಸಿಕೊಳ್ಳುತ್ತವೆ." } },
 
   { code: 'SUBSCRIPTION_PLANS.CREATED', category: 'SUBSCRIPTION_PLANS',
     texts: { en: "Plan '{name}' created.", kn: "ಯೋಜನೆ '{name}' ರಚಿಸಲಾಗಿದೆ." } },

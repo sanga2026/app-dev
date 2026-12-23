@@ -25,6 +25,8 @@ export const DROPDOWN_OPTIONS = {
   // "BRANCH_MANAGER" never leaks straight into the UI as a fallback.
   ROLE_TYPES: [
     { label: 'DROPDOWN_VALUES.ROLE_TYPES.PLATFORM_OWNER',    value: 'PLATFORM_OWNER'    },
+    { label: 'DROPDOWN_VALUES.ROLE_TYPES.PLATFORM_BILLING', value: 'PLATFORM_BILLING' },
+    { label: 'DROPDOWN_VALUES.ROLE_TYPES.SUPPORT',        value: 'SUPPORT'        },
     { label: 'DROPDOWN_VALUES.ROLE_TYPES.BANK_ADMIN',     value: 'BANK_ADMIN'     },
     { label: 'DROPDOWN_VALUES.ROLE_TYPES.BRANCH_MANAGER', value: 'BRANCH_MANAGER' },
     { label: 'DROPDOWN_VALUES.ROLE_TYPES.LOAN_OFFICER',   value: 'LOAN_OFFICER'   },

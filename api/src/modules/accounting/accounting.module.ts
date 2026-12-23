@@ -1,3 +1,4 @@
+import { CustomFieldsModule } from '../custom-fields/custom-fields.module';
 import { Module } from '@nestjs/common';
 import { GeneralLedgerModule } from '../general-ledger/general-ledger.module';
 import { TypeOrmModule } from '@nestjs/typeorm';
@@ -9,6 +10,8 @@ import { AccountProductEntity } from '../account-products/entities/account-produ
 import { LoanApplicationEntity } from '../loans/entities/loan-application.entity';
 import { InterestCreditingRunEntity } from './entities/interest-crediting-run.entity';
 import { BankInterestScheduleEntity } from './entities/bank-interest-schedule.entity';
+import { BranchInterestScheduleEntity } from './entities/branch-interest-schedule.entity';
+import { BranchDepositRenewalScheduleEntity } from './entities/branch-deposit-renewal-schedule.entity';
 import { DepositRenewalRunEntity } from './entities/deposit-renewal-run.entity';
 import { BankDepositRenewalScheduleEntity } from './entities/bank-deposit-renewal-schedule.entity';
 import { AccountsService } from './accounts.service';
@@ -39,6 +42,8 @@ import { NotificationsModule } from '../notifications/notifications.module';
       LoanApplicationEntity,
       InterestCreditingRunEntity,
       BankInterestScheduleEntity,
+      BranchInterestScheduleEntity,
+      BranchDepositRenewalScheduleEntity,
       DepositRenewalRunEntity,
       BankDepositRenewalScheduleEntity,
     ]),
@@ -46,6 +51,7 @@ import { NotificationsModule } from '../notifications/notifications.module';
     GlobalSettingsModule,
     RecordLockModule,
     NotificationsModule,
+    CustomFieldsModule,
   ],
   controllers: [
     AccountsController,

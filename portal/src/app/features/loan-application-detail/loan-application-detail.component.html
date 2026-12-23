@@ -258,10 +258,17 @@
         </div>
       </div>
 
+      <!-- The bank's own custom fields for loans -->
+      <app-custom-fields-panel entityType="LOAN" [bankId]="loan.bankId" [values]="loan.customFields"
+                               [saveUrl]="'/maker-checker/application/' + loan.id + '/custom-fields'"
+                               [canEdit]="canEditCustomFields"
+                               (saved)="loan.customFields = $event"></app-custom-fields-panel>
+
       <!-- Guarantors/surety — see LoanGuarantorEntity's own doc comment.
            An approver needs to see who's standing surety (and for how much
            each) BEFORE approving/disbursing, same as every other field on
            this page — this is the review screen, not just a status page. -->
+
       <div class="card p-5 animate-fade-in-up">
         <p class="text-xs font-bold text-slate-400 uppercase tracking-widest mb-4">{{ 'LOAN_APP_DETAIL.GUARANTORS' | translate }}</p>
         <div *ngIf="!loan.guarantors?.length" class="text-sm text-slate-500">

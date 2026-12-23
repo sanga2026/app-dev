@@ -11,6 +11,56 @@
     </ng-container>
   </div>
 
+  <!-- Offers dashboard: what each offer brought in (billing team and owner). -->
+  <ng-container *ngIf="canSeeStats && stats() as st">
+    <div class="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-6 gap-3" data-testid="offers-dashboard">
+      <div class="card p-4">
+        <p class="field-label">{{ 'PROMOTIONS.DASH.LIVE' | translate }}</p>
+        <p class="text-2xl font-bold text-slate-900 dark:text-white mt-1">{{ st.totals.live }}<span class="text-xs font-medium text-slate-400"> / {{ st.totals.offers }}</span></p>
+      </div>
+      <div class="card p-4">
+        <p class="field-label">{{ 'PROMOTIONS.DASH.USES' | translate }}</p>
+        <p class="text-2xl font-bold text-slate-900 dark:text-white mt-1" data-testid="offers-total-uses">{{ st.totals.uses }}</p>
+      </div>
+      <div class="card p-4">
+        <p class="field-label">{{ 'PROMOTIONS.DASH.NEW_BRANCHES' | translate }}</p>
+        <p class="text-2xl font-bold text-emerald-600 dark:text-emerald-400 mt-1">{{ st.totals.newBranches }}</p>
+        <p class="text-[11px] text-slate-400">{{ 'PROMOTIONS.DASH.BANKS_REACHED' | translate: { n: st.totals.banksReached } }}</p>
+      </div>
+      <div class="card p-4">
+        <p class="field-label">{{ 'PROMOTIONS.DASH.ON_OFFER_NOW' | translate }}</p>
+        <p class="text-2xl font-bold text-slate-900 dark:text-white mt-1">{{ st.totals.onOfferNow }}</p>
+      </div>
+      <div class="card p-4">
+        <p class="field-label">{{ 'PROMOTIONS.DASH.DISCOUNT_GIVEN' | translate }}</p>
+        <p class="text-2xl font-bold text-amber-600 dark:text-amber-400 mt-1">₹{{ st.totals.discountGiven | number:'1.0-0':'en-IN' }}</p>
+      </div>
+      <div class="card p-4">
+        <p class="field-label">{{ 'PROMOTIONS.DASH.COLLECTED' | translate }}</p>
+        <p class="text-2xl font-bold text-slate-900 dark:text-white mt-1">₹{{ st.totals.collected | number:'1.0-0':'en-IN' }}</p>
+        <p class="text-[11px] text-slate-400">{{ 'PROMOTIONS.DASH.BILLED' | translate: { amount: (st.totals.billed | number:'1.0-0':'en-IN') } }}</p>
+      </div>
+    </div>
+
+    <div class="card p-5">
+      <div class="flex items-center justify-between mb-3">
+        <p class="section-title">{{ 'PROMOTIONS.DASH.TREND_TITLE' | translate }}</p>
+        <p class="text-[11px] text-slate-400">{{ 'PROMOTIONS.DASH.TREND_HINT' | translate }}</p>
+      </div>
+      <div class="flex items-end gap-2 h-28" data-testid="offers-trend">
+        <div *ngFor="let t of st.trend" class="flex-1 flex flex-col items-center justify-end h-full group relative">
+          <span class="text-[10px] font-semibold text-slate-500 mb-1" *ngIf="t.uses">{{ t.uses }}</span>
+          <div class="w-full max-w-[28px] rounded-t bg-primary-500 dark:bg-primary-400 transition-all"
+               [style.height.%]="t.uses ? (t.uses / trendMax()) * 80 : 0" [style.min-height.px]="t.uses ? 4 : 0"></div>
+          <span class="text-[10px] text-slate-400 mt-1">{{ monthLabel(t.month) }}</span>
+          <div class="absolute bottom-full mb-1 hidden group-hover:block whitespace-nowrap text-[11px] bg-slate-900 text-white px-2 py-1 rounded shadow z-10">
+            {{ 'PROMOTIONS.DASH.TREND_TIP' | translate: { uses: t.uses, n: t.newCustomers } }}
+          </div>
+        </div>
+      </div>
+    </div>
+  </ng-container>
+
   <app-loading-skeleton *ngIf="loading()" [lines]="4"></app-loading-skeleton>
 
   <div *ngIf="!loading() && !promotions().length" class="card p-10 text-center text-slate-400">
@@ -18,8 +68,19 @@
     <p class="text-sm">{{ 'PROMOTIONS.NONE_YET' | translate }}</p>
   </div>
 
+  <!-- Filter by where each offer stands today -->
+  <div *ngIf="!loading() && promotions().length" class="flex flex-wrap items-center gap-1.5" data-testid="offer-state-filters">
+    <button type="button" *ngFor="let f of stateFilters" (click)="stateFilter = f; cdr.detectChanges()" [attr.data-testid]="'offer-filter-' + f"
+            class="px-3 py-1.5 rounded-lg text-xs font-semibold border transition-colors"
+            [class.bg-primary-600]="stateFilter === f" [class.text-white]="stateFilter === f" [class.border-primary-600]="stateFilter === f"
+            [class.border-slate-200]="stateFilter !== f" [class.dark:border-slate-700]="stateFilter !== f" [class.text-slate-600]="stateFilter !== f">
+      {{ (f === 'ALL' ? 'COMMON.FILTERS.ALL' : 'PROMOTIONS.STATE.' + f) | translate }} <span class="opacity-70">{{ countIn(f) }}</span>
+    </button>
+  </div>
+  <div *ngIf="!loading() && promotions().length && !shown().length" class="card p-6 text-center text-xs text-slate-400">{{ 'PROMOTIONS.NONE_IN_FILTER' | translate }}</div>
+
   <div *ngIf="!loading()" class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-5">
-    <div *ngFor="let p of promotions()" class="card p-5 flex flex-col gap-4" [class.opacity-60]="!p.isActive">
+    <div *ngFor="let p of shown()" class="card p-5 flex flex-col gap-4" [class.opacity-60]="stateOf(p) === 'OFF' || stateOf(p) === 'ENDED'">
       <div class="flex items-start justify-between">
         <div>
           <div class="flex items-center gap-2 flex-wrap">
@@ -32,14 +93,19 @@
                   [class.dark:bg-purple-900/20]="!p.autoApply" [class.dark:text-purple-400]="!p.autoApply">
               {{ (p.autoApply ? 'PROMOTIONS.AUTO_APPLY' : 'PROMOTIONS.CODE_REQUIRED') | translate }}
             </span>
+            <span *ngIf="p.autoApply && p.forExisting" class="text-[9px] font-bold uppercase tracking-widest px-1.5 py-0.5 rounded bg-amber-50 text-amber-700 dark:bg-amber-900/20 dark:text-amber-300">
+              {{ 'PROMOTIONS.REACHES_EXISTING' | translate }}
+            </span>
+            <span class="text-[9px] font-bold uppercase tracking-widest px-1.5 py-0.5 rounded bg-sky-50 text-sky-700 dark:bg-sky-900/20 dark:text-sky-300"
+                  [attr.title]="p.audience === 'SELECTED' ? bankNames(p) : null" data-testid="offer-audience">
+              {{ (p.audience === 'SELECTED' ? 'PROMOTIONS.AUDIENCE_CHOSEN' : 'PROMOTIONS.AUDIENCE_ALL') | translate: { n: p.banks?.length ?? 0 } }}
+            </span>
           </div>
           <p class="text-xs text-slate-400 mt-1 leading-relaxed">{{ p.description || ('PROMOTIONS.NO_DESCRIPTION' | translate) }}</p>
         </div>
-        <span class="text-[10px] font-bold uppercase tracking-widest px-2 py-1 rounded-lg shrink-0"
-              [class.bg-green-50]="p.isActive" [class.text-green-600]="p.isActive"
-              [class.dark:bg-green-900/20]="p.isActive" [class.dark:text-green-400]="p.isActive"
-              [class.bg-slate-100]="!p.isActive" [class.text-slate-400]="!p.isActive" [class.dark:bg-slate-800]="!p.isActive">
-          {{ (p.isActive ? 'PROMOTIONS.ACTIVE' : 'COMMON.INACTIVE') | translate }}
+        <span class="text-[10px] font-bold uppercase tracking-widest px-2 py-1 rounded-lg shrink-0" [ngClass]="stateClass(stateOf(p))"
+              [attr.data-testid]="'offer-state-' + p.code">
+          {{ ('PROMOTIONS.STATE.' + stateOf(p)) | translate }}
         </span>
       </div>
 
@@ -53,9 +119,17 @@
           <span class="text-slate-400">{{ 'PROMOTIONS.APPLIES_TO' | translate }}</span>
           <span class="font-bold">{{ p.applicableBillingCycles?.length ? cyclesLabel(p.applicableBillingCycles) : ('PROMOTIONS.ALL_CYCLES' | translate) }}</span>
         </div>
+        <div class="flex justify-between">
+          <span class="text-slate-400">{{ 'PROMOTIONS.LASTS' | translate }}</span>
+          <span class="font-bold">{{ p.durationCycles ? ('PROMOTIONS.LASTS_BILLS' | translate: { n: p.durationCycles }) : ('PROMOTIONS.LASTS_PLAN' | translate) }}</span>
+        </div>
+        <div class="flex justify-between">
+          <span class="text-slate-400">{{ 'PROMOTIONS.USES_ALLOWED' | translate }}</span>
+          <span class="font-bold">{{ p.maxRedemptions ? p.maxRedemptions : ('PROMOTIONS.NO_LIMIT' | translate) }}</span>
+        </div>
         <div class="flex justify-between" *ngIf="p.validFrom || p.validUntil">
           <span class="text-slate-400">{{ 'PROMOTIONS.VALID_WINDOW' | translate }}</span>
-          <span class="font-bold">{{ (p.validFrom ? (p.validFrom | date:'MMM d, y') : '—') }} – {{ (p.validUntil ? (p.validUntil | date:'MMM d, y') : ('PROMOTIONS.NO_END' | translate)) }}</span>
+          <span class="font-bold">{{ (p.validFrom ? (p.validFrom | date:'d MMM y':'+0530') : '—') }} – {{ (p.validUntil ? (p.validUntil | date:'d MMM y':'+0530') : ('PROMOTIONS.NO_END' | translate)) }}</span>
         </div>
       </div>
 
@@ -64,14 +138,35 @@
            lapsed past its own validUntil date, which is exactly the state
            an admin needs to notice and act on (renew the window or retire
            it) rather than assume it's still being applied. -->
-      <div *ngIf="p.isActive && validityStatus(p) !== 'CURRENT'"
-           class="flex items-center gap-1.5 text-[11px] font-bold px-2 py-1.5 rounded-lg"
-           [class.bg-red-50]="validityStatus(p) === 'EXPIRED'" [class.text-red-600]="validityStatus(p) === 'EXPIRED'"
-           [class.dark:bg-red-900/20]="validityStatus(p) === 'EXPIRED'" [class.dark:text-red-400]="validityStatus(p) === 'EXPIRED'"
-           [class.bg-blue-50]="validityStatus(p) === 'UPCOMING'" [class.text-blue-600]="validityStatus(p) === 'UPCOMING'"
-           [class.dark:bg-blue-900/20]="validityStatus(p) === 'UPCOMING'" [class.dark:text-blue-400]="validityStatus(p) === 'UPCOMING'">
-        <i class="pi" [class.pi-exclamation-triangle]="validityStatus(p) === 'EXPIRED'" [class.pi-clock]="validityStatus(p) === 'UPCOMING'"></i>
-        {{ (validityStatus(p) === 'EXPIRED' ? 'PROMOTIONS.EXPIRED_HINT' : 'PROMOTIONS.UPCOMING_HINT') | translate }}
+      <div *ngIf="p.isActive" class="flex items-start gap-1.5 text-[11px] font-semibold px-2 py-1.5 rounded-lg" [ngClass]="stateClass(stateOf(p))"
+           [attr.data-testid]="'offer-when-' + p.code">
+        <i class="pi mt-0.5" [class.pi-clock]="stateOf(p) === 'SCHEDULED'" [class.pi-check-circle]="stateOf(p) === 'LIVE'" [class.pi-stop-circle]="stateOf(p) === 'ENDED'"></i>
+        <span>{{ ('PROMOTIONS.WHEN.' + stateOf(p)) | translate: { from: (p.validFrom | date:'d MMM y':'+0530'), until: (p.validUntil | date:'d MMM y':'+0530'), days: daysLeft(p) } }}</span>
+      </div>
+
+      <!-- What this offer brought in -->
+      <div *ngIf="canSeeStats && statOf(p.id) as os" class="grid grid-cols-3 gap-2 p-3 rounded-xl bg-slate-50 dark:bg-slate-800/50" data-testid="offer-stats">
+        <div>
+          <p class="text-[10px] uppercase tracking-widest text-slate-400 font-bold">{{ 'PROMOTIONS.DASH.USED' | translate }}</p>
+          <p class="text-sm font-bold text-slate-800 dark:text-slate-100" data-testid="offer-uses">{{ os.uses }}<span *ngIf="os.usesLeft !== null" class="text-[11px] font-medium text-slate-400"> · {{ 'PROMOTIONS.DASH.LEFT' | translate: { n: os.usesLeft } }}</span></p>
+        </div>
+        <div>
+          <p class="text-[10px] uppercase tracking-widest text-slate-400 font-bold">{{ 'PROMOTIONS.DASH.NEW_BRANCHES_SHORT' | translate }}</p>
+          <p class="text-sm font-bold text-emerald-600 dark:text-emerald-400">{{ os.newBranches }}</p>
+        </div>
+        <div>
+          <p class="text-[10px] uppercase tracking-widest text-slate-400 font-bold">{{ 'PROMOTIONS.DASH.ON_OFFER' | translate }}</p>
+          <p class="text-sm font-bold text-slate-800 dark:text-slate-100">{{ os.onOfferNow }}</p>
+        </div>
+        <div>
+          <p class="text-[10px] uppercase tracking-widest text-slate-400 font-bold">{{ 'PROMOTIONS.DASH.DISCOUNT' | translate }}</p>
+          <p class="text-sm font-bold text-amber-600 dark:text-amber-400" data-testid="offer-discount">₹{{ os.discountGiven | number:'1.0-0':'en-IN' }}</p>
+        </div>
+        <div class="col-span-2">
+          <p class="text-[10px] uppercase tracking-widest text-slate-400 font-bold">{{ 'PROMOTIONS.DASH.COLLECTED_SHORT' | translate }}</p>
+          <p class="text-sm font-bold text-slate-800 dark:text-slate-100">₹{{ os.collected | number:'1.0-0':'en-IN' }}<span class="text-[11px] font-medium text-slate-400"> / ₹{{ os.billed | number:'1.0-0':'en-IN' }}</span></p>
+        </div>
+        <p *ngIf="os.state === 'USED_UP'" class="col-span-3 text-[11px] font-bold text-red-600 dark:text-red-400">{{ 'PROMOTIONS.DASH.USED_UP' | translate }}</p>
       </div>
 
       <div class="flex items-center justify-end gap-2 pt-3 border-t border-slate-100 dark:border-slate-800 mt-auto">
@@ -161,19 +256,108 @@
         </label>
       </div>
 
+      <!-- Only for offers that apply on their own: reach existing branches too -->
+      <div *ngIf="form.get('autoApply')?.value" class="flex items-center justify-between p-3 rounded-xl bg-slate-50 dark:bg-slate-800/50" data-testid="offer-for-existing">
+        <div>
+          <p class="detail-value">{{ 'PROMOTIONS.FORM.FOR_EXISTING' | translate }}</p>
+          <p class="text-[11px] text-slate-400">{{ 'PROMOTIONS.FORM.FOR_EXISTING_HINT' | translate }}</p>
+        </div>
+        <label class="relative inline-flex items-center cursor-pointer">
+          <input type="checkbox" formControlName="forExisting" class="sr-only peer">
+          <div class="w-10 h-5 bg-slate-200 dark:bg-slate-700 rounded-full peer peer-checked:bg-primary-600 transition-colors"></div>
+          <div class="absolute left-0.5 top-0.5 w-4 h-4 bg-white rounded-full shadow transition-transform peer-checked:translate-x-5"></div>
+        </label>
+      </div>
+
+      <!-- Who can use it -->
+      <div>
+        <label class="text-xs font-bold text-slate-500 uppercase tracking-widest mb-2 block">{{ 'PROMOTIONS.FORM.AUDIENCE' | translate }}</label>
+        <div class="grid grid-cols-2 gap-2">
+          <button type="button" *ngFor="let a of ['ALL', 'SELECTED']" (click)="form.get('audience')?.setValue($any(a)); cdr.detectChanges()"
+                  [attr.data-testid]="'offer-audience-' + a"
+                  class="px-3 py-2.5 rounded-xl text-xs font-bold border-2 transition-all text-left"
+                  [class.border-primary-500]="form.get('audience')?.value === a" [class.bg-primary-50]="form.get('audience')?.value === a"
+                  [class.dark:bg-primary-900/20]="form.get('audience')?.value === a" [class.text-primary-700]="form.get('audience')?.value === a"
+                  [class.border-slate-200]="form.get('audience')?.value !== a" [class.dark:border-slate-700]="form.get('audience')?.value !== a"
+                  [class.text-slate-500]="form.get('audience')?.value !== a">
+            {{ (a === 'ALL' ? 'PROMOTIONS.FORM.AUDIENCE_ALL' : 'PROMOTIONS.FORM.AUDIENCE_CHOSEN') | translate }}
+            <span class="block text-[10px] font-normal text-slate-400 mt-0.5">{{ (a === 'ALL' ? 'PROMOTIONS.FORM.AUDIENCE_ALL_HINT' : 'PROMOTIONS.FORM.AUDIENCE_CHOSEN_HINT') | translate }}</span>
+          </button>
+        </div>
+
+        <div *ngIf="form.get('audience')?.value === 'SELECTED'" class="mt-3 space-y-2">
+          <div class="flex flex-wrap gap-1.5" *ngIf="chosenBanks.length">
+            <span *ngFor="let b of chosenBanks" class="inline-flex items-center gap-1 pl-2.5 pr-1 py-1 rounded-lg bg-primary-50 dark:bg-primary-900/30 text-primary-700 dark:text-primary-300 text-xs font-semibold" data-testid="offer-chosen-bank">
+              {{ b.name }}
+              <button type="button" class="w-5 h-5 rounded hover:bg-primary-100 dark:hover:bg-primary-800 flex items-center justify-center" (click)="removeBank(b.id)" [attr.aria-label]="'PROMOTIONS.FORM.REMOVE_BANK' | translate">
+                <i class="pi pi-times text-[10px]"></i>
+              </button>
+            </span>
+          </div>
+          <div class="form-group !mb-0 relative">
+            <input type="text" [ngModel]="bankSearch" (ngModelChange)="onBankSearch($event)" [ngModelOptions]="{ standalone: true }"
+                   [placeholder]="'PROMOTIONS.FORM.BANK_SEARCH' | translate" data-testid="offer-bank-search" />
+            <div class="mt-1 border border-slate-200 dark:border-slate-700 rounded-xl max-h-48 overflow-auto" *ngIf="bankResults.length || bankSearching">
+              <p *ngIf="bankSearching" class="px-3 py-2 text-xs text-slate-400"><i class="pi pi-spin pi-spinner text-[10px] mr-1"></i>{{ 'PROMOTIONS.FORM.BANK_SEARCHING' | translate }}</p>
+              <button type="button" *ngFor="let b of bankResults" (click)="addBank(b)" data-testid="offer-bank-result"
+                      class="w-full text-left px-3 py-2 text-xs hover:bg-slate-50 dark:hover:bg-slate-800 flex items-center justify-between">
+                <span class="font-semibold text-slate-700 dark:text-slate-200">{{ b.name }}</span>
+                <span class="text-slate-400">{{ b.bankCode }}</span>
+              </button>
+            </div>
+          </div>
+          <p *ngIf="audienceIncomplete" class="text-xs text-red-500">{{ 'PROMOTIONS.FORM.BANK_REQUIRED' | translate }}</p>
+        </div>
+      </div>
+
+      <!-- Limits -->
+      <div class="grid grid-cols-2 gap-4">
+        <div class="form-group !mb-0">
+          <label>{{ 'PROMOTIONS.FORM.DURATION' | translate }}</label>
+          <input type="number" formControlName="durationCycles" min="1" max="120" step="1" [placeholder]="'PROMOTIONS.FORM.DURATION_PLACEHOLDER' | translate"
+                 [class.border-red-400]="isInvalid('durationCycles')" data-testid="offer-duration" />
+          <p class="text-[11px] text-slate-400 mt-1">{{ 'PROMOTIONS.FORM.DURATION_HINT' | translate }}</p>
+        </div>
+        <div class="form-group !mb-0">
+          <label>{{ 'PROMOTIONS.FORM.MAX_USES' | translate }}</label>
+          <input type="number" formControlName="maxRedemptions" min="1" max="100000" step="1" [placeholder]="'PROMOTIONS.FORM.MAX_USES_PLACEHOLDER' | translate"
+                 [class.border-red-400]="isInvalid('maxRedemptions')" data-testid="offer-max-uses" />
+          <p class="text-[11px] text-slate-400 mt-1">{{ 'PROMOTIONS.FORM.MAX_USES_HINT' | translate }}</p>
+        </div>
+      </div>
+
+      <!-- When it runs: start today, or schedule a start date; it ends after the end date. -->
+      <div>
+        <label class="text-xs font-bold text-slate-500 uppercase tracking-widest mb-2 block">{{ 'PROMOTIONS.FORM.STARTS' | translate }}</label>
+        <div class="grid grid-cols-2 gap-2">
+          <button type="button" *ngFor="let m of ['TODAY', 'LATER']" (click)="setStartMode($any(m))" [attr.data-testid]="'offer-start-' + m"
+                  class="px-3 py-2.5 rounded-xl text-xs font-bold border-2 transition-all text-left"
+                  [class.border-primary-500]="startMode === m" [class.bg-primary-50]="startMode === m" [class.dark:bg-primary-900/20]="startMode === m"
+                  [class.text-primary-700]="startMode === m"
+                  [class.border-slate-200]="startMode !== m" [class.dark:border-slate-700]="startMode !== m" [class.text-slate-500]="startMode !== m">
+            {{ (m === 'TODAY' ? 'PROMOTIONS.FORM.START_TODAY' : 'PROMOTIONS.FORM.START_LATER') | translate }}
+            <span class="block text-[10px] font-normal text-slate-400 mt-0.5">{{ (m === 'TODAY' ? 'PROMOTIONS.FORM.START_TODAY_HINT' : 'PROMOTIONS.FORM.START_LATER_HINT') | translate }}</span>
+          </button>
+        </div>
+      </div>
       <div class="grid grid-cols-2 gap-4">
         <div class="form-group !mb-0">
           <label>{{ 'PROMOTIONS.FORM.VALID_FROM' | translate }} <span class="text-red-500">*</span></label>
-          <input type="date" formControlName="validFrom" [class.border-red-400]="isInvalid('validFrom')" />
+          <input type="date" formControlName="validFrom" [min]="startMode === 'LATER' ? tomorrow : null" [readonly]="startMode === 'TODAY'"
+                 [class.opacity-60]="startMode === 'TODAY'" [class.border-red-400]="isInvalid('validFrom')" data-testid="offer-valid-from" />
           <p *ngIf="isInvalid('validFrom')" class="text-xs text-red-500 mt-1">{{ errorMsg('validFrom', 'Valid From') }}</p>
         </div>
         <div class="form-group !mb-0">
           <label>{{ 'PROMOTIONS.FORM.VALID_UNTIL' | translate }} <span class="text-red-500">*</span></label>
-          <input type="date" formControlName="validUntil" [class.border-red-400]="isInvalid('validUntil')" />
+          <input type="date" formControlName="validUntil" [min]="minUntil" [class.border-red-400]="isInvalid('validUntil') || !!dateProblem" data-testid="offer-valid-until" />
           <p *ngIf="isInvalid('validUntil')" class="text-xs text-red-500 mt-1">{{ errorMsg('validUntil', 'Valid Until') }}</p>
         </div>
       </div>
-      <p class="text-[11px] text-slate-400 -mt-3">{{ 'PROMOTIONS.FORM.VALIDITY_HINT' | translate }}</p>
+      <p *ngIf="dateProblem" class="text-xs text-red-500 -mt-2" data-testid="offer-date-problem">{{ dateProblem | translate }}</p>
+      <p *ngIf="!dateProblem && form.get('validFrom')?.value && form.get('validUntil')?.value" class="text-[11px] text-slate-500 -mt-2" data-testid="offer-runs">
+        {{ 'PROMOTIONS.FORM.RUNS' | translate: { from: (form.get('validFrom')?.value | date:'d MMM y'), until: (form.get('validUntil')?.value | date:'d MMM y'), days: windowDays } }}
+      </p>
+      <p class="text-[11px] text-slate-400 -mt-2">{{ 'PROMOTIONS.FORM.VALIDITY_HINT' | translate }}</p>
 
     </form>
   </ng-container>
@@ -183,7 +367,7 @@
   <ng-container modal-footer *ngIf="showDialog">
     <app-button customClass="w-full sm:w-auto" variant="secondary" [label]="'COMMON.ACTIONS.CANCEL' | translate" (onClick)="showDialog = false"></app-button>
     <app-button customClass="w-full sm:w-auto" type="button" icon="pi-check" [label]="(saving() ? 'COMMON.ACTIONS.SAVING' : 'PROMOTIONS.SAVE_BTN') | translate"
-                [loading]="saving()" [disabled]="saving() || form.invalid" (onClick)="save()"></app-button>
+                [loading]="saving()" [disabled]="saving() || form.invalid || audienceIncomplete || !!dateProblem" (onClick)="save()"></app-button>
   </ng-container>
 </app-modal-shell>
 

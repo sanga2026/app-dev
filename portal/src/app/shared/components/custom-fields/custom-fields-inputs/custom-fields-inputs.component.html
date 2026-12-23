@@ -1,0 +1,49 @@
+<div *ngIf="defs.length" [formGroup]="group" class="space-y-3" data-testid="custom-fields-inputs">
+  <div *ngIf="showHeading" class="flex items-center gap-2 pb-2 border-b border-slate-100 dark:border-slate-800">
+    <i class="pi pi-sliders-h text-primary-500 text-sm"></i>
+    <span class="text-xs font-bold text-slate-500 dark:text-slate-400 uppercase tracking-widest">{{ 'CUSTOM_FIELD_INPUTS.HEADING' | translate }}</span>
+    <span class="text-[11px] text-slate-400">{{ 'CUSTOM_FIELD_INPUTS.SET_BY_BANK' | translate }}</span>
+  </div>
+
+  <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+    <div class="form-group" *ngFor="let def of defs; trackBy: trackByKey"
+         [class.sm:col-span-2]="def.dataType === 'LONG_TEXT' || def.dataType === 'MULTI_SELECT'"
+         [attr.data-field]="def.fieldKey">
+      <label *ngIf="def.dataType !== 'BOOLEAN'" [attr.for]="'cf-' + def.fieldKey">
+        {{ def.label }} <span *ngIf="def.isRequired" class="text-red-500">*</span>
+      </label>
+
+      <input *ngIf="def.dataType === 'TEXT'" [id]="'cf-' + def.fieldKey" type="text" [formControlName]="def.fieldKey" [attr.maxlength]="max.TEXT" />
+      <textarea *ngIf="def.dataType === 'LONG_TEXT'" [id]="'cf-' + def.fieldKey" rows="3" [formControlName]="def.fieldKey" [attr.maxlength]="max.LONG_TEXT"></textarea>
+      <input *ngIf="def.dataType === 'EMAIL'" [id]="'cf-' + def.fieldKey" type="email" inputmode="email" [formControlName]="def.fieldKey" maxlength="254" />
+      <input *ngIf="def.dataType === 'PHONE'" [id]="'cf-' + def.fieldKey" type="tel" inputmode="tel" [formControlName]="def.fieldKey" maxlength="20" />
+      <input *ngIf="def.dataType === 'NUMBER'" [id]="'cf-' + def.fieldKey" type="number" [formControlName]="def.fieldKey"
+             [attr.min]="def.minValue" [attr.max]="def.maxValue" />
+      <input *ngIf="def.dataType === 'DATE'" [id]="'cf-' + def.fieldKey" type="date" [formControlName]="def.fieldKey" />
+
+      <app-search-select *ngIf="def.dataType === 'SELECT'" [formControlName]="def.fieldKey"
+                         [options]="def.options ?? []" [autoPickSingle]="false"></app-search-select>
+
+      <div *ngIf="def.dataType === 'MULTI_SELECT'" class="flex flex-wrap gap-2 mt-1" role="group" [attr.aria-label]="def.label">
+        <button *ngFor="let o of def.options ?? []" type="button"
+                class="px-3 py-1.5 rounded-full text-xs border transition-colors"
+                [class.bg-primary-50]="isChecked(def, o.value)" [class.border-primary-400]="isChecked(def, o.value)"
+                [class.text-primary-700]="isChecked(def, o.value)"
+                [class.border-slate-200]="!isChecked(def, o.value)" [class.text-slate-600]="!isChecked(def, o.value)"
+                [attr.aria-pressed]="isChecked(def, o.value)" (click)="toggleChoice(def, o.value)">
+          <i class="pi text-[10px] mr-1" [class.pi-check]="isChecked(def, o.value)" [class.pi-plus]="!isChecked(def, o.value)"></i>{{ o.label }}
+        </button>
+      </div>
+
+      <label *ngIf="def.dataType === 'BOOLEAN'" class="flex items-center gap-2 mt-6 cursor-pointer">
+        <input type="checkbox" [formControlName]="def.fieldKey" class="w-4 h-4" />
+        <span class="text-sm text-slate-700 dark:text-slate-200">{{ def.label }} <span *ngIf="def.isRequired" class="text-red-500">*</span></span>
+      </label>
+
+      <p *ngIf="def.helpText && !errorOf(def)" class="text-[11px] text-slate-400 mt-1">{{ def.helpText }}</p>
+      <p *ngIf="errorOf(def) as err" class="text-xs text-red-500 mt-1 flex items-center gap-1">
+        <i class="pi pi-exclamation-circle text-[10px]"></i>{{ err.key | translate: err.params }}
+      </p>
+    </div>
+  </div>
+</div>

@@ -1,3 +1,5 @@
+import { CustomFieldsInputsComponent } from '../../custom-fields/custom-fields-inputs/custom-fields-inputs.component';
+import { activeDefs, buildCustomFieldsGroup, customFieldDisplay, customFieldsPayload } from '../../custom-fields/custom-fields.util';
 import { OfflineService } from '../../../../core/offline/offline.service';
 import {
   Component, OnInit, OnDestroy, OnChanges, SimpleChanges,
@@ -44,6 +46,7 @@ import {
   selector: 'app-customer-onboard-modal',
   standalone: true,
   imports: [
+    CustomFieldsInputsComponent,
     CommonModule, ReactiveFormsModule, TranslateModule,
     DialogModule, InputSwitchModule, TooltipModule, HasPermissionDirective, AttachmentPickerComponent,
     DigitsOnlyDirective, SearchSelectComponent, ButtonComponent,
@@ -227,7 +230,7 @@ export class CustomerOnboardModalComponent implements OnInit, OnDestroy, OnChang
       .pipe(takeUntil(this.destroy$))
       .subscribe({
         next: (defs) => {
-          this.customFieldDefs = (defs || []).filter(d => d.isActive).sort((a, b) => a.displayOrder - b.displayOrder);
+          this.customFieldDefs = activeDefs(defs);
           this.buildCustomFieldsGroup();
           this.cdr.detectChanges();
         },
@@ -238,21 +241,14 @@ export class CustomerOnboardModalComponent implements OnInit, OnDestroy, OnChang
   /** Builds a nested 'customFields' FormGroup whose controls/validators mirror the bank's own definitions. */
   private buildCustomFieldsGroup() {
     if (!this.customerForm) return;
-    const group: Record<string, any> = {};
-    this.customFieldDefs.forEach(def => {
-      const validators = [];
-      if (def.isRequired) validators.push(Validators.required);
-      if (def.dataType === 'TEXT' && def.validationRegex) validators.push(Validators.pattern(def.validationRegex));
-      if (def.dataType === 'NUMBER') {
-        if (def.minValue !== null && def.minValue !== undefined) validators.push(Validators.min(def.minValue));
-        if (def.maxValue !== null && def.maxValue !== undefined) validators.push(Validators.max(def.maxValue));
-      }
-      group[def.fieldKey] = [def.dataType === 'BOOLEAN' ? false : '', validators];
-    });
     if (this.customerForm.contains('customFields')) {
       this.customerForm.removeControl('customFields');
     }
-    this.customerForm.addControl('customFields', this.fb.group(group));
+    this.customerForm.addControl('customFields', buildCustomFieldsGroup(this.fb, this.customFieldDefs));
+  }
+
+  get customFieldsGroup(): FormGroup {
+    return this.customerForm.get('customFields') as FormGroup;
   }
 
   ngOnChanges(changes: SimpleChanges) {
@@ -439,10 +435,7 @@ export class CustomerOnboardModalComponent implements OnInit, OnDestroy, OnChang
         title: t('CUSTOMER_ONBOARD_MODAL.SECTIONS.ADDITIONAL'),
         rows: this.customFieldDefs.map(def => {
           const raw = val.customFields?.[def.fieldKey];
-          let display = raw;
-          if (def.dataType === 'BOOLEAN') display = yn(raw);
-          if (def.dataType === 'SELECT') display = def.options?.find((o: any) => o.value === raw)?.label ?? raw;
-          return { label: def.label, value: (display ?? '') === '' ? '—' : String(display) };
+          return { label: def.label, value: customFieldDisplay(def, raw, t('COMMON.YES'), t('COMMON.NO')) };
         }),
       });
     }
@@ -717,7 +710,7 @@ export class CustomerOnboardModalComponent implements OnInit, OnDestroy, OnChang
 
     // Bank-defined custom fields — validated server-side against this bank's own definitions
     if (this.hasCustomFields && val.customFields) {
-      payload.metadata = val.customFields;
+      payload.metadata = customFieldsPayload(this.customFieldDefs, val.customFields);
     }
 
     this.http.post(`/banks/${this.bankId}/branches/${this.branchId}/customers`, payload)

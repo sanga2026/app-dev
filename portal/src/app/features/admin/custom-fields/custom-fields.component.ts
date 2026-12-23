@@ -13,7 +13,7 @@ import { LoadingSkeletonComponent } from '../../../shared/components/ui/loading-
 import { getFieldErrorMessage } from '../../../shared/utils/validation.util';
 import { ConfirmModalComponent } from '../../../shared/components/modals/confirm-modal/confirm-modal.component';
 import { CustomFieldsService } from '../../../shared/services/custom-fields.service';
-import { CustomFieldDefinition, CustomFieldDataType } from '../../../shared/models/custom-field.model';
+import { CustomFieldDefinition, CustomFieldDataType, CustomFieldEntityType, CUSTOM_FIELD_DATA_TYPES, CUSTOM_FIELD_ENTITY_TYPES } from '../../../shared/models/custom-field.model';
 import { RecordCountComponent } from '../../../shared/components/ui/record-count/record-count.component';
 import { InfiniteScrollDirective } from '../../../shared/directives/infinite-scroll.directive';
 import { GlobalSettingsService } from '../../../core/services/global-settings.service';
@@ -74,12 +74,35 @@ export class CustomFieldsComponent implements OnInit, OnDestroy {
   typeFilter = '';
   readonly typeFilters = [
     { label: 'COMMON.FILTERS.ALL', value: '' },
-    { label: 'CUSTOM_FIELDS_MODULE.TYPES.TEXT', value: 'TEXT' },
-    { label: 'CUSTOM_FIELDS_MODULE.TYPES.NUMBER', value: 'NUMBER' },
-    { label: 'CUSTOM_FIELDS_MODULE.TYPES.BOOLEAN', value: 'BOOLEAN' },
-    { label: 'CUSTOM_FIELDS_MODULE.TYPES.DATE', value: 'DATE' },
-    { label: 'CUSTOM_FIELDS_MODULE.TYPES.SELECT', value: 'SELECT' },
+    ...CUSTOM_FIELD_DATA_TYPES.map((t) => ({ label: 'CUSTOM_FIELDS_MODULE.TYPES.' + t, value: t })),
   ];
+
+  // ── Record type tabs ──
+  readonly entityTypes = CUSTOM_FIELD_ENTITY_TYPES;
+  entityType: CustomFieldEntityType = 'CUSTOMER';
+  /** Fields per record type, for the tab badges. */
+  counts: Partial<Record<CustomFieldEntityType, number>> = {};
+  entityIcon(et: CustomFieldEntityType): string {
+    return ({ CUSTOMER: 'pi-user', ACCOUNT: 'pi-wallet', LOAN: 'pi-money-bill', USER: 'pi-id-card' } as const)[et];
+  }
+  setEntityType(et: CustomFieldEntityType) {
+    if (et === this.entityType) return;
+    this.entityType = et;
+    this.clearFilters();
+    this.visibleCount = this.pageSize;
+    this.load();
+  }
+  private loadCounts() {
+    for (const et of this.entityTypes) {
+      this.svc.getAll(et).pipe(takeUntil(this.destroy$)).subscribe({
+        next: (d) => { this.counts = { ...this.counts, [et]: (d ?? []).length }; this.cdr.markForCheck(); },
+      });
+    }
+  }
+  get needsOptions(): boolean {
+    const t = this.form.value.dataType;
+    return t === 'SELECT' || t === 'MULTI_SELECT';
+  }
 
   get statusSelectOptions(): SearchSelectOption[] {
     return this.statusFilters.map((f) => ({ value: f.value, label: this.translate.instant(f.label) }));
@@ -121,6 +144,8 @@ export class CustomFieldsComponent implements OnInit, OnDestroy {
     minValue:        [null as number | null],
     maxValue:        [null as number | null],
     options:         this.fb.array([]),
+    helpText:        ['', Validators.maxLength(255)],
+    displayOrder:    [0, [Validators.min(0), Validators.max(9999)]],
   });
 
   ngOnInit() {
@@ -141,20 +166,24 @@ export class CustomFieldsComponent implements OnInit, OnDestroy {
   removeOption(i: number) { this.optionsArray.removeAt(i); }
 
   onTypeChange() {
-    if (this.form.value.dataType === 'SELECT' && this.optionsArray.length === 0) this.addOption();
+    if (this.needsOptions && this.optionsArray.length === 0) this.addOption();
   }
 
   load() {
     this.loading.set(true);
-    this.svc.getAll('CUSTOMER')
+    const et = this.entityType;
+    this.svc.getAll(et)
       .pipe(takeUntil(this.destroy$), finalize(() => { this.loading.set(false); this.cdr.detectChanges(); }))
-      .subscribe({ next: (data) => { this.items.set(data); this.cdr.detectChanges(); } });
+      .subscribe({ next: (data) => { if (et !== this.entityType) return; this.items.set(data); this.counts = { ...this.counts, [et]: (data ?? []).length }; this.cdr.detectChanges(); } });
+    if (!this.countsLoaded) { this.countsLoaded = true; this.loadCounts(); }
   }
+
+  private countsLoaded = false;
 
   openDialog(f?: CustomFieldDefinition) {
     this.editing = f ?? null;
     this.optionsArray.clear();
-    this.form.reset({ dataType: 'TEXT', isRequired: false });
+    this.form.reset({ dataType: 'TEXT', isRequired: false, helpText: '', displayOrder: (this.items().length + 1) * 10 });
     if (f) {
       this.form.patchValue(f as any);
       (f.options || []).forEach(o => this.optionsArray.push(this.fb.group({ label: [o.label, Validators.required], value: [o.value, Validators.required] })));
@@ -166,7 +195,7 @@ export class CustomFieldsComponent implements OnInit, OnDestroy {
   save() {
     if (this.form.invalid) { this.form.markAllAsTouched(); this.cdr.detectChanges(); scrollToFirstInvalidField(document.body); return; }
     const val = this.form.getRawValue();
-    if (val.dataType === 'SELECT' && this.optionsArray.length === 0) {
+    if ((val.dataType === 'SELECT' || val.dataType === 'MULTI_SELECT') && this.optionsArray.length === 0) {
       this.msg.add({ severity: 'warn', summary: this.translate.instant('CUSTOM_FIELDS_MODULE.TOASTS.OPTION_REQUIRED_TITLE'), detail: this.translate.instant('CUSTOM_FIELDS_MODULE.TOASTS.OPTION_REQUIRED') });
       return;
     }
@@ -177,10 +206,12 @@ export class CustomFieldsComponent implements OnInit, OnDestroy {
       isRequired: val.isRequired,
       ...(val.dataType === 'TEXT'   && { validationRegex: val.validationRegex || null }),
       ...(val.dataType === 'NUMBER' && { minValue: val.minValue, maxValue: val.maxValue }),
-      ...(val.dataType === 'SELECT' && { options: val.options }),
+      ...((val.dataType === 'SELECT' || val.dataType === 'MULTI_SELECT') && { options: val.options }),
+      helpText: (val.helpText ?? '').trim() || null,
+      displayOrder: Number(val.displayOrder) || 0,
     };
     if (!this.editing) {
-      payload.entityType = 'CUSTOMER';
+      payload.entityType = this.entityType;
       payload.fieldKey = val.fieldKey;
       payload.dataType = val.dataType;
     }

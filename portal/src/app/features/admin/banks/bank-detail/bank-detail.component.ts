@@ -295,6 +295,11 @@ private readonly allBankTabs = [
       });
   }
 
+  /** A platform user without billing access never sees a bank's bills. */
+  private hidesMoney(tabId: string): boolean {
+    return tabId === 'subscription' && this.isPlatformOwner() && !this.authService.hasPermission('platform-billing', 'read');
+  }
+
   public visibleTabs: any[] = [];
 
   // bankCategory is resolved against the live Reference Data list (not a
@@ -339,7 +344,8 @@ private readonly allBankTabs = [
       this.authService.hasPermission(tab.resource, tab.action as 'read' | 'create' | 'update' | 'delete') &&
       (!restrictTabs || restrictTabs.includes(tab.id)) &&
       // Office servers run on a licence file: no subscription/billing tab.
-      !(tab.id === 'subscription' && this.deployment.isOnPremise())
+      !(tab.id === 'subscription' && this.deployment.isOnPremise()) &&
+      !this.hidesMoney(tab.id)
     );
 
     // 🚀 4. SMART DEFAULT: Auto-select the first tab they are allowed to see
@@ -378,6 +384,7 @@ private readonly allBankTabs = [
           this.visibleTabs = this.allBankTabs.filter((tab) => {
             if (restrictTabs && !restrictTabs.includes(tab.id)) return false;
             if (tab.id === 'subscription' && this.deployment.isOnPremise()) return false;
+            if (this.hidesMoney(tab.id)) return false;
             if (!PLATFORM_GRANT_GATED_TAB_IDS.has(tab.id)) {
               return this.authService.hasPermission(tab.resource, tab.action as 'read' | 'create' | 'update' | 'delete');
             }

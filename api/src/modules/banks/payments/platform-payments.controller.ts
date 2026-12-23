@@ -1,3 +1,4 @@
+import { PlatformMoney } from '../../../common/decorators/platform-money.decorator';
 import { Body, Controller, Get, Param, ParseUUIDPipe, Post, Query, UseGuards } from '@nestjs/common';
 import { ApiOperation, ApiTags } from '@nestjs/swagger';
 import { IsIn, IsNumber, IsOptional, IsString, MaxLength, Min, MinLength } from 'class-validator';
@@ -30,16 +31,31 @@ export class PlatformPaymentsController {
   }
 
   @Get('gateway')
+  @PlatformMoney('read')
   @RequirePermissions('banks', 'read')
   @ApiOperation({ summary: 'Which payment gateway is on (no keys shown)' })
-  gateway(@CurrentUser() user: UserEntity) {
+  async gateway(@CurrentUser() user: UserEntity) {
     this.platform(user);
     const g = this.online.gateway();
-    return { success: true, data: { provider: g?.name ?? null, testMode: g?.testMode ?? false,
-      webhookPath: g ? `/api/v1/payments/webhook/${g.name}` : null } };
+    const enabled = await this.online.switchedOn();
+    // What is still missing before real money can be taken (never the keys themselves).
+    const env = process.env;
+    const webhookSecretSet = g?.name === 'razorpay' ? !!env.RAZORPAY_WEBHOOK_SECRET : g?.name === 'stripe' ? !!env.STRIPE_WEBHOOK_SECRET : false;
+    const publicUrlSet = !!env.PUBLIC_APP_URL;
+    const checks = {
+      gatewayChosen: !!g && g.name !== 'mock',
+      liveKeys: !!g && g.name !== 'mock' && !g.testMode,
+      webhookSecret: webhookSecretSet,
+      publicUrl: publicUrlSet,
+      switchedOn: enabled,
+    };
+    return { success: true, data: { provider: g?.name ?? null, testMode: g?.testMode ?? false, enabled,
+      webhookPath: `/api/v1/payments/webhook/${g && g.name !== 'mock' ? g.name : 'razorpay'}`, checks,
+      live: Object.values(checks).every(Boolean) } };
   }
 
   @Get()
+  @PlatformMoney('read')
   @RequirePermissions('banks', 'read')
   list(@Query() q: any, @CurrentUser() user: UserEntity) {
     this.platform(user);
@@ -47,13 +63,31 @@ export class PlatformPaymentsController {
   }
 
   @Get('online')
+  @PlatformMoney('read')
   @RequirePermissions('banks', 'read')
   orders(@Query() q: any, @CurrentUser() user: UserEntity) {
     this.platform(user);
     return this.svc.orders(q).then((data) => ({ success: true, data }));
   }
 
+  @Get('online/:id')
+  @PlatformMoney('read')
+  @RequirePermissions('banks', 'read')
+  orderDetail(@Param('id', ParseUUIDPipe) id: string, @CurrentUser() user: UserEntity) {
+    this.platform(user);
+    return this.svc.orderDetail(id).then((data) => ({ success: true, data }));
+  }
+
+  @Get('payment/:id')
+  @PlatformMoney('read')
+  @RequirePermissions('banks', 'read')
+  paymentDetail(@Param('id', ParseUUIDPipe) id: string, @CurrentUser() user: UserEntity) {
+    this.platform(user);
+    return this.svc.paymentDetail(id).then((data) => ({ success: true, data }));
+  }
+
   @Get('refunds')
+  @PlatformMoney('read')
   @RequirePermissions('banks', 'read')
   refunds(@Query() q: any, @CurrentUser() user: UserEntity) {
     this.platform(user);
@@ -61,6 +95,7 @@ export class PlatformPaymentsController {
   }
 
   @Post(':paymentId/refund')
+  @PlatformMoney('update')
   @RequirePermissions('banks', 'update')
   @ApiOperation({ summary: 'Refund unused money on a payment (platform only)' })
   refund(@Param('paymentId', ParseUUIDPipe) id: string, @Body() dto: RefundDto, @CurrentUser() user: UserEntity) {

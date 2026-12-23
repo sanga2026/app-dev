@@ -1,6 +1,8 @@
 import { Module, OnModuleInit, OnModuleDestroy, Logger } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { ChatMessageEntity } from './entities/chat-message.entity';
+import { ChatConversationEntity } from './entities/chat-conversation.entity';
+import { ChatConversationMemberEntity } from './entities/chat-conversation-member.entity';
 import { UserEntity } from '../users/entities/user.entity';
 import { ChatService } from './chat.service';
 import { ChatController } from './chat.controller';
@@ -14,7 +16,7 @@ const RETENTION_SWEEP_INTERVAL_MS = 6 * 60 * 60 * 1000; // 6 hours
 
 @Module({
   imports: [
-    TypeOrmModule.forFeature([ChatMessageEntity, UserEntity]),
+    TypeOrmModule.forFeature([ChatMessageEntity, ChatConversationEntity, ChatConversationMemberEntity, UserEntity]),
     GlobalSettingsModule,
   ],
   controllers: [ChatController],

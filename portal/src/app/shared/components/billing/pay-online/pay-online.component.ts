@@ -60,6 +60,8 @@ export class PayOnlineComponent implements OnChanges, OnDestroy {
   paymentType: 'RECURRING' | 'INITIAL_DEPOSIT' = 'RECURRING';
   amount: number | null = null;
   readonly modes = PAY_MODES;
+  /** Online off (platform switch or no gateway): only the cash / transfer way. */
+  get modeList() { return this.options?.enabled ? this.modes : this.modes.filter((m) => m.code === 'CASH'); }
   mode: PayMode = 'UPI';
   /** Keep this way to pay for next time (the gateway, not us, may also keep the card). */
   remember = false;
@@ -105,7 +107,7 @@ export class PayOnlineComponent implements OnChanges, OnDestroy {
     this.step = 'CHOOSE'; this.error = ''; this.order = null;
     this.paymentType = this.options?.depositDue > 0 && !(this.options?.outstanding > 0) ? 'INITIAL_DEPOSIT' : 'RECURRING';
     this.setDefaultAmount();
-    this.mode = (this.options?.preferredMode as PayMode) || 'UPI';
+    this.mode = this.options?.enabled ? ((this.options?.preferredMode as PayMode) || 'UPI') : 'CASH';
     this.remember = !!this.options?.preferredMode;
     this.open = true;
   }

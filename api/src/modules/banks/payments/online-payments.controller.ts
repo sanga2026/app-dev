@@ -1,3 +1,4 @@
+import { PlatformMoney } from '../../../common/decorators/platform-money.decorator';
 import { Body, Controller, Get, HttpCode, Param, ParseUUIDPipe, Post, Query, Req, UseGuards } from '@nestjs/common';
 import { ApiOperation, ApiTags } from '@nestjs/swagger';
 import { SkipThrottle } from '@nestjs/throttler';
@@ -90,6 +91,7 @@ export class OnlinePaymentsController {
   }
 
   @Get(':id/subscription/pay-online')
+  @PlatformMoney('read')
   @SkipPermissionCheck()
   @ApiOperation({ summary: 'Whether online payment is on, and what can be paid now' })
   async options(@Param('id', ParseUUIDPipe) id: string, @CurrentUser() user: UserEntity, @Query('branchId') branchId?: string) {
@@ -103,6 +105,7 @@ export class OnlinePaymentsController {
   }
 
   @Post(':id/subscription/pay-online')
+  @PlatformMoney('update')
   @SkipPermissionCheck()
   @ApiOperation({ summary: 'Start an online payment (deposit or bills)' })
   async start(@Param('id', ParseUUIDPipe) id: string, @Body() dto: StartOnlinePaymentDto, @CurrentUser() user: UserEntity, @Req() req: any) {
@@ -115,6 +118,7 @@ export class OnlinePaymentsController {
 
   /** Keep this user's way to pay for next time (also for cash, which never goes online). */
   @Post(':id/subscription/pay-online/remember')
+  @PlatformMoney('update')
   @SkipPermissionCheck()
   @HttpCode(200)
   async remember(@Param('id', ParseUUIDPipe) id: string, @Body() dto: RememberPayModeDto, @CurrentUser() user: UserEntity) {
@@ -124,6 +128,7 @@ export class OnlinePaymentsController {
   }
 
   @Get(':id/subscription/pay-online/:orderId')
+  @PlatformMoney('read')
   @SkipPermissionCheck()
   async order(@Param('id', ParseUUIDPipe) id: string, @Param('orderId', ParseUUIDPipe) orderId: string, @CurrentUser() user: UserEntity) {
     if (!TenantScope.isPlatformUser(user) && user.bankId !== id) {
@@ -133,6 +138,7 @@ export class OnlinePaymentsController {
   }
 
   @Post(':id/subscription/pay-online/razorpay-return')
+  @PlatformMoney('update')
   @SkipPermissionCheck()
   async razorpayReturn(@Param('id', ParseUUIDPipe) id: string, @Body() dto: RazorpayReturnDto, @CurrentUser() user: UserEntity) {
     this.assertPayer(user, id);
@@ -140,6 +146,7 @@ export class OnlinePaymentsController {
   }
 
   @Post(':id/subscription/pay-online/test-finish')
+  @PlatformMoney('update')
   @SkipPermissionCheck()
   @ApiOperation({ summary: 'Test gateway only: finish a checkout as paid or failed' })
   async mockFinish(@Param('id', ParseUUIDPipe) id: string, @Body() dto: MockFinishDto, @CurrentUser() user: UserEntity) {

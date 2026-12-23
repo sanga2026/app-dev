@@ -1,5 +1,5 @@
 import { Component, OnInit, OnDestroy, inject, ChangeDetectorRef, ChangeDetectionStrategy } from '@angular/core';
-import { ActivatedRoute } from '@angular/router';
+import { ActivatedRoute, RouterLink } from '@angular/router';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { HttpClient, HttpParams } from '@angular/common/http';
@@ -56,7 +56,7 @@ type PeriodType = 'DAY' | 'MONTH' | 'YEAR';
   selector: 'app-ledger',
   standalone: true,
   imports: [
-    CommonModule, FormsModule, TranslateModule, TooltipModule,
+    CommonModule, FormsModule, RouterLink, TranslateModule, TooltipModule,
     HasPermissionDirective, ButtonComponent, ModalShellComponent,
     SearchSelectComponent, LoadingSkeletonComponent, ConfirmModalComponent, LedgerAdjustmentsComponent,
   ],
@@ -640,7 +640,6 @@ export class LedgerComponent implements OnInit, OnDestroy {
     // Where this bank's own head numbers start. Fetched once; the chart form
     // uses it to pre-fill and to warn before the server has to.
     if (this.bankId) { this.loadCodePolicy(); this.loadControlTypeUsage(); }
-    this.restoreHelpPreference();
   }
 
   ngOnDestroy() { this.destroy$.next(); this.destroy$.complete(); }
@@ -1510,39 +1509,9 @@ export class LedgerComponent implements OnInit, OnDestroy {
       });
   }
 
-  /**
-   * The "what am I looking at" panel.
-   *
-   * Which terms each tab explains. Only the ones a reader cannot infer: the
-   * Chart tab does not need "Code" spelled out, but Reconciliation very much
-   * needs "unmapped", because a type with no control head is the one thing on
-   * that screen that passes silently while being unchecked.
-   */
-  readonly helpFields: Record<string, string[]> = {
-    BALANCE_SHEET: ['LIABILITIES', 'ASSETS', 'NET_PROFIT', 'AS_ON', 'IN_BALANCE'],
-    PROFIT_LOSS: ['INCOME', 'EXPENDITURE', 'NET_PROFIT', 'YEAR'],
-    TRIAL_BALANCE: ['DEBIT_CREDIT', 'TOTALS', 'VS_BALANCE_SHEET'],
-    DAY_BOOK: ['RECEIPT', 'PAYMENT', 'CONTRA', 'CASH_PANEL', 'LF_ACNO'],
-    CASH_BANK: ['CASH', 'BANK', 'DEPOSIT', 'WITHDRAW', 'REFERENCE'],
-    SCHEDULES: ['SUMMARY', 'SCHEDULE', 'DETAILS', 'SUB_DAY_BOOK', 'INSTITUTIONS', 'NATURAL_SIDE'],
-    CHART: ['CODE', 'HEADING', 'KIND', 'BANDS'],
-    RECONCILIATION: ['LEDGER_BALANCE', 'MEMBER_BALANCE', 'DIFFERENCE', 'UNMAPPED'],
-    VOUCHERS: ['VOUCHER', 'HEAD_REQUEST', 'WAITING_ON'],
-    PERIODS: ['CLOSING', 'LOCK', 'YEAR_END', 'REOPEN'],
-  };
-
-  showHelp = false;
-
-  toggleHelp() {
-    this.showHelp = !this.showHelp;
-    // Remembered per browser: somebody learning the ledger wants it open on
-    // every tab, not re-opened nine times.
-    try { localStorage.setItem('ledger_help_open', this.showHelp ? '1' : '0'); } catch { /* private window */ }
-    this.cdr.detectChanges();
-  }
-
-  private restoreHelpPreference() {
-    try { this.showHelp = localStorage.getItem('ledger_help_open') === '1'; } catch { this.showHelp = false; }
+  /** The Help article that explains the open tab (Help page, /help?a=…). */
+  get helpSlug(): string {
+    return this.activeTab === 'ADJUSTMENTS' ? 'ledger-adjustments' : 'ledger-' + this.activeTab.toLowerCase().replace(/_/g, '-');
   }
 
   onScheduleHeadChange() { this.schedulePage = 1; this.loadTab(); }

@@ -1,3 +1,4 @@
+import { isPlatformRoleType } from '../../common/utils/role-hierarchy.util';
 import {
   Controller,
   Post,
@@ -28,7 +29,7 @@ import { PermissionsGuard } from '../access-control/guards/permissions.guard';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
 import { UserEntity } from './entities/user.entity';
 import { UserRole } from '../access-control/enums/user-role.enum';
-import { ApiOperation } from '@nestjs/swagger/dist/decorators/api-operation.decorator';
+import { ApiOperation } from '@nestjs/swagger';
 import { UpdateProfileDto } from './dto/update-profile.dto';
 import { UpdateOwnProfileDto } from './dto/update-own-profile.dto';
 import { SkipPermissionCheck } from '../../common/decorators/skip-permission-check.decorator';
@@ -38,6 +39,7 @@ import { CreateUserDto } from './dto/create-user.dto';
 import { RequirePermissions } from '../../common/decorators/require-permissions.decorator';
 import { SystemLoggingService } from '../system-logs/system-logging.service';
 import { TenantScope } from '../../common/utils/tenant-scope.util';
+import { SaveCustomValuesDto } from '../custom-fields/dto/save-custom-values.dto';
 
 @UseGuards(JwtAuthGuard, PermissionsGuard)
 @Controller('users')
@@ -86,8 +88,7 @@ export class UsersController {
     // RoleEntity (not the raw, client-supplied dto.roleType) regardless.
     if (
       admin.role?.role !== UserRole.PLATFORM_OWNER &&
-      (dto.roleType === UserRole.PLATFORM_OWNER ||
-        dto.roleType === UserRole.SUPPORT)
+      isPlatformRoleType(dto.roleType)
     ) {
       // This is the guard that actually fires for the common case (a literal
       // roleType match) — UsersService.createUser()'s identical-looking
@@ -118,8 +119,7 @@ export class UsersController {
     if (
       !dto.bankId &&
       admin.role?.role === UserRole.PLATFORM_OWNER &&
-      dto.roleType !== UserRole.PLATFORM_OWNER &&
-      dto.roleType !== UserRole.SUPPORT
+      !isPlatformRoleType(dto.roleType)
     ) {
       throw new CodedBadRequestException(
         'USERS.BANK_ID_MANDATORY',
@@ -194,6 +194,7 @@ export class UsersController {
     @Query('isActive') isActive?: string,
     @Query('search') search?: string,
     @Query('bankId') bankId?: string,
+    @Query('allBranches') allBranches?: string,
     @Query('limit', new DefaultValuePipe(20), ParseIntPipe) limit?: number,
     @Query('offset', new DefaultValuePipe(0), ParseIntPipe) offset?: number,
   ) {
@@ -205,6 +206,7 @@ export class UsersController {
       isActive,
       search,
       bankId,
+      allBranches,
       limit,
       offset,
     });
@@ -239,7 +241,9 @@ export class UsersController {
    * Path: GET /users/:identifier/hierarchy
    */
   @Get(':identifier/hierarchy')
-  @RequirePermissions('users', 'read')
+  // Everyone may see their own chart (Profile > Show Hierarchy); someone
+  // else's needs 'users: read', checked below.
+  @SkipPermissionCheck()
   @ApiOperation({
     summary: "Fetch a user's reporting chain and direct reports",
   })
@@ -253,7 +257,15 @@ export class UsersController {
         'A valid user identifier must be provided.',
       );
     }
-    return await this.usersService.getHierarchy(identifier.trim(), requester);
+    const id = identifier.trim();
+    const isSelf = id === requester.id || id === requester.username || id === requester.email;
+    if (!isSelf && requester.role?.permissions?.users?.read !== true) {
+      throw new CodedForbiddenException(
+        'USERS.HIERARCHY_OWN_ONLY',
+        'You can only see your own reporting line.',
+      );
+    }
+    return await this.usersService.getHierarchy(id, requester);
   }
 
   // ==========================================================================
@@ -273,6 +285,16 @@ export class UsersController {
     @CurrentUser() requester: UserEntity,
   ) {
     return await this.usersService.update(id, dto, requester);
+  }
+
+  @Patch(':id/custom-fields')
+  @RequirePermissions('users', 'update')
+  async updateCustomFields(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: SaveCustomValuesDto,
+    @CurrentUser() requester: UserEntity,
+  ) {
+    return await this.usersService.updateCustomFields(id, dto.values, requester);
   }
 
   @Get(':id/change-log')

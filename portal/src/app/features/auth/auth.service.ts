@@ -1,3 +1,4 @@
+import { GlobalSettingsService } from '../../core/services/global-settings.service';
 import { Injectable, Injector, inject } from '@angular/core';
 import { Router } from '@angular/router';
 import { HttpClient } from '@angular/common/http';
@@ -149,6 +150,8 @@ export class AuthService {
     }
     this.initializeStates();
     this.realtimeService.connect(token);
+    // Settings loaded before sign-in are only the public few; fetch the full set now.
+    if (token) this.injector.get(GlobalSettingsService).refreshSettings();
   }
 
   logout() {
@@ -523,10 +526,28 @@ export class AuthService {
   /** Save the sidebar choice to the profile (preferences.is_sidebar_collapsed,
    *  merged server-side) and the cached session, without a session refresh. */
   saveSidebarPreference(isCollapsed: boolean) {
+    this.savePreferences({ is_sidebar_collapsed: isCollapsed });
+  }
+
+  /** Switch dark/light now and keep it on the profile. */
+  saveThemePreference(isDark: boolean) {
+    this.setThemeState(isDark);
+    this.savePreferences({ theme: isDark ? 'dark' : 'light' });
+  }
+
+  /** Switch the app language now and keep it on the profile. */
+  saveLanguagePreference(lang: string) {
+    this.setLanguageState(lang);
+    this.savePreferences({ language: lang });
+  }
+
+  /** Save some preferences straight away: the server merges them into the
+   *  rest, and the cached session is updated so a reload keeps them. */
+  private savePreferences(prefs: Record<string, unknown>) {
     const profile = this.getUserProfile();
     if (!profile?.id) return;
-    this.updateCachedPreferences({ is_sidebar_collapsed: isCollapsed });
-    this.http.patch(`${environment.apiUrl}/users/${profile.id}/profile`, { preferences: { is_sidebar_collapsed: isCollapsed } })
+    this.updateCachedPreferences(prefs);
+    this.http.patch(`${environment.apiUrl}/users/${profile.id}/profile`, { preferences: prefs })
       .subscribe({ error: () => { /* kept on this PC; saved again next click */ } });
   }
   setLanguageState(lang: string) { this.language$.next(lang); this.translate.use(lang); }

@@ -13,6 +13,8 @@ import {
   Min,
   ValidateIf,
   ArrayMinSize,
+  ArrayMaxSize,
+  Max,
 } from 'class-validator';
 import { Type } from 'class-transformer';
 import {
@@ -49,11 +51,14 @@ export class CreateCustomFieldDefinitionDto {
   isRequired?: boolean;
 
   // Required (and non-empty) only when dataType === SELECT
-  @ValidateIf((o) => o.dataType === CustomFieldDataType.SELECT)
-  @IsArray()
-  @ArrayMinSize(1, {
-    message: 'SELECT fields must define at least one option.',
-  })
+  @ValidateIf(
+    (o) =>
+      o.dataType === CustomFieldDataType.SELECT ||
+      o.dataType === CustomFieldDataType.MULTI_SELECT,
+  )
+  @IsArray({ message: 'Dropdown fields need a list of choices (1 to 100).' })
+  @ArrayMinSize(1, { message: 'Dropdown fields need a list of choices (1 to 100).' })
+  @ArrayMaxSize(100, { message: 'Dropdown fields need a list of choices (1 to 100).' })
   @ValidateNested({ each: true })
   @Type(() => CustomFieldOptionDto)
   options?: CustomFieldOptionDto[];
@@ -84,5 +89,11 @@ export class CreateCustomFieldDefinitionDto {
   @IsOptional()
   @IsInt()
   @Min(0)
+  @Max(9999)
   displayOrder?: number;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(255)
+  helpText?: string | null;
 }

@@ -10,6 +10,19 @@
     </ng-container>
   </div>
 
+  <!-- One tab per record type. Fields set up here appear on that record's
+       create form, detail page and edit window in every branch of the bank. -->
+  <nav class="tab-strip animate-fade-in-up" role="tablist" data-testid="cf-entity-tabs">
+    <button *ngFor="let et of entityTypes" type="button" role="tab" class="tab"
+            [class.tab-active]="entityType === et" [attr.aria-selected]="entityType === et"
+            [attr.data-entity]="et" (click)="setEntityType(et)">
+      <i class="pi {{ entityIcon(et) }}"></i>
+      <span>{{ 'CUSTOM_FIELDS_MODULE.ENTITY.' + et | translate }}</span>
+      <span *ngIf="counts[et]" class="ml-1 text-[10px] font-bold px-1.5 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-500">{{ counts[et] }}</span>
+    </button>
+  </nav>
+  <p class="text-xs text-slate-500 dark:text-slate-400 -mt-2 animate-fade-in-up">{{ 'CUSTOM_FIELDS_MODULE.ENTITY_HINT.' + entityType | translate }}</p>
+
   <!-- Filters + search — compact search-selects left, search flush right. -->
   <div class="card p-4 flex flex-wrap items-center gap-2">
     <div class="w-40 shrink-0">
@@ -126,7 +139,7 @@
 <app-modal-shell [visible]="showDialog" (visibleChange)="showDialog = $event" size="md"
                  headerIcon="pi-sliders-h"
                  [headerTitle]="(editing ? 'CUSTOM_FIELDS_MODULE.EDIT_TITLE' : 'CUSTOM_FIELDS_MODULE.ADD_TITLE') | translate"
-                 [headerSubtitle]="'CUSTOM_FIELDS_MODULE.APPLIES_TO_CUSTOMER' | translate"
+                 [headerSubtitle]="'CUSTOM_FIELDS_MODULE.APPLIES_TO' | translate: { record: ('CUSTOM_FIELDS_MODULE.ENTITY.' + entityType | translate) }"
                  [showFooter]="true">
   <ng-container *ngIf="showDialog">
     <form [formGroup]="form" (ngSubmit)="save()" class="space-y-4">
@@ -169,8 +182,8 @@
         </div>
       </div>
 
-      <!-- SELECT: options editor -->
-      <div *ngIf="form.value.dataType === 'SELECT'" class="space-y-2">
+      <!-- SELECT / MULTI_SELECT: choices editor -->
+      <div *ngIf="needsOptions" class="space-y-2">
         <label>{{ 'CUSTOM_FIELDS_MODULE.OPTIONS' | translate }} <span class="text-red-500">*</span></label>
         <div formArrayName="options" class="space-y-2">
           <div *ngFor="let opt of optionsArray.controls; let i = index" [formGroupName]="i" class="flex gap-2">
@@ -181,6 +194,16 @@
           </div>
         </div>
         <app-button [label]="'CUSTOM_FIELDS_MODULE.ADD_OPTION' | translate" icon="pi-plus" variant="secondary" size="sm" (onClick)="addOption()"></app-button>
+      </div>
+
+      <div class="form-group !mb-0">
+        <label>{{ 'CUSTOM_FIELDS_MODULE.HELP_TEXT' | translate }} <span class="text-[10px] text-slate-400 font-normal">{{ 'COMMON.FORM.OPTIONAL' | translate }}</span></label>
+        <input type="text" formControlName="helpText" maxlength="255" [placeholder]="'CUSTOM_FIELDS_MODULE.HELP_TEXT_PLACEHOLDER' | translate" />
+      </div>
+
+      <div class="form-group !mb-0">
+        <label>{{ 'CUSTOM_FIELDS_MODULE.DISPLAY_ORDER' | translate }}</label>
+        <input type="number" formControlName="displayOrder" min="0" max="9999" class="!w-32" />
       </div>
 
       <div class="flex items-center gap-3 p-3 rounded-xl bg-slate-50 dark:bg-slate-800/40 border border-slate-200 dark:border-slate-700">

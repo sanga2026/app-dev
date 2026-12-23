@@ -1,3 +1,4 @@
+import { SearchSelectComponent, SearchSelectOption } from '../../../../../../shared/components/ui/search-select/search-select.component';
 import { PayOnlineComponent } from '../../../../../../shared/components/billing/pay-online/pay-online.component';
 import { BillSummaryCardComponent } from '../../../../../../shared/components/ui/bill-summary-card/bill-summary-card.component';
 import { Component, Input, Output, EventEmitter, OnChanges, OnInit, OnDestroy, SimpleChanges, inject, ChangeDetectorRef, ChangeDetectionStrategy } from '@angular/core';
@@ -15,7 +16,8 @@ import { AuthService } from '../../../../../auth/auth.service';
 import { ButtonComponent } from '../../../../../../shared/components/ui/button/button.component';
 import { ConfirmModalComponent } from '../../../../../../shared/components/modals/confirm-modal/confirm-modal.component';
 import { SubscriptionPlansService } from '../../../../../../shared/services/subscription-plans.service';
-import { BranchSubscriptionDetail, PlanOption, BillingCycle, SubscriptionPayment, SubscriptionPaymentType } from '../../../../../../shared/models/bank.model';
+import { PromotionsService } from '../../../../../../shared/services/promotions.service';
+import { BranchSubscriptionDetail, PlanOption, BillingCycle, SubscriptionPayment, SubscriptionPaymentType, BankOffer } from '../../../../../../shared/models/bank.model';
 import { BILLING_CYCLE_OPTIONS } from '../../../../../../shared/constants/billing-cycle-options.constant';
 import { AuditTrailComponent } from '../../../../../../shared/components/ui/audit-trail/audit-trail.component';
 
@@ -45,7 +47,7 @@ import { AuditTrailComponent } from '../../../../../../shared/components/ui/audi
 @Component({
   selector: 'app-branch-subscription',
   standalone: true,
-  imports: [PayOnlineComponent, CommonModule, FormsModule, TranslateModule, ButtonComponent, ConfirmModalComponent, AuditTrailComponent, SubscriptionBillsComponent, BillSummaryCardComponent],
+  imports: [PayOnlineComponent, CommonModule, FormsModule, TranslateModule, ButtonComponent, ConfirmModalComponent, AuditTrailComponent, SubscriptionBillsComponent, BillSummaryCardComponent, SearchSelectComponent],
   templateUrl: './branch-subscription.component.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
@@ -72,6 +74,7 @@ export class BranchSubscriptionComponent implements OnChanges, OnInit, OnDestroy
   private messageService = inject(MessageService);
   private translate = inject(TranslateService);
   private plansService = inject(SubscriptionPlansService);
+  private promotionsService = inject(PromotionsService);
   public authService = inject(AuthService);
 
   private destroy$ = new Subject<void>();
@@ -123,6 +126,66 @@ export class BranchSubscriptionComponent implements OnChanges, OnInit, OnDestroy
   public availablePlans: PlanOption[] = [];
   public isLoadingPlans = false;
   public promoCodeInput = '';
+
+  // --- Offer on this branch's plan ---
+  public showOfferModal = false;
+  public showRemoveOfferModal = false;
+  public offerCode = '';
+  public offerReason = '';
+  public offerSaving = false;
+  public bankOffers: BankOffer[] = [];
+  public offerOptions: SearchSelectOption[] = [];
+  /** Head office, the branch's manager or the platform may add an offer; only the platform may replace one. */
+  public canAddOffer(): boolean {
+    if (!this.canChangePlan()) return false;
+    return this.isPlatform() || !this.detail?.subscription?.promotionId;
+  }
+  public openOfferModal() {
+    this.offerCode = ''; this.offerReason = ''; this.showOfferModal = true;
+    this.promotionsService.forBank(this.bankId).pipe(takeUntil(this.destroy$)).subscribe({
+      next: (o) => {
+        const cycle = this.detail?.subscription?.billingCycle;
+        this.bankOffers = o.filter((x) => !x.appliesOnItsOwn && (!x.applicableBillingCycles?.length || x.applicableBillingCycles.includes(cycle as any)));
+        this.offerOptions = PromotionsService.searchOptions(this.bankOffers, this.translate);
+        this.cdr.markForCheck();
+      },
+      error: () => { this.bankOffers = []; this.offerOptions = []; this.cdr.markForCheck(); },
+    });
+    this.cdr.markForCheck();
+  }
+  public get offerReady(): boolean {
+    return !!this.offerCode.trim() && (!this.isPlatform() || this.offerReason.trim().length >= 5);
+  }
+  private warnOffer() {
+    this.messageService.add({ severity: 'warn', summary: this.translate.instant('COMMON.ERROR'),
+      detail: this.translate.instant(this.offerCode.trim() || this.showRemoveOfferModal ? 'BRANCH_OFFER.NEED_REASON' : 'BRANCH_OFFER.NEED_CODE') });
+  }
+  public confirmOffer() {
+    if (!this.offerReady) { this.warnOffer(); return; }
+    this.offerSaving = true;
+    this.http.post<any>(`${this.baseUrl}/subscription/offer`, { code: this.offerCode.trim().toUpperCase(), reason: this.offerReason.trim() || undefined })
+      .pipe(takeUntil(this.destroy$), finalize(() => { this.offerSaving = false; this.cdr.markForCheck(); }))
+      .subscribe({
+        next: (res) => {
+          this.messageService.add({ severity: 'success', summary: this.translate.instant('COMMON.SUCCESS'), detail: res.message });
+          this.showOfferModal = false; this.fetchSubscription();
+        },
+        error: (err) => this.messageService.add({ severity: 'error', summary: this.translate.instant('COMMON.ERROR'), detail: err?.error?.message || this.translate.instant('BRANCH_OFFER.FAILED') }),
+      });
+  }
+  public confirmRemoveOffer() {
+    if (this.offerReason.trim().length < 5) { this.warnOffer(); return; }
+    this.offerSaving = true;
+    this.http.delete<any>(`${this.baseUrl}/subscription/offer`, { body: { reason: this.offerReason.trim() } })
+      .pipe(takeUntil(this.destroy$), finalize(() => { this.offerSaving = false; this.cdr.markForCheck(); }))
+      .subscribe({
+        next: (res) => {
+          this.messageService.add({ severity: 'success', summary: this.translate.instant('COMMON.SUCCESS'), detail: res.message });
+          this.showRemoveOfferModal = false; this.fetchSubscription();
+        },
+        error: (err) => this.messageService.add({ severity: 'error', summary: this.translate.instant('COMMON.ERROR'), detail: err?.error?.message || this.translate.instant('BRANCH_OFFER.FAILED') }),
+      });
+  }
 
   // --- Payment ledger — mirrors BankSubscriptionComponent's exactly. ---
   public isLoadingPayments = false;

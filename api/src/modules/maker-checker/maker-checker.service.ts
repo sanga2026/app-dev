@@ -64,6 +64,8 @@ import { loanAsOf } from '../accounting/backdate.util';
 import { RENEWABLE_DEPOSIT_TYPES } from '../accounting/deposit-interest.util';
 import { InterestCalculationMethod } from '../../common/utils/accrual-period.util';
 import { BankingMessagesService } from '../message-templates/banking-messages.service';
+import { CustomFieldsService } from '../custom-fields/custom-fields.service';
+import { CustomFieldEntityType } from '../custom-fields/entities/custom-field-definition.entity';
 
 @Injectable()
 export class MakerCheckerService {
@@ -77,7 +79,28 @@ export class MakerCheckerService {
     private readonly ledger: LedgerPostingService,
     private readonly backdated: BackdatedPostingService,
     private readonly systemLogging: SystemLoggingService,
+    private readonly customFieldsService: CustomFieldsService,
   ) {}
+
+  /** Save the bank's own custom field values on one loan (any status). */
+  async updateLoanCustomFields(
+    id: string,
+    values: Record<string, any>,
+    requester: UserEntity,
+  ): Promise<{ customFields: Record<string, any> | null }> {
+    const manager = this.dataSource.manager;
+    const loan = await manager.findOne(LoanApplicationEntity, { where: { id } });
+    if (!loan) {
+      throw new CodedNotFoundException('LOANS.RECORD_NOT_FOUND', `Loan record ${id} not found.`, { id });
+    }
+    this.assertLoanScope(requester, loan, 'MakerCheckerService.updateLoanCustomFields');
+    const merged = await this.customFieldsService.mergeAndValidate(
+      loan.bankId, CustomFieldEntityType.LOAN, loan.customFields, values,
+    );
+    const next = Object.keys(merged).length ? merged : null;
+    await manager.update(LoanApplicationEntity, { id, bankId: loan.bankId }, { customFields: next } as any);
+    return { customFields: next };
+  }
 
   // 403s aren't in the global exception filter's NOTEWORTHY_4XX set
   // ({408,409,422,429}) — without this, a routing-bypass attempt on a loan
@@ -769,6 +792,12 @@ export class MakerCheckerService {
    * the third person in the chain — after the member had been told yes —
    * discovered the branch never had the money.
    *
+   * Loan money already paid into members' savings and not yet withdrawn is
+   * spoken for: the member can come to the counter for it at any time, and
+   * the branch must still be able to pay. A loan paid into savings moves no
+   * cash, so without this a branch holding ₹1,500 could pay two ₹1,000 loans
+   * into savings and then be unable to hand either member their money.
+   *
    * Returns the branch's position rather than nothing, so a caller can show it
    * even when it passes.
    */
@@ -778,16 +807,24 @@ export class MakerCheckerService {
     branchId: string,
     amount: number,
     stage: 'APPLY' | 'APPROVE' | 'DISBURSE',
-  ): Promise<{ cash: number; bank: number; total: number } | null> {
-    const funds = await this.ledger.branchFunds(bankId, branchId, manager);
+  ): Promise<{ cash: number; bank: number; total: number; waiting: number; free: number } | null> {
+    const base = await this.ledger.branchFunds(bankId, branchId, manager);
     // null = this bank keeps no books at all; there is nothing to measure and
     // it must go on working exactly as before.
-    if (funds === null || amount <= funds.total + 0.005) return funds;
+    if (base === null) return null;
+    const waiting = await this.loanMoneyAwaitingWithdrawal(manager, bankId, branchId);
+    const free = Number((base.total - waiting).toFixed(2));
+    const funds = { ...base, waiting, free };
+    if (amount <= free + 0.005) return funds;
 
-    const held =
-      `this branch holds ₹${funds.total.toFixed(2)} `
-      + `(₹${funds.cash.toFixed(2)} cash, ₹${funds.bank.toFixed(2)} at bank), `
-      + `which is less than the ₹${amount.toFixed(2)} `;
+    const held = waiting > 0.005
+      ? `this branch holds ₹${funds.total.toFixed(2)} `
+        + `(₹${funds.cash.toFixed(2)} cash, ₹${funds.bank.toFixed(2)} at bank), and ₹${waiting.toFixed(2)} `
+        + `of loan money paid into members' savings is still waiting to be withdrawn, so only `
+        + `₹${Math.max(0, free).toFixed(2)} is free to lend, which is less than the ₹${amount.toFixed(2)} `
+      : `this branch holds ₹${funds.total.toFixed(2)} `
+        + `(₹${funds.cash.toFixed(2)} cash, ₹${funds.bank.toFixed(2)} at bank), `
+        + `which is less than the ₹${amount.toFixed(2)} `;
 
     const WORDING: Record<string, { code: string; message: string }> = {
       APPLY: {
@@ -808,12 +845,56 @@ export class MakerCheckerService {
     };
 
     const { code, message } = WORDING[stage];
-    throw new CodedBadRequestException(code, message, {
+    throw new CodedBadRequestException(waiting > 0.005 ? `${code}_WAITING` : code, message, {
       available: funds.total.toFixed(2),
       cash: funds.cash.toFixed(2),
       bank: funds.bank.toFixed(2),
+      waiting: waiting.toFixed(2),
+      free: Math.max(0, free).toFixed(2),
       required: amount.toFixed(2),
     });
+  }
+
+  /**
+   * Loan money paid into this branch's deposit accounts that members have
+   * not yet taken out. Per account: the loan credits, less what the member
+   * has withdrawn since the first of them, never more than the balance.
+   * Money is interchangeable, so any withdrawal after a loan was paid in
+   * counts as taking the loan money first.
+   */
+  private async loanMoneyAwaitingWithdrawal(
+    manager: EntityManager,
+    bankId: string,
+    branchId: string,
+  ): Promise<number> {
+    const [r] = await manager.query(
+      `WITH loan_in AS (
+         SELECT t."accountId", SUM(t.amount) AS amt, MIN(t.created_at) AS first_at
+           FROM transactions t
+          WHERE t.type = 'CREDIT' AND t.channel::text = 'SYSTEM'
+            AND COALESCE(t.note, '') ILIKE 'Loan disburs%'
+            AND t.deleted_at IS NULL AND t.reversed IS NOT TRUE
+          GROUP BY 1
+       ), taken AS (
+         SELECT t."accountId", SUM(t.amount) AS amt
+           FROM transactions t JOIN loan_in li ON li."accountId" = t."accountId"
+          WHERE t.type = 'DEBIT' AND t.channel::text <> 'SYSTEM'
+            AND t.created_at >= li.first_at
+            AND t.deleted_at IS NULL AND t.reversed IS NOT TRUE
+          GROUP BY 1
+       )
+       SELECT COALESCE(SUM(GREATEST(0, LEAST(a."availableBalance", li.amt - COALESCE(tk.amt, 0)))), 0) AS waiting
+         FROM accounts a
+         JOIN loan_in li ON li."accountId" = a.id
+         LEFT JOIN taken tk ON tk."accountId" = a.id
+        WHERE a."bankId" = $1 AND a."branchId" = $2 AND a.deleted_at IS NULL AND a.status <> 'CLOSED'
+          -- Members' deposit accounts only: the loan account itself is not
+          -- money waiting to be handed over.
+          AND a."accountType"::text IN ('SAVINGS', 'SAVINGS_BASIC', 'CURRENT', 'FIXED_DEPOSIT',
+                                        'RECURRING_DEPOSIT', 'PIGMY', 'NRE_SAVINGS', 'NRO_SAVINGS')`,
+      [bankId, branchId],
+    );
+    return Number(Number(r?.waiting ?? 0).toFixed(2));
   }
 
   async approveRequest(id: string, body: any, requester: UserEntity) {
@@ -1574,7 +1655,11 @@ export class MakerCheckerService {
     TenantScope.assertBranchAccess(user, bankId, branchId, 'this branch');
     const mgr = this.dataSource.manager;
 
-    const funds = await this.ledger.branchFunds(bankId, branchId, mgr);
+    const base = await this.ledger.branchFunds(bankId, branchId, mgr);
+    // What is free to lend: loan money members have not yet withdrawn is
+    // spoken for (see assertBranchCanFund).
+    const waiting = base ? await this.loanMoneyAwaitingWithdrawal(mgr, bankId, branchId) : 0;
+    const funds = base ? { ...base, waiting, free: Number((base.total - waiting).toFixed(2)) } : null;
     // The group comes along so the picker can show it beneath the head, the
     // way Post a Voucher's does — "9 — Building Fund" under "Reserves and
     // Funds" is what tells a teller they picked the right one.
@@ -3910,15 +3995,14 @@ export class MakerCheckerService {
       query
         .where(
           new Brackets((qb) => {
+            qb.where('loan.assignedApproverId = :requesterId', {
+              requesterId: requester.id,
+            });
             if (isBankWideEscalationPoint && requester.bankId) {
-              qb.where(
+              qb.orWhere(
                 `loan.bankId = :bankId AND ${MakerCheckerService.ESCALATION_SQL}`,
                 { bankId: requester.bankId },
               );
-            } else {
-              qb.where('loan.assignedApproverId = :requesterId', {
-                requesterId: requester.id,
-              });
             }
             qb.orWhere('loan.makerId = :makerId', { makerId: requester.id });
           }),
@@ -3937,15 +4021,14 @@ export class MakerCheckerService {
     } else {
       query.where(
         new Brackets((qb) => {
+          qb.where(
+            'loan.assignedApproverId = :requesterId AND loan.status = :pending',
+            { requesterId: requester.id, pending: 'PENDING' },
+          );
           if (isBankWideEscalationPoint && requester.bankId) {
-            qb.where(
+            qb.orWhere(
               `loan.bankId = :bankId AND loan.status = :pending AND ${MakerCheckerService.ESCALATION_SQL}`,
               { bankId: requester.bankId, pending: 'PENDING' },
-            );
-          } else {
-            qb.where(
-              'loan.assignedApproverId = :requesterId AND loan.status = :pending',
-              { requesterId: requester.id, pending: 'PENDING' },
             );
           }
           qb.orWhere('loan.checkerId = :checkerId', {

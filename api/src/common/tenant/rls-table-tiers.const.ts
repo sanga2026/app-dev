@@ -38,6 +38,10 @@ export const RLS_TABLE_TIERS: Record<string, RlsTier> = {
   transactions: 'A',
   loan_applications: 'A',
   chat_messages: 'A',
+  // Chat conversations and members: names and ids only, no message text.
+  // Platform support takes part in bank chats, so they are Tier B.
+  chat_conversations: 'B',
+  chat_conversation_members: 'B',
   // Offline counter entries (see docs/offline-mode.md).
   offline_entries: 'A',
   // Which form each bank prints per document type.
@@ -86,12 +90,15 @@ export const RLS_TABLE_TIERS: Record<string, RlsTier> = {
   branch_subscriptions: 'B',
   subscription_payments: 'B',
   subscription_bills: 'B',
+  promotion_redemptions: 'B',
   number_ranges: 'B',
   loan_approval_limits: 'B',
   // Same tier as loan_approval_limits — its KYC twin (see KycApproverEntity).
   kyc_approvers: 'B',
   bank_interest_schedules: 'B',
   bank_deposit_renewal_schedules: 'B',
+  branch_interest_schedules: 'B',
+  branch_deposit_renewal_schedules: 'B',
   feature_exclusions: 'B',
   // The break-glass grant record itself — administrative/platform
   // plumbing, not raw tenant data, so a platform session may see every

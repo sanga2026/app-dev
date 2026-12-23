@@ -20,8 +20,8 @@ import { RoleEntity } from '../access-control/entities/role.entity';
 import { UserRole } from '../access-control/enums/user-role.enum';
 import { HierarchyLevel } from './enums/hierarchy-level.enum';
 import { getErrorMessage } from '../../common/utils/error-handler.util';
-import { TenantScope } from '../../common/utils/tenant-scope.util';
-import { RoleHierarchy } from '../../common/utils/role-hierarchy.util';
+import { ScopeLevel, TenantScope } from '../../common/utils/tenant-scope.util';
+import { RoleHierarchy, isPlatformRoleType } from '../../common/utils/role-hierarchy.util';
 import { BankDeployment } from '../../common/utils/bank-deployment.util';
 import * as bcrypt from 'bcrypt';
 import { UpdatePasswordDto } from './dto/update-password.dto';
@@ -48,6 +48,8 @@ import {
   CodedUnauthorizedException,
 } from '../../common/utils/coded-exception.util';
 import { MessageCenterService } from '../message-templates/message-center.service';
+import { CustomFieldsService } from '../custom-fields/custom-fields.service';
+import { CustomFieldEntityType } from '../custom-fields/entities/custom-field-definition.entity';
 
 /**
  * Interface for User Search Filters
@@ -86,7 +88,34 @@ export class UsersService {
     private readonly featureAccessService: FeatureAccessService,
     private readonly globalSettingsService: GlobalSettingsService,
     private readonly messageCenter: MessageCenterService,
+    private readonly customFieldsService: CustomFieldsService,
   ) {}
+
+  /** Save the bank's own custom field values on one staff user. Same reach
+   *  rules as editing the profile: own profile, or someone you outrank. */
+  async updateCustomFields(id: string, values: Record<string, any>, requester: UserEntity) {
+    const user = (await this.findOne(id, requester)).data;
+    this.assertCanManageUser(requester, user);
+    if (user.id !== requester.id && !TenantScope.isPlatformUser(requester)) {
+      RoleHierarchy.assertOutranks(requester.roleType, user.roleType, "modify this user's profile");
+    }
+    const before = user.customFields ?? {};
+    const merged = await this.customFieldsService.mergeAndValidate(
+      user.bankId ?? null, CustomFieldEntityType.USER, before, values,
+    );
+    const next = Object.keys(merged).length ? merged : null;
+    await this.userRepo.update({ id }, { customFields: next, updatedBy: requester.id } as any);
+    await this.changeLogService.record({
+      resource: 'user',
+      entityId: id,
+      before: { customFields: before },
+      after: { customFields: next ?? {} },
+      trackedFields: ['customFields'],
+      bankId: user.bankId,
+      userId: requester.id,
+    });
+    return { customFields: next };
+  }
 
   // 403s/400s from a privilege-escalation or cross-tenant attempt against a
   // user account aren't in the global exception filter's NOTEWORTHY_4XX set
@@ -117,6 +146,25 @@ export class UsersService {
    * shared by createUser() (mandatory) and update() (optional, but must be
    * valid if given) so a user's preferences.language can never point at a
    * language the platform doesn't actually support. */
+  /**
+   * Who may CHANGE another user (edit, switch on/off, reset password, delete,
+   * custom values). Branch staff can see every user of their bank, but only
+   * a branch manager may change users, and only users of their own branch;
+   * head-office users and other branches' users are view-only for them.
+   * Platform and bank-level callers keep their existing checks (scope,
+   * support grant, rank). Changing yourself is handled by the callers.
+   */
+  private assertCanManageUser(requester: UserEntity, target: { id: string; branchId: string | null }) {
+    if (!requester || target.id === requester.id) return;
+    if (TenantScope.getScopeLevel(requester) !== ScopeLevel.BRANCH) return;
+    if (requester.roleType !== UserRole.BRANCH_MANAGER || !target.branchId || target.branchId !== requester.branchId) {
+      throw new CodedForbiddenException(
+        'USERS.BRANCH_MANAGE_ONLY',
+        "Only your branch manager can change users, and only users of your own branch. Head office and other branches' users can only be viewed.",
+      );
+    }
+  }
+
   private async assertValidLanguageCode(code: string): Promise<void> {
     const languages = await this.platformLanguageService.findAll();
     if (!languages.some((l) => l.code === code)) {
@@ -410,7 +458,7 @@ export class UsersService {
       // bank-level user could otherwise "create down" into it). A Support
       // account is a platform identity — onboard it only via a Platform Owner.
       if (
-        targetRole.role === UserRole.SUPPORT &&
+        isPlatformRoleType(targetRole.role) &&
         adminUser.roleType !== UserRole.PLATFORM_OWNER
       ) {
         this.logSecurityEvent({
@@ -580,9 +628,17 @@ export class UsersService {
         passwordSetupTokenExpiresAt = new Date(Date.now() + 72 * 60 * 60 * 1000);
       }
 
+      // 7b. The bank's own custom fields for staff users.
+      const cleanCustom = options?.contactOnly
+        ? {}
+        : await this.customFieldsService.cleanForCreate(
+            targetBankId || null, CustomFieldEntityType.USER, dto.customFields,
+          );
+
       // 8. Create Entity
       const user = this.userRepo.create({
         ...dto,
+        customFields: Object.keys(cleanCustom).length ? cleanCustom : null,
         username,
         staffId,
         email: normalizedEmail,
@@ -668,6 +724,7 @@ export class UsersService {
     // 1. Fetch the target user (Verifying they belong to the same bank)
     const result = await this.findOne(targetUserId, admin);
     const targetUser = result.data;
+    this.assertCanManageUser(admin, targetUser);
 
     // 2. Identify if roleIdentifier is a UUID or a Slug
     const isUuid =
@@ -701,8 +758,7 @@ export class UsersService {
     // Prevent Bank Admins from assigning a Platform Owner (or Support) role to anyone —
     // both are bankId-null platform identities, not org-chart roles a tenant grants.
     if (
-      (newRole.role === UserRole.PLATFORM_OWNER ||
-        newRole.role === UserRole.SUPPORT) &&
+      isPlatformRoleType(newRole.role) &&
       admin.role?.role !== UserRole.PLATFORM_OWNER
     ) {
       this.logger.error(
@@ -811,6 +867,7 @@ export class UsersService {
         isActive,
         search,
         bankId,
+        allBranches,
         limit = 20,
         offset = 0,
       } = filters;
@@ -831,6 +888,10 @@ export class UsersService {
           'user.isActive',
           'user.createdAt',
           'user.roleType',
+          // Which bank/branch each user belongs to: the list links to them,
+          // and the screen uses it to tell who the viewer may change.
+          'user.bankId',
+          'user.branchId',
         ])
         // 2. Standard Relations
         .leftJoin('user.role', 'role')
@@ -910,7 +971,15 @@ export class UsersService {
       // without this, a Branch Manager/Staff member calling this endpoint
       // with no branchId param saw every OTHER branch's staff directory in
       // the same bank, not just their own.
-      const resolvedBranchId = TenantScope.resolveBranchScope(requester, branchId);
+      // Manage Users opts in with allBranches=true: branch staff then see the
+      // whole bank (head office + every branch, view-only), still walled to
+      // their own bank above. Every other caller (approver pickers, tasks…)
+      // stays on the requester's own branch.
+      const wholeBank = (allBranches === true || allBranches === 'true')
+        && TenantScope.getScopeLevel(requester) === ScopeLevel.BRANCH;
+      const resolvedBranchId = wholeBank
+        ? (branchId && uuidRegex.test(branchId) ? branchId : null)
+        : TenantScope.resolveBranchScope(requester, branchId);
       if (resolvedBranchId) query.andWhere('user.branchId = :branchId', { branchId: resolvedBranchId });
       if (staffId)
         query.andWhere('user.staffId ILIKE :staffId', {
@@ -1005,6 +1074,7 @@ export class UsersService {
           'user.isAdjustmentApprover',
           'user.isManager',
           'user.preferences',
+          'user.customFields',
           'user.createdBy',
           'user.createdAt',
           'user.updatedBy',
@@ -1087,12 +1157,10 @@ export class UsersService {
       // keeps its legitimate bank-wide visibility.
       if (requester) {
         try {
-          TenantScope.assertBranchAccess(
-            requester,
-            user.bankId,
-            user.branchId,
-            'this user profile',
-          );
+          // Viewing only: branch staff may see every user of their own bank
+          // (head office and other branches, read-only). Changing a user is
+          // checked separately in assertCanManageUser().
+          TenantScope.assertBankAccess(requester, user.bankId, 'this user profile');
           // assertBranchAccess() fully bypasses for platform callers — this
           // is the finer, dual-use-aware gate for the tenant-scoped case
           // (see assertPlatformResourceGrant()'s own doc comment). A no-op
@@ -1127,71 +1195,58 @@ export class UsersService {
   }
 
   /**
-   * 🌳 SHOW HIERARCHY: "who reports to whom" for a given user, derived purely from
-   * hierarchyLevel + bankId/branchId (no manual per-user manager assignment needed).
-   *  - L4 Branch Staff  -> reports to the branch's manager (BranchEntity.managerId
-   *    if set, else any active L3 in that branch) -> that manager's bank's L2(s) -> L1(s).
-   *  - L3 Branch Owner  -> reports to their bank's L2(s) -> L1(s). Direct reports: L4 staff in their branch.
-   *  - L2 Bank Owner    -> reports to L1(s). Direct reports: L3 managers in their bank.
-   *  - L1 Platform Owner-> top of the chain. Direct reports: all L2 bank owners.
-   */
-  /**
-   * Resolves exactly ONE immediate manager for a user — a person can only ever
-   * report to a single manager, so every branch here returns at most one match
-   * (via findOne, never find-many) even when several candidates technically
-   * qualify (e.g. more than one L2 bank owner). An explicit admin-curated
-   * reportsToUserId always wins over the inferred guess.
+   * 🌳 SHOW HIERARCHY: "who reports to whom".
+   *  - An explicit Reports To (reportsToUserId) always wins, as long as that
+   *    person is active and in the same bank (platform users: also platform).
+   *  - Without one: branch staff report to their branch's manager
+   *    (Branch.managerId, else the branch's longest-serving L3); a branch
+   *    manager reports to the bank's longest-serving bank admin; a bank admin
+   *    is the top of the bank. Platform users only have explicit lines - the
+   *    platform is never inserted into a bank's chain.
+   *  - Direct reports are exactly the people whose manager (by the same rule)
+   *    is this person, so the chart up and the chart down always agree.
    */
   private async resolveImmediateManager(
-    user: UserEntity,
+    user: Pick<UserEntity, 'id' | 'reportsToUserId' | 'hierarchyLevel' | 'bankId' | 'branchId'>,
   ): Promise<UserEntity | null> {
     if (user.reportsToUserId) {
       const explicit = await this.userRepo.findOne({
         where: { id: user.reportsToUserId, isActive: true },
       });
-      if (explicit) return explicit;
+      if (explicit && (explicit.bankId ?? null) === (user.bankId ?? null)) return explicit;
     }
+    return this.inferredManager(user);
+  }
 
+  /** The manager someone has when no (valid) Reports To is set. */
+  private async inferredManager(
+    user: Pick<UserEntity, 'hierarchyLevel' | 'bankId' | 'branchId'>,
+  ): Promise<UserEntity | null> {
     switch (user.hierarchyLevel) {
       case HierarchyLevel.L4_BRANCH_STAFF: {
         if (!user.branchId) return null;
-        const branch = await this.branchRepo.findOne({
-          where: { id: user.branchId },
-        });
-        const managerId = branch?.managerId;
-        if (managerId) {
-          const explicitBranchManager = await this.userRepo.findOne({
-            where: { id: managerId, isActive: true },
+        const branch = await this.branchRepo.findOne({ where: { id: user.branchId } });
+        if (branch?.managerId) {
+          const named = await this.userRepo.findOne({
+            where: { id: branch.managerId, isActive: true, bankId: user.bankId ?? undefined },
           });
-          if (explicitBranchManager) return explicitBranchManager;
+          if (named) return named;
         }
         return await this.userRepo.findOne({
-          where: {
-            branchId: user.branchId,
-            hierarchyLevel: HierarchyLevel.L3_BRANCH_OWNER,
-            isActive: true,
-          },
+          where: { branchId: user.branchId, hierarchyLevel: HierarchyLevel.L3_BRANCH_OWNER, isActive: true },
+          order: { createdAt: 'ASC' },
         });
       }
       case HierarchyLevel.L3_BRANCH_OWNER: {
         if (!user.bankId) return null;
         return await this.userRepo.findOne({
-          where: {
-            bankId: user.bankId,
-            hierarchyLevel: HierarchyLevel.L2_BANK_OWNER,
-            isActive: true,
-          },
-        });
-      }
-      case HierarchyLevel.L2_BANK_OWNER: {
-        return await this.userRepo.findOne({
-          where: {
-            hierarchyLevel: HierarchyLevel.L1_PLATFORM_OWNER,
-            isActive: true,
-          },
+          where: { bankId: user.bankId, hierarchyLevel: HierarchyLevel.L2_BANK_OWNER, isActive: true },
+          order: { createdAt: 'ASC' },
         });
       }
       default:
+        // A bank admin is the top of the bank; platform users are linked only
+        // through an explicit Reports To.
         return null;
     }
   }
@@ -1212,78 +1267,66 @@ export class UsersService {
       bankId: u.bankId,
       branchId: u.branchId,
     });
+    type Entry = { level: HierarchyLevel; user: ReturnType<typeof summarize> };
 
-    // Walk a strict single-file chain upward — immediate manager first, then
-    // that manager's own manager, and so on. Each hop resolves to at most one
-    // person, so this can never surface "reports to two people at once."
-    const reportsTo: Array<{
-      level: HierarchyLevel;
-      user: ReturnType<typeof summarize>;
-    }> = [];
-    const directReports: Array<{
-      level: HierarchyLevel;
-      user: ReturnType<typeof summarize>;
-    }> = [];
-
-    let cursor = target;
+    // Upward: a strict single-file chain, immediate manager first.
+    const reportsTo: Entry[] = [];
+    let cursor: UserEntity = target;
     const seen = new Set<string>([target.id]);
     for (let hops = 0; hops < 8; hops++) {
       const manager = await this.resolveImmediateManager(cursor);
       if (!manager || seen.has(manager.id)) break;
-      reportsTo.push({
-        level: manager.hierarchyLevel as HierarchyLevel,
-        user: summarize(manager),
-      });
+      reportsTo.push({ level: manager.hierarchyLevel as HierarchyLevel, user: summarize(manager) });
       seen.add(manager.id);
       cursor = manager;
     }
 
-    if (
-      target.hierarchyLevel === HierarchyLevel.L3_BRANCH_OWNER &&
-      target.branchId
-    ) {
-      const staff = await this.userRepo.find({
-        where: {
-          branchId: target.branchId,
-          hierarchyLevel: HierarchyLevel.L4_BRANCH_STAFF,
-          isActive: true,
-        },
-      });
-      staff.forEach((s) =>
-        directReports.push({
-          level: HierarchyLevel.L4_BRANCH_STAFF,
-          user: summarize(s),
-        }),
-      );
-    } else if (
-      target.hierarchyLevel === HierarchyLevel.L2_BANK_OWNER &&
-      target.bankId
-    ) {
-      const managers = await this.userRepo.find({
-        where: {
-          bankId: target.bankId,
-          hierarchyLevel: HierarchyLevel.L3_BRANCH_OWNER,
-          isActive: true,
-        },
-      });
-      managers.forEach((m) =>
-        directReports.push({
-          level: HierarchyLevel.L3_BRANCH_OWNER,
-          user: summarize(m),
-        }),
-      );
-    } else if (target.hierarchyLevel === HierarchyLevel.L1_PLATFORM_OWNER) {
-      const admins = await this.userRepo.find({
-        where: { hierarchyLevel: HierarchyLevel.L2_BANK_OWNER, isActive: true },
-        take: 100,
-      });
-      admins.forEach((a) =>
-        directReports.push({
-          level: HierarchyLevel.L2_BANK_OWNER,
-          user: summarize(a),
-        }),
-      );
+    // Downward: everyone whose manager is this person.
+    const notCustomer = (u: UserEntity) => u.roleType !== UserRole.CUSTOMER && u.id !== target.id;
+    const sameScope = (u: UserEntity) => (u.bankId ?? null) === (target.bankId ?? null);
+    const reports = new Map<string, UserEntity>();
+    const explicit = await this.userRepo.find({
+      where: { reportsToUserId: target.id, isActive: true },
+      take: 200,
+    });
+    explicit.filter((u) => notCustomer(u) && sameScope(u)).forEach((u) => reports.set(u.id, u));
+
+    // People with no (valid) Reports To whose inferred manager is this person.
+    const inferredGroup =
+      target.hierarchyLevel === HierarchyLevel.L3_BRANCH_OWNER && target.branchId
+        ? { hierarchyLevel: HierarchyLevel.L4_BRANCH_STAFF, bankId: target.bankId, branchId: target.branchId }
+        : target.hierarchyLevel === HierarchyLevel.L2_BANK_OWNER && target.bankId
+          ? { hierarchyLevel: HierarchyLevel.L3_BRANCH_OWNER, bankId: target.bankId, branchId: null as any }
+          : null;
+    if (inferredGroup) {
+      const groupManager = await this.inferredManager(inferredGroup as any);
+      if (groupManager?.id === target.id) {
+        const candidates = await this.userRepo.find({
+          where: {
+            bankId: inferredGroup.bankId as string,
+            ...(inferredGroup.branchId ? { branchId: inferredGroup.branchId } : {}),
+            hierarchyLevel: inferredGroup.hierarchyLevel,
+            isActive: true,
+          },
+          take: 200,
+        });
+        // A Reports To that points at someone valid (active, same bank)
+        // takes them out of the inferred group.
+        const pointed = [...new Set(candidates.map((c) => c.reportsToUserId).filter((x): x is string => !!x))];
+        const validTargets = new Set(
+          pointed.length
+            ? (await this.userRepo.find({ where: pointed.map((id) => ({ id, isActive: true, bankId: target.bankId as string })) })).map((u) => u.id)
+            : [],
+        );
+        candidates
+          .filter((c) => notCustomer(c) && (!c.reportsToUserId || !validTargets.has(c.reportsToUserId)))
+          .forEach((c) => reports.set(c.id, c));
+      }
     }
+
+    const directReports: Entry[] = [...reports.values()]
+      .sort((a, b) => `${a.firstName} ${a.lastName}`.localeCompare(`${b.firstName} ${b.lastName}`))
+      .map((u) => ({ level: u.hierarchyLevel as HierarchyLevel, user: summarize(u) }));
 
     return {
       success: true,
@@ -1649,9 +1692,11 @@ export class UsersService {
   }
 
   async update(id: string, dto: any, requester: UserEntity) {
+    // Profile self-edit goes through here with id === requester.id (allowed).
     // 1. Fetch & Verify (Triggers Tenant Isolation Guard automatically)
     const result = await this.findOne(id, requester);
     const user = result.data;
+    this.assertCanManageUser(requester, user);
 
     // 1a. 🛡️ EDIT-LOCK GUARD: someone else has this profile open for editing
     // right now. Covers all three routes that call this method (admin edit,
@@ -1735,8 +1780,7 @@ export class UsersService {
         );
       }
       if (
-        (targetRole.role === UserRole.PLATFORM_OWNER ||
-          targetRole.role === UserRole.SUPPORT) &&
+        isPlatformRoleType(targetRole.role) &&
         requester.roleType !== UserRole.PLATFORM_OWNER
       ) {
         throw new CodedForbiddenException(
@@ -1793,8 +1837,7 @@ export class UsersService {
 
       // Prevent Bank Admins from turning themselves or others into Platform Owners
       if (
-        (targetRole.role === UserRole.PLATFORM_OWNER ||
-          targetRole.role === UserRole.SUPPORT) &&
+        isPlatformRoleType(targetRole.role) &&
         requester.roleType !== UserRole.PLATFORM_OWNER
       ) {
         throw new CodedForbiddenException(
@@ -1915,10 +1958,17 @@ export class UsersService {
       if (dto.preferences.language) {
         await this.assertValidLanguageCode(dto.preferences.language);
       }
+      // Only keys the caller actually sent: the DTO class instance carries
+      // every declared field, unset ones as `undefined`, and spreading those
+      // would wipe saved settings (theme, language, sidebar...) on a partial
+      // save such as the header's one-click theme switch.
+      const sent = Object.fromEntries(
+        Object.entries(dto.preferences).filter(([, v]) => v !== undefined),
+      );
       dto.preferences = {
         ...(user.preferences || {}),
-        ...dto.preferences,
-      };
+        ...sent,
+      } as any;
     } else {
       delete dto.preferences; // Don't let null/undefined overwrite existing
     }
@@ -2015,6 +2065,7 @@ export class UsersService {
         'users outside your own scope',
       );
       TenantScope.assertPlatformResourceGrant(requester, targetUser.bankId, 'users');
+      this.assertCanManageUser(requester, targetUser);
     } catch (e) {
       this.logSecurityEvent({
         message: `Tenant bypass attempt: user tried to delete a user outside their own scope.`,
@@ -2041,8 +2092,7 @@ export class UsersService {
     // unrestricted "global" data by design, which is correct for reference
     // data but not for another platform account).
     if (
-      (targetUser.roleType === UserRole.PLATFORM_OWNER ||
-        targetUser.roleType === UserRole.SUPPORT) &&
+      isPlatformRoleType(targetUser.roleType) &&
       requester.roleType !== UserRole.PLATFORM_OWNER
     ) {
       this.logSecurityEvent({
@@ -2246,6 +2296,7 @@ export class UsersService {
       'password resets outside your own scope',
     );
     TenantScope.assertPlatformResourceGrant(requester, targetUser.bankId, 'users');
+    this.assertCanManageUser(requester, targetUser);
 
     if (targetUser.id === requester.id) {
       throw new CodedBadRequestException(
@@ -2255,8 +2306,7 @@ export class UsersService {
     }
 
     if (
-      (targetUser.roleType === UserRole.PLATFORM_OWNER ||
-        targetUser.roleType === UserRole.SUPPORT) &&
+      isPlatformRoleType(targetUser.roleType) &&
       requester.roleType !== UserRole.PLATFORM_OWNER
     ) {
       throw new CodedForbiddenException(
@@ -2507,6 +2557,7 @@ export class UsersService {
     // 1. Fetch the user and verify the requester has tenant authority
     const result = await this.findOne(id, requester);
     const user = result.data;
+    this.assertCanManageUser(requester, user);
 
     // 2. 🛡️ SELF-DEACTIVATION GUARD
     // Prevents an Admin from accidentally disabling their own access.
@@ -2520,8 +2571,7 @@ export class UsersService {
     // 3. 🛡️ PLATFORM OWNER / SUPPORT PROTECTION
     // Prevent Bank Admins from (de)activating a Platform Owner or Support account.
     if (
-      (user.roleType === UserRole.PLATFORM_OWNER ||
-        user.roleType === UserRole.SUPPORT) &&
+      isPlatformRoleType(user.roleType) &&
       requester.role?.role !== UserRole.PLATFORM_OWNER
     ) {
       throw new CodedForbiddenException(

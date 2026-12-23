@@ -46,6 +46,15 @@
       <div class="flex-1">
         <p class="text-sm font-bold text-red-700 dark:text-red-400">{{ 'QUICK_TXN_MODAL.TRANSACTION_FAILED' | translate }}</p>
         <p class="text-xs text-red-600 dark:text-red-300 mt-0.5">{{ errorMsg() }}</p>
+        <!-- Not enough cash in the drawer: offer the two ways out. -->
+        <div *ngIf="cashShort() as c" class="flex flex-wrap gap-2 mt-2" data-testid="cash-short-actions">
+          <app-button *ngIf="c.available > 0" size="sm" variant="secondary" icon="pi-wallet"
+                      [label]="'QUICK_TXN_MODAL.CASH_SHORT.PAY_AVAILABLE' | translate:{ amount: money(c.available) }"
+                      (onClick)="useAvailableCash(c.available)"></app-button>
+          <app-button *ngIf="canMoveCash" size="sm" variant="ghost" icon="pi-arrow-right-arrow-left"
+                      [label]="'QUICK_TXN_MODAL.CASH_SHORT.MOVE_CASH' | translate"
+                      (onClick)="openCashBank()"></app-button>
+        </div>
       </div>
       <button (click)="clearError()" class="text-red-400 hover:text-red-600 shrink-0"><i class="pi pi-times text-xs"></i></button>
     </div>

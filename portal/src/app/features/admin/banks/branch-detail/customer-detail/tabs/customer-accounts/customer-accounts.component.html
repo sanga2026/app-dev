@@ -191,7 +191,7 @@
          doc comment on the Apply-for-Loan modal below for why a hand-rolled
          header here used to scroll away with the rest of the form instead
          of staying fixed. -->
-    <app-modal-shell [visible]="showFormDialog" (visibleChange)="showFormDialog = $event" size="md-wide" [dismissible]="!saving()"
+    <app-modal-shell [visible]="showFormDialog" (visibleChange)="showFormDialog = $event" size="xl" [dismissible]="!saving()"
                       headerIcon="pi-wallet" [headerTitle]="(editing ? 'ACCOUNTS.EDIT_TITLE' : 'ACCOUNTS.OPEN_TITLE') | translate"
                       [showFooter]="!standalone || !!pickedCustomer">
       <!-- Save error — genuinely pinned above the scrollable body now, via
@@ -567,7 +567,7 @@
               <!-- Nominees — one row per nominee, same add/remove UX as the
                    loan-application Guarantors editor (see
                    app-account-nominees-input's own doc comment). -->
-              <app-account-nominees-input [formArray]="accountNomineesArray"
+              <app-account-nominees-input class="block mt-4" [formArray]="accountNomineesArray"
                                           [mandatory]="isNomineeRequired"></app-account-nominees-input>
 
               <!-- Pigmy only: who calls on this depositor. Optional, because a
@@ -631,6 +631,10 @@
 
           </ng-container>
         </form>
+        <!-- The bank's own custom fields for accounts (new accounts only;
+             an open account edits them on its own page). -->
+        <app-custom-fields-inputs *ngIf="!editing && accountCustomGroup" class="block mt-5"
+                                  [group]="accountCustomGroup" [defs]="accountCustomDefs"></app-custom-fields-inputs>
       </ng-container>
 
       </ng-container>
@@ -683,7 +687,7 @@
          that one scrolling region), so it scrolled away with the rest of
          the form instead of staying put. Same fix already proven correct in
          global-loans.component.html's identical modal. -->
-    <app-modal-shell [visible]="showApplyLoanDialog" (visibleChange)="showApplyLoanDialog = $event" size="lg" [dismissible]="!isApplyingLoan"
+    <app-modal-shell [visible]="showApplyLoanDialog" (visibleChange)="showApplyLoanDialog = $event" size="xl" [dismissible]="!isApplyingLoan"
                       headerIcon="pi-file" [headerTitle]="'LOAN_APPLICATION.MODAL_TITLE' | translate" [showFooter]="true">
       <!-- Error banner — genuinely pinned above the scrollable body now, via
            modal-shell's dedicated error slot (see the identical fix's doc
@@ -988,6 +992,8 @@
             </div>
           </ng-container>
         </form>
+        <app-custom-fields-inputs *ngIf="loanCustomGroup" class="block mt-5"
+                                  [group]="loanCustomGroup" [defs]="loanCustomDefs"></app-custom-fields-inputs>
       </ng-container>
 
       <ng-container modal-footer *ngIf="showApplyLoanDialog">

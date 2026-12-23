@@ -1,3 +1,4 @@
+import { CustomFieldsPanelComponent } from '../../../../shared/components/custom-fields/custom-fields-panel/custom-fields-panel.component';
 import { Component, OnInit, OnDestroy, inject, ChangeDetectorRef, ChangeDetectionStrategy } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { ActivatedRoute, Router } from '@angular/router';
@@ -15,11 +16,12 @@ import { AuthService } from '../../../auth/auth.service';
 import { roleTypeLabel } from '../../../../shared/utils/role-type-label.util';
 import { ButtonComponent } from '../../../../shared/components/ui/button/button.component';
 import { ChangeHistoryModalComponent } from '../../../../shared/components/modals/change-history-modal/change-history-modal.component';
+import { canManageUser } from '../../../../shared/utils/can-manage-user.util';
 
 @Component({
   selector: 'app-user-detail',
   standalone: true,
-  imports: [CommonModule, TranslateModule, UserGeneralComponent, ToastModule, HasPermissionDirective, BackButtonComponent, CopyButtonComponent, ButtonComponent, ChangeHistoryModalComponent],
+  imports: [CommonModule, TranslateModule, UserGeneralComponent, CustomFieldsPanelComponent, ToastModule, HasPermissionDirective, BackButtonComponent, CopyButtonComponent, ButtonComponent, ChangeHistoryModalComponent],
   templateUrl: './user-detail.component.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
@@ -30,6 +32,11 @@ export class UserDetailComponent implements OnInit, OnDestroy {
   private messageService = inject(MessageService);
   private cdr = inject(ChangeDetectorRef);
   private authService = inject(AuthService);
+  /** Staff with users:update can fill in a user's custom fields. */
+  get canEditUserFields(): boolean { return this.authService.hasPermission('users', 'update') && this.canManageTarget; }
+  /** Branch staff see every user of their bank, but change only their own
+   *  branch's users (branch manager only); everyone else is view-only. */
+  get canManageTarget(): boolean { return canManageUser(this.authService.getUserProfile(), this.user); }
   private translate = inject(TranslateService);
   private destroy$ = new Subject<void>();
 

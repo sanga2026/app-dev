@@ -1,24 +1,22 @@
 <ng-container *ngIf="visible">
 
   <!-- ─── Floating bubble ─────────────────────────────────────────── -->
-  <!-- Hidden while the panel is open — a full-height docked panel already
-       covers this corner, and its own header close button takes over. -->
-  <button *ngIf="!open" (click)="toggleOpen()"
-          class="fixed bottom-6 right-6 z-40 w-14 h-14 rounded-full
-                 bg-primary-600
+  <button *ngIf="!open" (click)="toggleOpen()" data-testid="chat-bubble" [attr.aria-label]="'CHAT.TITLE' | translate"
+          class="fixed bottom-6 right-6 z-40 w-14 h-14 rounded-full bg-primary-600
                  shadow-lg shadow-primary-500/40 dark:shadow-primary-900/50
                  flex items-center justify-center text-white
                  hover:scale-105 active:scale-95 transition-transform duration-200">
     <i class="pi pi-comments text-xl"></i>
-    <span *ngIf="totalUnread > 0"
+    <span *ngIf="totalUnread > 0" data-testid="chat-unread-total"
           class="absolute -top-1 -right-1 min-w-[20px] h-5 px-1 rounded-full bg-red-500
                  text-white text-[10px] font-bold flex items-center justify-center border-2 border-white dark:border-slate-900">
       {{ totalUnread > 99 ? '99+' : totalUnread }}
     </span>
   </button>
 
-  <!-- ─── Panel — full-height docked sidebar, Copilot-style ─────────── -->
-  <div class="fixed top-0 right-0 bottom-0 z-40 w-[400px] max-w-[92vw] h-screen
+  <!-- ─── Panel — full-height docked sidebar ────────────────────────── -->
+  <div data-testid="chat-panel"
+       class="fixed top-0 right-0 bottom-0 z-40 w-[400px] max-w-[92vw] h-screen
               shadow-2xl border-l border-slate-200 dark:border-slate-700
               bg-white dark:bg-slate-900 flex flex-col overflow-hidden
               transition-transform duration-300 ease-[cubic-bezier(.16,1,.3,1)]"
@@ -27,47 +25,66 @@
     <!-- Header -->
     <div class="shrink-0 h-14 px-4 flex items-center justify-between border-b border-slate-100 dark:border-slate-800 bg-slate-50 dark:bg-slate-800/60">
       <div class="flex items-center gap-2 min-w-0">
-        <button *ngIf="showCustomize || view === 'thread'" (click)="showCustomize ? closeCustomize() : backToList()"
+        <button *ngIf="showCustomize || view !== 'list'" (click)="goBack()" data-testid="chat-back" [attr.aria-label]="'CHAT.BACK' | translate"
                 class="text-slate-400 hover:text-primary-600 shrink-0">
           <i class="pi pi-arrow-left text-sm"></i>
         </button>
-        <div *ngIf="!showCustomize && view === 'thread' && activeContact" class="flex items-center gap-2 min-w-0">
-          <div class="w-8 h-8 shrink-0 rounded-full bg-primary-600 text-white text-xs font-bold flex items-center justify-center">
-            {{ initials(activeContact) }}
+
+        <!-- Chat / team title -->
+        <button *ngIf="!showCustomize && (view === 'thread' || view === 'teamInfo' || view === 'addMembers') && activeConv" type="button"
+                (click)="isTeam ? openTeamInfo() : null" [class.cursor-default]="!isTeam" data-testid="chat-title"
+                class="flex items-center gap-2 min-w-0 text-left">
+          <div class="w-8 h-8 shrink-0 rounded-full text-white text-xs font-bold flex items-center justify-center"
+               [ngClass]="isTeam ? 'bg-indigo-600' : (activeConv.other?.group === 'PLATFORM' ? 'bg-emerald-600' : 'bg-primary-600')">
+            <i *ngIf="isTeam" class="pi pi-users text-xs"></i>
+            <span *ngIf="!isTeam">{{ personInitials(activeConv.other) }}</span>
           </div>
           <div class="min-w-0 leading-tight">
-            <p class="text-sm font-bold text-slate-800 dark:text-white truncate">{{ contactName(activeContact) }}</p>
-            <p *ngIf="activeContact.roleDescription || activeContact.roleName" class="text-[10px] text-slate-400 dark:text-slate-500 truncate">
-              {{ activeContact.roleDescription || activeContact.roleName }}
+            <p class="text-sm font-bold text-slate-800 dark:text-white truncate">{{ convTitle(activeConv) }}</p>
+            <p class="text-[10px] text-slate-400 dark:text-slate-500 truncate">
+              <ng-container *ngIf="isTeam">{{ 'CHAT.TEAM.MEMBER_COUNT' | translate: { count: activeConv.memberCount } }} · {{ 'CHAT.TEAM.DETAILS' | translate }}</ng-container>
+              <ng-container *ngIf="!isTeam">{{ personSubtitle(activeConv.other) }}</ng-container>
             </p>
           </div>
-        </div>
-        <p *ngIf="!showCustomize && view === 'list'" class="text-sm font-semibold text-slate-800 dark:text-white">
-          {{ 'CHAT.TITLE' | translate }}
-        </p>
-        <p *ngIf="showCustomize" class="text-sm font-semibold text-slate-800 dark:text-white">
-          {{ 'CHAT.SETTINGS' | translate }}
-        </p>
+        </button>
+
+        <p *ngIf="!showCustomize && view === 'list'" class="text-sm font-semibold text-slate-800 dark:text-white">{{ 'CHAT.TITLE' | translate }}</p>
+        <p *ngIf="!showCustomize && view === 'teamForm'" class="text-sm font-semibold text-slate-800 dark:text-white">{{ 'CHAT.TEAM.NEW' | translate }}</p>
+        <p *ngIf="!showCustomize && view === 'forward'" class="text-sm font-semibold text-slate-800 dark:text-white">{{ 'CHAT.FORWARD' | translate }}</p>
+        <p *ngIf="showCustomize" class="text-sm font-semibold text-slate-800 dark:text-white">{{ 'CHAT.SETTINGS' | translate }}</p>
       </div>
       <div class="flex items-center gap-1 shrink-0">
-        <button (click)="toggleCustomize()"
+        <button *ngIf="view === 'thread' && isTeam && !showCustomize" (click)="openTeamInfo()" data-testid="chat-team-info" [title]="'CHAT.TEAM.DETAILS' | translate"
+                class="w-8 h-8 rounded-lg flex items-center justify-center text-slate-400 hover:text-primary-600 hover:bg-white dark:hover:bg-slate-700">
+          <i class="pi pi-info-circle text-sm"></i>
+        </button>
+        <button (click)="toggleCustomize()" [title]="'CHAT.SETTINGS' | translate"
                 class="w-8 h-8 rounded-lg flex items-center justify-center transition-colors"
                 [ngClass]="showCustomize ? 'text-primary-600 bg-white dark:bg-slate-700' : 'text-slate-400 hover:text-primary-600 hover:bg-white dark:hover:bg-slate-700'">
           <i class="pi pi-cog text-sm"></i>
         </button>
-        <button (click)="closeWidget()" class="w-8 h-8 rounded-lg flex items-center justify-center text-slate-400 hover:text-red-500 hover:bg-white dark:hover:bg-slate-700 hover:-translate-y-px active:scale-90 transition-all duration-200">
+        <button (click)="closeWidget()" data-testid="chat-close" [title]="'COMMON.CLOSE' | translate"
+                class="w-8 h-8 rounded-lg flex items-center justify-center text-slate-400 hover:text-red-500 hover:bg-white dark:hover:bg-slate-700 transition-all duration-200">
           <i class="pi pi-times text-sm"></i>
         </button>
       </div>
     </div>
 
-    <!-- Customize panel — fills the remaining panel height like list/thread do. -->
+    <!-- Notices -->
+    <div *ngIf="errorText" data-testid="chat-error" class="shrink-0 mx-3 mt-2 px-3 py-2 rounded-lg bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800 text-xs text-red-700 dark:text-red-300 flex items-start gap-2">
+      <i class="pi pi-exclamation-circle mt-0.5 shrink-0"></i><span class="flex-1">{{ errorText }}</span>
+      <button type="button" (click)="clearError()" class="shrink-0"><i class="pi pi-times text-[10px]"></i></button>
+    </div>
+    <div *ngIf="infoText" data-testid="chat-info" class="shrink-0 mx-3 mt-2 px-3 py-2 rounded-lg bg-emerald-50 dark:bg-emerald-900/20 border border-emerald-200 dark:border-emerald-800 text-xs text-emerald-700 dark:text-emerald-300 flex items-center gap-2">
+      <i class="pi pi-check-circle shrink-0"></i><span>{{ infoText }}</span>
+    </div>
+
+    <!-- ── SETTINGS ─────────────────────────────────────────────────── -->
     <div *ngIf="showCustomize" class="flex-1 min-h-0 overflow-y-auto modal-scrollbar p-4 space-y-5 bg-white dark:bg-slate-900">
       <div>
         <div class="flex items-center justify-between gap-3 mb-2">
           <p class="text-xs font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wide">{{ 'CHAT.SOUND' | translate }}</p>
-          <button type="button" (click)="toggleSoundEnabled()"
-                  class="relative shrink-0 w-10 h-[22px] rounded-full transition-colors"
+          <button type="button" (click)="toggleSoundEnabled()" class="relative shrink-0 w-10 h-[22px] rounded-full transition-colors"
                   [ngClass]="prefs.sound_enabled ? 'bg-primary-600' : 'bg-slate-300 dark:bg-slate-600'">
             <span class="absolute top-[3px] left-[3px] w-4 h-4 rounded-full bg-white shadow transition-transform"
                   [ngClass]="prefs.sound_enabled ? 'translate-x-[18px]' : 'translate-x-0'"></span>
@@ -83,34 +100,28 @@
           </button>
         </div>
       </div>
-
       <div>
         <p class="text-xs font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wide mb-2">{{ 'CHAT.BACKGROUND' | translate }}</p>
         <div class="flex gap-2 flex-wrap">
-          <button *ngFor="let b of backgroundPresets" (click)="selectBackground(b.key)"
-                  [title]="b.label | translate"
+          <button *ngFor="let b of backgroundPresets" (click)="selectBackground(b.key)" [title]="b.label | translate"
                   class="w-8 h-8 shrink-0 rounded-full border-2 transition-all"
                   [ngClass]="prefs.background === b.key ? 'border-primary-500 scale-110' : 'border-slate-200 dark:border-slate-700'"
-                  [style.background]="b.preview">
-          </button>
+                  [style.background]="b.preview"></button>
         </div>
       </div>
-
       <div class="pt-1 border-t border-slate-100 dark:border-slate-800">
         <div class="flex items-center justify-between gap-3 pt-4">
           <div class="min-w-0">
             <p class="text-xs font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wide">{{ 'CHAT.SEND_ON_ENTER' | translate }}</p>
             <p class="text-[11px] text-slate-400 mt-0.5">{{ 'CHAT.SEND_ON_ENTER_HINT' | translate }}</p>
           </div>
-          <button type="button" (click)="toggleSendOnEnter()"
-                  class="relative shrink-0 w-10 h-[22px] rounded-full transition-colors"
+          <button type="button" (click)="toggleSendOnEnter()" class="relative shrink-0 w-10 h-[22px] rounded-full transition-colors"
                   [ngClass]="prefs.send_on_enter ? 'bg-primary-600' : 'bg-slate-300 dark:bg-slate-600'">
             <span class="absolute top-[3px] left-[3px] w-4 h-4 rounded-full bg-white shadow transition-transform"
                   [ngClass]="prefs.send_on_enter ? 'translate-x-[18px]' : 'translate-x-0'"></span>
           </button>
         </div>
       </div>
-
       <div class="pt-4 border-t border-slate-100 dark:border-slate-800 flex items-start gap-2.5">
         <i class="pi pi-history text-slate-400 text-sm mt-0.5 shrink-0"></i>
         <p class="text-[11px] text-slate-400 leading-relaxed">
@@ -119,106 +130,361 @@
       </div>
     </div>
 
-    <!-- ── LIST VIEW ────────────────────────────────────────────────── -->
+    <!-- ── LIST ─────────────────────────────────────────────────────── -->
     <ng-container *ngIf="view === 'list' && !showCustomize">
-      <div class="shrink-0 p-3 border-b border-slate-100 dark:border-slate-800">
-        <div class="flex items-center gap-2 px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 focus-within:ring-2 focus-within:ring-primary-500/40">
-          <i class="pi pi-search text-slate-400 text-xs shrink-0"></i>
-          <input [(ngModel)]="searchQuery" (ngModelChange)="onSearchInput()" type="text" [placeholder]="'CHAT.SEARCH_COLLEAGUES' | translate"
-                 class="flex-1 min-w-0 bg-transparent text-sm text-slate-700 dark:text-slate-200 focus:outline-none" />
-        </div>
+      <!-- Tabs -->
+      <div class="shrink-0 px-3 pt-3 flex gap-1" role="tablist">
+        <button *ngFor="let t of ['CHATS', 'TEAMS', 'PEOPLE']" type="button" role="tab" [attr.aria-selected]="tab === t"
+                (click)="setTab($any(t))" [attr.data-testid]="'chat-tab-' + t.toLowerCase()"
+                class="flex-1 text-xs font-semibold py-2 rounded-lg transition-colors"
+                [ngClass]="tab === t ? 'bg-primary-50 dark:bg-primary-900/30 text-primary-700 dark:text-primary-300' : 'text-slate-500 hover:bg-slate-50 dark:hover:bg-slate-800'">
+          {{ ('CHAT.TABS.' + t) | translate }}
+        </button>
       </div>
 
-      <div class="flex-1 min-h-0 overflow-y-auto modal-scrollbar" (scroll)="onContactsScroll($event)">
-        <div *ngIf="isLoadingContacts" class="p-6 text-center text-xs text-slate-400">
-          <i class="pi pi-spin pi-spinner"></i>
+      <div class="shrink-0 p-3 border-b border-slate-100 dark:border-slate-800 flex items-center gap-2">
+        <div class="flex-1 flex items-center gap-2 px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 focus-within:ring-2 focus-within:ring-primary-500/40">
+          <i class="pi pi-search text-slate-400 text-xs shrink-0"></i>
+          <input [(ngModel)]="searchQuery" (ngModelChange)="onSearchInput()" type="text" data-testid="chat-search"
+                 [placeholder]="(tab === 'TEAMS' ? 'CHAT.SEARCH_TEAMS' : tab === 'PEOPLE' ? 'CHAT.SEARCH_PEOPLE' : 'CHAT.SEARCH_CHATS') | translate"
+                 class="flex-1 min-w-0 !bg-transparent !border-0 !p-0 !shadow-none !ring-0 text-sm text-slate-700 dark:text-slate-200 focus:outline-none" />
         </div>
-        <div *ngIf="!isLoadingContacts && contacts.length === 0" class="p-6 text-center text-xs text-slate-400">
-          {{ 'CHAT.NO_COLLEAGUES' | translate }}
-        </div>
+        <button *ngIf="tab === 'TEAMS'" type="button" (click)="startNewTeam()" data-testid="chat-new-team" [title]="'CHAT.TEAM.NEW' | translate"
+                class="shrink-0 h-9 px-3 rounded-xl bg-primary-600 hover:bg-primary-700 text-white text-xs font-semibold flex items-center gap-1.5">
+          <i class="pi pi-plus text-[10px]"></i>{{ 'CHAT.TEAM.NEW_SHORT' | translate }}
+        </button>
+      </div>
 
-        <ng-container *ngIf="!isLoadingContacts && contacts.length > 0">
-          <!-- Favorites group — always shown, Teams-style, even with none pinned yet. -->
-          <div>
-            <button (click)="toggleFavoritesSection()"
-                    class="w-full flex items-center gap-1.5 px-4 pt-3 pb-1.5 text-left">
-              <i class="pi text-[9px] text-slate-400 transition-transform duration-150" [ngClass]="favoritesExpanded ? 'pi-chevron-down' : 'pi-chevron-right'"></i>
+      <div class="flex-1 min-h-0 overflow-y-auto modal-scrollbar" (scroll)="onListScroll($event)" data-testid="chat-list">
+        <div *ngIf="listLoading" class="p-6 text-center text-xs text-slate-400"><i class="pi pi-spin pi-spinner"></i></div>
+
+        <!-- Chats tab -->
+        <ng-container *ngIf="!listLoading && tab === 'CHATS'">
+          <div *ngIf="chats.length === 0" class="p-6 text-center text-xs text-slate-400">
+            <p>{{ (searchQuery ? 'CHAT.NO_MATCH' : 'CHAT.NO_CHATS') | translate }}</p>
+            <button *ngIf="!searchQuery" type="button" (click)="setTab('PEOPLE')" class="mt-2 text-primary-600 font-semibold hover:underline">{{ 'CHAT.START_CHAT' | translate }}</button>
+          </div>
+          <ng-container *ngIf="chats.length > 0">
+            <button (click)="favoritesExpanded = !favoritesExpanded" class="w-full flex items-center gap-1.5 px-4 pt-3 pb-1.5 text-left">
+              <i class="pi text-[9px] text-slate-400" [ngClass]="favoritesExpanded ? 'pi-chevron-down' : 'pi-chevron-right'"></i>
               <span class="field-label">{{ 'CHAT.FAVORITES' | translate }}</span>
             </button>
             <ng-container *ngIf="favoritesExpanded">
-              <p *ngIf="favoriteContacts.length === 0" class="px-4 pb-2 text-[11px] text-slate-400">
-                {{ 'CHAT.NO_FAVORITES' | translate }}
-              </p>
-              <ng-container *ngFor="let contact of favoriteContacts" [ngTemplateOutlet]="contactRow" [ngTemplateOutletContext]="{ $implicit: contact }"></ng-container>
+              <p *ngIf="favoriteChats.length === 0" class="px-4 pb-2 text-[11px] text-slate-400">{{ 'CHAT.NO_FAVORITES' | translate }}</p>
+              <ng-container *ngFor="let c of favoriteChats; trackBy: trackById" [ngTemplateOutlet]="convRow" [ngTemplateOutletContext]="{ $implicit: c }"></ng-container>
             </ng-container>
-          </div>
-
-          <!-- Everyone else — always shown too, same as Favorites above. -->
-          <div>
-            <button (click)="toggleChatsSection()"
-                    class="w-full flex items-center gap-1.5 px-4 pt-3 pb-1.5 text-left">
-              <i class="pi text-[9px] text-slate-400 transition-transform duration-150" [ngClass]="chatsExpanded ? 'pi-chevron-down' : 'pi-chevron-right'"></i>
+            <button (click)="chatsExpanded = !chatsExpanded" class="w-full flex items-center gap-1.5 px-4 pt-3 pb-1.5 text-left">
+              <i class="pi text-[9px] text-slate-400" [ngClass]="chatsExpanded ? 'pi-chevron-down' : 'pi-chevron-right'"></i>
               <span class="field-label">{{ 'CHAT.CHATS' | translate }}</span>
             </button>
             <ng-container *ngIf="chatsExpanded">
-              <ng-container *ngFor="let contact of otherContacts" [ngTemplateOutlet]="contactRow" [ngTemplateOutletContext]="{ $implicit: contact }"></ng-container>
+              <ng-container *ngFor="let c of otherChats; trackBy: trackById" [ngTemplateOutlet]="convRow" [ngTemplateOutletContext]="{ $implicit: c }"></ng-container>
             </ng-container>
-          </div>
-
-          <div *ngIf="isLoadingMoreContacts" class="p-4 text-center text-xs text-slate-400">
-            <i class="pi pi-spin pi-spinner"></i>
-          </div>
+          </ng-container>
         </ng-container>
+
+        <!-- Teams tab -->
+        <ng-container *ngIf="!listLoading && tab === 'TEAMS'">
+          <div *ngIf="teams.length === 0" class="p-6 text-center text-xs text-slate-400">
+            <i class="pi pi-users text-2xl text-slate-300 mb-2 block"></i>
+            <p>{{ (searchQuery ? 'CHAT.NO_MATCH' : 'CHAT.TEAM.NONE') | translate }}</p>
+          </div>
+          <ng-container *ngFor="let c of teams; trackBy: trackById" [ngTemplateOutlet]="convRow" [ngTemplateOutletContext]="{ $implicit: c }"></ng-container>
+        </ng-container>
+
+        <!-- People tab -->
+        <ng-container *ngIf="!listLoading && tab === 'PEOPLE'">
+          <div *ngIf="people.length === 0" class="p-6 text-center text-xs text-slate-400">{{ (searchQuery ? 'CHAT.NO_MATCH' : 'CHAT.NO_COLLEAGUES') | translate }}</div>
+          <ng-container *ngIf="bankPeople.length">
+            <p class="field-label px-4 pt-3 pb-1.5">{{ (isPlatformUser ? 'CHAT.GROUP_BANK_PARTNERS' : 'CHAT.GROUP_BANK') | translate }}</p>
+            <ng-container *ngFor="let p of bankPeople; trackBy: trackById" [ngTemplateOutlet]="personRow" [ngTemplateOutletContext]="{ $implicit: p }"></ng-container>
+          </ng-container>
+          <ng-container *ngIf="platformPeople.length">
+            <p class="field-label px-4 pt-3 pb-1.5" data-testid="chat-group-platform">{{ (isPlatformUser ? 'CHAT.GROUP_PLATFORM_TEAM' : 'CHAT.GROUP_PLATFORM') | translate }}</p>
+            <p *ngIf="!isPlatformUser" class="px-4 pb-1.5 -mt-1 text-[11px] text-slate-400">{{ 'CHAT.GROUP_PLATFORM_HINT' | translate }}</p>
+            <ng-container *ngFor="let p of platformPeople; trackBy: trackById" [ngTemplateOutlet]="personRow" [ngTemplateOutletContext]="{ $implicit: p }"></ng-container>
+          </ng-container>
+        </ng-container>
+
+        <div *ngIf="listLoadingMore" class="p-4 text-center text-xs text-slate-400"><i class="pi pi-spin pi-spinner"></i></div>
       </div>
     </ng-container>
 
-    <!-- Shared contact-row template — used by both the Favorites and Chats groups above. -->
-    <ng-template #contactRow let-contact>
-      <div (click)="openThread(contact)" role="button" tabindex="0" (keydown.enter)="openThread(contact)"
+    <!-- Conversation row (Chats and Teams) -->
+    <ng-template #convRow let-c>
+      <div (click)="openConversation(c)" role="button" tabindex="0" (keydown.enter)="openConversation(c)" [attr.data-testid]="'chat-conv-row'" [attr.data-conv]="c.id"
            class="group w-full flex items-center gap-3 px-4 py-3 cursor-pointer hover:bg-slate-50 dark:hover:bg-slate-800/60 transition-colors text-left border-b border-slate-50 dark:border-slate-800/60">
         <div class="relative shrink-0">
-          <div class="w-10 h-10 rounded-full bg-primary-600 text-white text-sm font-bold flex items-center justify-center">
-            {{ initials(contact) }}
+          <div class="w-10 h-10 rounded-full text-white text-sm font-bold flex items-center justify-center"
+               [ngClass]="c.kind === 'TEAM' ? 'bg-indigo-600' : (c.other?.group === 'PLATFORM' ? 'bg-emerald-600' : 'bg-primary-600')">
+            <i *ngIf="c.kind === 'TEAM'" class="pi pi-users text-sm"></i>
+            <span *ngIf="c.kind !== 'TEAM'">{{ convInitials(c) }}</span>
           </div>
-          <span *ngIf="contact.unreadCount > 0"
+          <span *ngIf="c.unreadCount > 0"
                 class="absolute -top-1 -right-1 min-w-[18px] h-[18px] px-1 rounded-full bg-red-500 text-white text-[10px] font-bold flex items-center justify-center border-2 border-white dark:border-slate-900">
-            {{ contact.unreadCount > 99 ? '99+' : contact.unreadCount }}
+            {{ c.unreadCount > 99 ? '99+' : c.unreadCount }}
           </span>
         </div>
         <div class="min-w-0 flex-1">
           <div class="flex items-center justify-between gap-2">
-            <p class="text-sm font-semibold text-slate-800 dark:text-white truncate">{{ contactName(contact) }}</p>
-            <span *ngIf="contact.lastMessage" class="text-[10px] text-slate-400 shrink-0">{{ formatTime(contact.lastMessage.createdAt) }}</span>
+            <p class="text-sm font-semibold text-slate-800 dark:text-white truncate flex items-center gap-1.5">
+              <span class="truncate">{{ convTitle(c) }}</span>
+              <span *ngIf="c.kind !== 'TEAM' && c.other?.group === 'PLATFORM'" class="shrink-0 text-[9px] font-bold uppercase px-1.5 py-0.5 rounded bg-emerald-50 dark:bg-emerald-900/30 text-emerald-700 dark:text-emerald-300">{{ 'CHAT.SUPPORT_BADGE' | translate }}</span>
+              <span *ngIf="c.kind === 'TEAM'" class="shrink-0 text-[10px] font-normal text-slate-400">{{ c.memberCount }}</span>
+            </p>
+            <span class="text-[10px] text-slate-400 shrink-0">{{ formatTime(c.lastMessageAt) }}</span>
           </div>
-          <p class="text-xs truncate" [ngClass]="getDraftPreview(contact) ? 'text-red-500 dark:text-red-400' : 'text-slate-400'">
-            <span *ngIf="getDraftPreview(contact) as draftPreview" class="font-semibold">{{ 'CHAT.DRAFT_PREFIX' | translate }}</span>
-            {{ getDraftPreview(contact) || (contact.lastMessage ? (contact.lastMessage.message || ('CHAT.ATTACHMENT' | translate)) : ('CHAT.SAY_HELLO' | translate)) }}
+          <p class="text-xs truncate" [ngClass]="hasDraft(c) ? 'text-red-500 dark:text-red-400' : (c.unreadCount ? 'text-slate-700 dark:text-slate-200 font-medium' : 'text-slate-400')">
+            <span *ngIf="hasDraft(c)" class="font-semibold">{{ 'CHAT.DRAFT_PREFIX' | translate }}</span>
+            {{ preview(c) }}
           </p>
         </div>
-        <button type="button" (click)="toggleFavorite(contact, $event)"
-                [title]="isFavorite(contact) ? ('CHAT.UNFAVORITE' | translate) : ('CHAT.FAVORITE' | translate)"
+        <button *ngIf="c.kind === 'DIRECT'" type="button" (click)="toggleFavorite(c.other?.id, $event)"
+                [title]="isFavoritePerson(c.other?.id) ? ('CHAT.UNFAVORITE' | translate) : ('CHAT.FAVORITE' | translate)"
                 class="shrink-0 w-6 h-6 flex items-center justify-center transition-opacity"
-                [ngClass]="isFavorite(contact) ? 'opacity-100' : 'opacity-0 group-hover:opacity-100'">
-          <i class="pi text-xs" [ngClass]="isFavorite(contact) ? 'pi-star-fill text-amber-400' : 'pi-star text-slate-400 hover:text-amber-400'"></i>
+                [ngClass]="isFavoritePerson(c.other?.id) ? 'opacity-100' : 'opacity-0 group-hover:opacity-100'">
+          <i class="pi text-xs" [ngClass]="isFavoritePerson(c.other?.id) ? 'pi-star-fill text-amber-400' : 'pi-star text-slate-400 hover:text-amber-400'"></i>
         </button>
       </div>
     </ng-template>
 
-    <!-- ── THREAD VIEW ──────────────────────────────────────────────── -->
-    <ng-container *ngIf="view === 'thread' && !showCustomize">
-      <div #messagesContainer class="flex-1 min-h-0 overflow-y-auto modal-scrollbar p-4 space-y-3" [style.background]="activeBackgroundCss" (scroll)="onMessagesScroll($event)">
-        <div *ngIf="isLoadingOlderMessages" class="text-center text-xs text-slate-400 py-2">
-          <i class="pi pi-spin pi-spinner"></i>
+    <!-- Person row (People tab) -->
+    <ng-template #personRow let-p>
+      <div (click)="openPerson(p)" role="button" tabindex="0" (keydown.enter)="openPerson(p)" data-testid="chat-person-row" [attr.data-user]="p.id"
+           class="group w-full flex items-center gap-3 px-4 py-2.5 cursor-pointer hover:bg-slate-50 dark:hover:bg-slate-800/60 transition-colors text-left">
+        <div class="w-9 h-9 shrink-0 rounded-full text-white text-xs font-bold flex items-center justify-center"
+             [ngClass]="p.group === 'PLATFORM' ? 'bg-emerald-600' : 'bg-primary-600'">{{ personInitials(p) }}</div>
+        <div class="min-w-0 flex-1">
+          <p class="text-sm font-semibold text-slate-800 dark:text-white truncate">{{ personName(p) }}</p>
+          <p class="text-[11px] text-slate-400 truncate">{{ personSubtitle(p) }}</p>
         </div>
-        <div *ngIf="isLoadingMessages" class="text-center text-xs text-slate-400 py-6">
-          <i class="pi pi-spin pi-spinner"></i>
+        <button type="button" (click)="toggleFavorite(p.id, $event)"
+                [title]="isFavoritePerson(p.id) ? ('CHAT.UNFAVORITE' | translate) : ('CHAT.FAVORITE' | translate)"
+                class="shrink-0 w-6 h-6 flex items-center justify-center transition-opacity"
+                [ngClass]="isFavoritePerson(p.id) ? 'opacity-100' : 'opacity-0 group-hover:opacity-100'">
+          <i class="pi text-xs" [ngClass]="isFavoritePerson(p.id) ? 'pi-star-fill text-amber-400' : 'pi-star text-slate-400 hover:text-amber-400'"></i>
+        </button>
+        <i class="pi pi-comment text-xs text-slate-300 group-hover:text-primary-500 shrink-0"></i>
+      </div>
+    </ng-template>
+
+    <!-- People picker (new team / add members) -->
+    <ng-template #pickerTpl>
+      <div class="flex items-center gap-2 px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 focus-within:ring-2 focus-within:ring-primary-500/40">
+        <i class="pi pi-search text-slate-400 text-xs shrink-0"></i>
+        <input [(ngModel)]="pickSearch" (ngModelChange)="onPickSearch()" type="text" data-testid="chat-pick-search" [placeholder]="'CHAT.SEARCH_PEOPLE' | translate"
+               class="flex-1 min-w-0 !bg-transparent !border-0 !p-0 !shadow-none !ring-0 text-sm text-slate-700 dark:text-slate-200 focus:outline-none" />
+      </div>
+      <div *ngIf="picked.length" class="flex flex-wrap gap-1.5 mt-2">
+        <span *ngFor="let p of picked" class="inline-flex items-center gap-1 pl-2 pr-1 py-0.5 rounded-full text-[11px] font-semibold bg-primary-50 dark:bg-primary-900/30 text-primary-700 dark:text-primary-300">
+          {{ personName(p) }}
+          <button type="button" (click)="togglePick(p)" class="w-4 h-4 rounded-full hover:bg-primary-100 dark:hover:bg-primary-800 flex items-center justify-center"><i class="pi pi-times text-[8px]"></i></button>
+        </span>
+      </div>
+      <div class="mt-2 rounded-xl border border-slate-100 dark:border-slate-800 divide-y divide-slate-50 dark:divide-slate-800">
+        <div *ngIf="pickLoading" class="p-3 text-center text-xs text-slate-400"><i class="pi pi-spin pi-spinner"></i></div>
+        <ng-container *ngIf="!pickLoading">
+          <p *ngIf="pickResults.length === 0" class="p-3 text-center text-xs text-slate-400">{{ 'CHAT.NO_MATCH' | translate }}</p>
+          <label *ngFor="let p of pickResults; trackBy: trackById" data-testid="chat-pick-row" [attr.data-user]="p.id"
+                 class="flex items-center gap-3 px-3 py-2 cursor-pointer hover:bg-slate-50 dark:hover:bg-slate-800/60"
+                 [class.opacity-50]="memberIds.has(p.id) && view === 'addMembers'">
+            <input type="checkbox" class="accent-primary-600" [checked]="pickedIds.has(p.id) || (view === 'addMembers' && memberIds.has(p.id))"
+                   [disabled]="view === 'addMembers' && memberIds.has(p.id)" (change)="togglePick(p)" />
+            <div class="w-7 h-7 shrink-0 rounded-full text-white text-[10px] font-bold flex items-center justify-center"
+                 [ngClass]="p.group === 'PLATFORM' ? 'bg-emerald-600' : 'bg-primary-600'">{{ personInitials(p) }}</div>
+            <div class="min-w-0 flex-1">
+              <p class="text-sm text-slate-800 dark:text-white truncate">{{ personName(p) }}</p>
+              <p class="text-[10px] text-slate-400 truncate">{{ view === 'addMembers' && memberIds.has(p.id) ? ('CHAT.TEAM.ALREADY_IN' | translate) : personSubtitle(p) }}</p>
+            </div>
+          </label>
+        </ng-container>
+      </div>
+    </ng-template>
+
+    <!-- ── NEW TEAM ─────────────────────────────────────────────────── -->
+    <ng-container *ngIf="view === 'teamForm' && !showCustomize">
+      <div class="flex-1 min-h-0 overflow-y-auto modal-scrollbar p-4 space-y-4">
+        <div>
+          <label class="field-label block mb-1.5" for="chat-team-name">{{ 'CHAT.TEAM.NAME' | translate }} <span class="text-red-500">*</span></label>
+          <input id="chat-team-name" [(ngModel)]="teamName" maxlength="80" data-testid="chat-team-name" [placeholder]="'CHAT.TEAM.NAME_PLACEHOLDER' | translate"
+                 class="w-full px-3 py-2 text-sm rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-primary-500/40" />
         </div>
-        <div *ngIf="!isLoadingMessages && messages.length === 0" class="text-center text-xs text-slate-400 py-6">
-          {{ 'CHAT.NO_MESSAGES_YET' | translate }}
+        <div>
+          <label class="field-label block mb-1.5" for="chat-team-desc">{{ 'CHAT.TEAM.DESCRIPTION' | translate }}</label>
+          <input id="chat-team-desc" [(ngModel)]="teamDescription" maxlength="255" data-testid="chat-team-desc"
+                 class="w-full px-3 py-2 text-sm rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-primary-500/40" />
+        </div>
+        <div>
+          <p class="field-label mb-1">{{ 'CHAT.TEAM.MEMBERS' | translate }} <span class="text-red-500">*</span></p>
+          <p class="text-[11px] text-slate-400 mb-2">{{ (isPlatformUser ? 'CHAT.TEAM.WHO_PLATFORM' : 'CHAT.TEAM.WHO_BANK') | translate }}</p>
+          <ng-container [ngTemplateOutlet]="pickerTpl"></ng-container>
+        </div>
+      </div>
+      <div class="shrink-0 p-3 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between gap-2">
+        <p class="text-[11px] text-slate-400">{{ 'CHAT.TEAM.YOU_ORGANISE' | translate }}</p>
+        <button type="button" (click)="createTeam()" data-testid="chat-team-create" [disabled]="isSaving || teamName.trim().length < 2 || !picked.length"
+                class="px-4 py-2 rounded-xl bg-primary-600 hover:bg-primary-700 text-white text-sm font-semibold disabled:opacity-40">
+          <i *ngIf="isSaving" class="pi pi-spin pi-spinner text-xs mr-1"></i>{{ 'CHAT.TEAM.CREATE' | translate }}
+        </button>
+      </div>
+    </ng-container>
+
+    <!-- ── TEAM DETAILS ─────────────────────────────────────────────── -->
+    <ng-container *ngIf="view === 'teamInfo' && activeConv && !showCustomize">
+      <div class="flex-1 min-h-0 overflow-y-auto modal-scrollbar p-4 space-y-4" data-testid="chat-team-panel">
+        <div class="rounded-xl border border-slate-100 dark:border-slate-800 p-3">
+          <ng-container *ngIf="!renaming">
+            <div class="flex items-start justify-between gap-2">
+              <div class="min-w-0">
+                <p class="text-sm font-bold text-slate-800 dark:text-white break-words">{{ activeConv.name }}</p>
+                <p class="text-xs text-slate-500 mt-0.5 break-words">{{ activeConv.description || ('CHAT.TEAM.NO_DESCRIPTION' | translate) }}</p>
+              </div>
+              <button *ngIf="isOrganiser" type="button" (click)="startRename()" data-testid="chat-team-rename" [title]="'CHAT.TEAM.RENAME' | translate"
+                      class="shrink-0 w-7 h-7 rounded-lg flex items-center justify-center text-slate-400 hover:text-primary-600 hover:bg-slate-100 dark:hover:bg-slate-800">
+                <i class="pi pi-pencil text-xs"></i>
+              </button>
+            </div>
+          </ng-container>
+          <div *ngIf="renaming" class="space-y-2">
+            <input [(ngModel)]="renameDraft" maxlength="80" data-testid="chat-team-rename-input" [attr.aria-label]="'CHAT.TEAM.NAME' | translate"
+                   class="w-full px-3 py-2 text-sm rounded-lg border border-primary-300 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-primary-500/40" />
+            <input [(ngModel)]="renameDescDraft" maxlength="255" [placeholder]="'CHAT.TEAM.DESCRIPTION' | translate"
+                   class="w-full px-3 py-2 text-sm rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-primary-500/40" />
+            <div class="flex justify-end gap-2">
+              <button type="button" (click)="renaming = false" class="px-3 py-1.5 rounded-lg text-xs font-semibold text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800">{{ 'COMMON.CANCEL' | translate }}</button>
+              <button type="button" (click)="saveRename()" data-testid="chat-team-rename-save" [disabled]="isSaving || renameDraft.trim().length < 2"
+                      class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-primary-600 text-white disabled:opacity-40">{{ 'COMMON.SAVE' | translate }}</button>
+            </div>
+          </div>
         </div>
 
-        <ng-container *ngFor="let msg of messages; let i = index; trackBy: trackByMessageId">
-          <!-- Date separator — whenever the calendar day changes. -->
+        <div>
+          <div class="flex items-center justify-between mb-1.5">
+            <p class="field-label">{{ 'CHAT.TEAM.MEMBER_COUNT' | translate: { count: activeConv.memberCount } }}</p>
+            <button *ngIf="isOrganiser" type="button" (click)="startAddMembers()" data-testid="chat-team-add"
+                    class="text-xs font-semibold text-primary-600 hover:underline flex items-center gap-1"><i class="pi pi-user-plus text-[11px]"></i>{{ 'CHAT.TEAM.ADD_PEOPLE' | translate }}</button>
+          </div>
+          <div class="rounded-xl border border-slate-100 dark:border-slate-800 divide-y divide-slate-50 dark:divide-slate-800">
+            <div *ngFor="let m of activeConv.members || []; trackBy: trackById" class="group flex items-center gap-3 px-3 py-2" data-testid="chat-member-row" [attr.data-user]="m.id">
+              <div class="w-8 h-8 shrink-0 rounded-full text-white text-[10px] font-bold flex items-center justify-center"
+                   [ngClass]="m.group === 'PLATFORM' ? 'bg-emerald-600' : 'bg-primary-600'">{{ personInitials(m) }}</div>
+              <div class="min-w-0 flex-1">
+                <p class="text-sm text-slate-800 dark:text-white truncate">
+                  {{ personName(m) }}<span *ngIf="m.id === currentUserId" class="text-slate-400"> ({{ 'CHAT.YOU' | translate }})</span>
+                </p>
+                <p class="text-[10px] text-slate-400 truncate">{{ personSubtitle(m) }}</p>
+              </div>
+              <span *ngIf="m.memberRole === 'OWNER'" class="shrink-0 text-[9px] font-bold uppercase px-1.5 py-0.5 rounded bg-amber-50 dark:bg-amber-900/30 text-amber-700 dark:text-amber-300" data-testid="chat-organiser-badge">{{ 'CHAT.TEAM.ORGANISER' | translate }}</span>
+              <ng-container *ngIf="isOrganiser && m.id !== currentUserId">
+                <button type="button" (click)="askConfirm('OWNER', m)" [title]="'CHAT.TEAM.MAKE_ORGANISER' | translate" data-testid="chat-member-owner"
+                        class="shrink-0 w-7 h-7 rounded-lg flex items-center justify-center text-slate-300 hover:text-amber-500 hover:bg-slate-100 dark:hover:bg-slate-800">
+                  <i class="pi pi-crown text-xs"></i>
+                </button>
+                <button type="button" (click)="askConfirm('REMOVE', m)" [title]="'CHAT.TEAM.REMOVE' | translate" data-testid="chat-member-remove"
+                        class="shrink-0 w-7 h-7 rounded-lg flex items-center justify-center text-slate-300 hover:text-red-500 hover:bg-slate-100 dark:hover:bg-slate-800">
+                  <i class="pi pi-user-minus text-xs"></i>
+                </button>
+              </ng-container>
+            </div>
+          </div>
+          <p *ngIf="!isOrganiser" class="text-[11px] text-slate-400 mt-2">{{ 'CHAT.TEAM.ONLY_ORGANISER_HINT' | translate }}</p>
+        </div>
+
+        <!-- Confirm box -->
+        <div *ngIf="confirmAction" data-testid="chat-confirm" class="rounded-xl border p-3 space-y-3"
+             [ngClass]="confirmAction.kind === 'OWNER' ? 'border-amber-200 bg-amber-50 dark:bg-amber-900/20 dark:border-amber-800' : 'border-red-200 bg-red-50 dark:bg-red-900/20 dark:border-red-800'">
+          <p class="text-xs text-slate-700 dark:text-slate-200">{{ confirmText() }}</p>
+          <div class="flex justify-end gap-2">
+            <button type="button" (click)="cancelConfirm()" class="px-3 py-1.5 rounded-lg text-xs font-semibold text-slate-600 hover:bg-white/60 dark:hover:bg-slate-800">{{ 'COMMON.CANCEL' | translate }}</button>
+            <button type="button" (click)="doConfirm()" data-testid="chat-confirm-yes" [disabled]="isSaving"
+                    class="px-3 py-1.5 rounded-lg text-xs font-semibold text-white disabled:opacity-40"
+                    [ngClass]="confirmAction.kind === 'OWNER' ? 'bg-amber-600 hover:bg-amber-700' : 'bg-red-600 hover:bg-red-700'">
+              {{ ('CHAT.TEAM.CONFIRM_' + confirmAction.kind) | translate }}
+            </button>
+          </div>
+        </div>
+
+        <div *ngIf="!confirmAction" class="flex flex-col gap-2 pt-2 border-t border-slate-100 dark:border-slate-800">
+          <button type="button" (click)="askConfirm('LEAVE')" data-testid="chat-team-leave"
+                  class="w-full px-3 py-2 rounded-xl text-sm font-semibold text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 flex items-center justify-center gap-2">
+            <i class="pi pi-sign-out text-xs"></i>{{ 'CHAT.TEAM.LEAVE' | translate }}
+          </button>
+          <button *ngIf="isOrganiser" type="button" (click)="askConfirm('DELETE')" data-testid="chat-team-delete"
+                  class="w-full px-3 py-2 rounded-xl text-sm font-semibold text-red-600 border border-red-200 dark:border-red-800 hover:bg-red-50 dark:hover:bg-red-900/20 flex items-center justify-center gap-2">
+            <i class="pi pi-trash text-xs"></i>{{ 'CHAT.TEAM.DELETE' | translate }}
+          </button>
+        </div>
+      </div>
+    </ng-container>
+
+    <!-- ── ADD MEMBERS ──────────────────────────────────────────────── -->
+    <ng-container *ngIf="view === 'addMembers' && activeConv && !showCustomize">
+      <div class="flex-1 min-h-0 overflow-y-auto modal-scrollbar p-4">
+        <p class="text-[11px] text-slate-400 mb-2">{{ (isPlatformUser || !activeConv.bankId ? 'CHAT.TEAM.WHO_PLATFORM' : 'CHAT.TEAM.WHO_BANK') | translate }}</p>
+        <ng-container [ngTemplateOutlet]="pickerTpl"></ng-container>
+      </div>
+      <div class="shrink-0 p-3 border-t border-slate-100 dark:border-slate-800 flex justify-end">
+        <button type="button" (click)="saveAddMembers()" data-testid="chat-add-save" [disabled]="isSaving || !picked.length"
+                class="px-4 py-2 rounded-xl bg-primary-600 hover:bg-primary-700 text-white text-sm font-semibold disabled:opacity-40">
+          {{ 'CHAT.TEAM.ADD_COUNT' | translate: { count: picked.length } }}
+        </button>
+      </div>
+    </ng-container>
+
+    <!-- ── FORWARD ──────────────────────────────────────────────────── -->
+    <ng-container *ngIf="view === 'forward' && forwardMessage && !showCustomize">
+      <div class="shrink-0 p-3 border-b border-slate-100 dark:border-slate-800 space-y-2">
+        <div class="px-3 py-2 rounded-lg bg-slate-50 dark:bg-slate-800 border-l-4 border-primary-400 text-xs text-slate-600 dark:text-slate-300">
+          <p class="font-semibold text-slate-500 mb-0.5">{{ forwardMessage.senderName }}</p>
+          <p class="line-clamp-2">{{ forwardMessage.message || ('CHAT.ATTACHMENT' | translate) }}</p>
+        </div>
+        <div class="flex items-center gap-2 px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 focus-within:ring-2 focus-within:ring-primary-500/40">
+          <i class="pi pi-search text-slate-400 text-xs shrink-0"></i>
+          <input [(ngModel)]="forwardSearch" (ngModelChange)="onForwardSearch()" type="text" data-testid="chat-forward-search" [placeholder]="'CHAT.SEARCH_CHATS' | translate"
+                 class="flex-1 min-w-0 !bg-transparent !border-0 !p-0 !shadow-none !ring-0 text-sm text-slate-700 dark:text-slate-200 focus:outline-none" />
+        </div>
+      </div>
+      <div class="flex-1 min-h-0 overflow-y-auto modal-scrollbar">
+        <p *ngIf="forwardTargets.length" class="field-label px-4 pt-3 pb-1.5">{{ 'CHAT.RECENT_CHATS' | translate }}</p>
+        <label *ngFor="let c of forwardTargets; trackBy: trackById" data-testid="chat-forward-row" class="flex items-center gap-3 px-4 py-2 cursor-pointer hover:bg-slate-50 dark:hover:bg-slate-800/60">
+          <input type="checkbox" class="accent-primary-600" [checked]="forwardSelected.has('c:' + c.id)" (change)="toggleForward('c:' + c.id)"
+                 [disabled]="!forwardSelected.has('c:' + c.id) && forwardSelected.size >= forwardMax" />
+          <div class="w-8 h-8 shrink-0 rounded-full text-white text-[10px] font-bold flex items-center justify-center"
+               [ngClass]="c.kind === 'TEAM' ? 'bg-indigo-600' : (c.other?.group === 'PLATFORM' ? 'bg-emerald-600' : 'bg-primary-600')">
+            <i *ngIf="c.kind === 'TEAM'" class="pi pi-users text-[10px]"></i><span *ngIf="c.kind !== 'TEAM'">{{ convInitials(c) }}</span>
+          </div>
+          <span class="text-sm text-slate-800 dark:text-white truncate">{{ convTitle(c) }}</span>
+        </label>
+        <p *ngIf="forwardPeople.length" class="field-label px-4 pt-3 pb-1.5">{{ 'CHAT.TABS.PEOPLE' | translate }}</p>
+        <label *ngFor="let p of forwardPeople; trackBy: trackById" data-testid="chat-forward-person" class="flex items-center gap-3 px-4 py-2 cursor-pointer hover:bg-slate-50 dark:hover:bg-slate-800/60">
+          <input type="checkbox" class="accent-primary-600" [checked]="forwardSelected.has('u:' + p.id)" (change)="toggleForward('u:' + p.id)"
+                 [disabled]="!forwardSelected.has('u:' + p.id) && forwardSelected.size >= forwardMax" />
+          <div class="w-8 h-8 shrink-0 rounded-full text-white text-[10px] font-bold flex items-center justify-center"
+               [ngClass]="p.group === 'PLATFORM' ? 'bg-emerald-600' : 'bg-primary-600'">{{ personInitials(p) }}</div>
+          <div class="min-w-0">
+            <p class="text-sm text-slate-800 dark:text-white truncate">{{ personName(p) }}</p>
+            <p class="text-[10px] text-slate-400 truncate">{{ personSubtitle(p) }}</p>
+          </div>
+        </label>
+        <p *ngIf="!forwardTargets.length && !forwardPeople.length" class="p-6 text-center text-xs text-slate-400">{{ 'CHAT.NO_MATCH' | translate }}</p>
+      </div>
+      <div class="shrink-0 p-3 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between gap-2">
+        <p class="text-[11px] text-slate-400">{{ 'CHAT.FORWARD_PICKED' | translate: { count: forwardSelected.size, max: forwardMax } }}</p>
+        <button type="button" (click)="sendForward()" data-testid="chat-forward-send" [disabled]="isSaving || !forwardSelected.size"
+                class="px-4 py-2 rounded-xl bg-primary-600 hover:bg-primary-700 text-white text-sm font-semibold disabled:opacity-40 flex items-center gap-1.5">
+          <i class="pi" [ngClass]="isSaving ? 'pi-spin pi-spinner' : 'pi-send'"></i>{{ 'CHAT.FORWARD' | translate }}
+        </button>
+      </div>
+    </ng-container>
+
+    <!-- ── THREAD ───────────────────────────────────────────────────── -->
+    <ng-container *ngIf="view === 'thread' && !showCustomize">
+      <div #messagesContainer class="flex-1 min-h-0 overflow-y-auto modal-scrollbar p-4" [style.background]="activeBackgroundCss" (scroll)="onMessagesScroll($event)" data-testid="chat-messages">
+        <div *ngIf="isLoadingOlderMessages" class="text-center text-xs text-slate-400 py-2"><i class="pi pi-spin pi-spinner"></i></div>
+        <div *ngIf="isLoadingMessages" class="text-center text-xs text-slate-400 py-6"><i class="pi pi-spin pi-spinner"></i></div>
+        <div *ngIf="!isLoadingMessages && messages.length === 0" class="text-center text-xs text-slate-400 py-6">{{ 'CHAT.NO_MESSAGES_YET' | translate }}</div>
+
+        <ng-container *ngFor="let msg of messages; let i = index; trackBy: trackById">
           <div *ngIf="isNewDay(i)" class="flex items-center justify-center my-3 first:mt-0">
             <span class="text-[10px] font-bold text-slate-400 dark:text-slate-500 bg-slate-100 dark:bg-slate-800/80 px-3 py-1 rounded-full uppercase tracking-wide">
               <ng-container [ngSwitch]="dateSeparatorLabel(msg.createdAt)">
@@ -229,59 +495,56 @@
             </span>
           </div>
 
-          <div class="group/msg flex items-end gap-1.5"
-               [ngClass]="[msg.senderId === currentUserId ? 'justify-end' : 'justify-start', isFirstInGroup(i) ? 'mt-3' : 'mt-0.5']">
-            <!-- Avatar — received messages only, shown once per consecutive run, bottom-aligned. -->
-            <div *ngIf="msg.senderId !== currentUserId" class="w-6 h-6 shrink-0 rounded-full bg-primary-600 text-white text-[9px] font-bold flex items-center justify-center"
-                 [ngClass]="isLastInGroup(i) ? '' : 'invisible'">
-              {{ initials(activeContact) }}
-            </div>
+          <!-- Team notice -->
+          <div *ngIf="msg.eventType" class="flex justify-center my-2" data-testid="chat-event">
+            <span class="text-[11px] text-slate-500 dark:text-slate-400 bg-white/70 dark:bg-slate-800/70 px-3 py-1 rounded-full border border-slate-100 dark:border-slate-700 text-center">
+              {{ eventText(msg) }} · {{ formatClock(msg.createdAt) }}
+            </span>
+          </div>
 
-            <!-- Edit / delete actions — my own messages only, revealed on hover. -->
-            <div *ngIf="canModify(msg) && editingMessageId !== msg.id"
-                 class="self-center flex items-center gap-0.5 opacity-0 group-hover/msg:opacity-100 transition-opacity">
-              <button type="button" (click)="startEdit(msg)" [title]="'COMMON.EDIT' | translate"
-                      class="w-6 h-6 rounded-full flex items-center justify-center text-slate-400 hover:text-primary-600 hover:bg-slate-100 dark:hover:bg-slate-800">
-                <i class="pi pi-pencil text-[11px]"></i>
-              </button>
-              <button type="button" (click)="deleteMessage(msg)" [title]="'COMMON.DELETE' | translate"
-                      class="w-6 h-6 rounded-full flex items-center justify-center text-slate-400 hover:text-red-500 hover:bg-slate-100 dark:hover:bg-slate-800">
-                <i class="pi pi-trash text-[11px]"></i>
-              </button>
-            </div>
+          <div *ngIf="!msg.eventType" [id]="'chat-msg-' + msg.id" data-testid="chat-msg" [attr.data-msg]="msg.id"
+               class="group/msg flex items-end gap-1.5 rounded-2xl transition-shadow"
+               [ngClass]="[isMine(msg) ? 'justify-end' : 'justify-start', isFirstInGroup(i) ? 'mt-3' : 'mt-0.5']">
+            <div *ngIf="!isMine(msg)" class="w-6 h-6 shrink-0 rounded-full bg-primary-600 text-white text-[9px] font-bold flex items-center justify-center"
+                 [ngClass]="isLastInGroup(i) ? '' : 'invisible'">{{ initialsOf(msg.senderName) }}</div>
 
-            <div class="max-w-[75%] flex flex-col" [ngClass]="msg.senderId === currentUserId ? 'items-end' : 'items-start'">
-              <!-- Inline edit mode -->
+            <!-- Actions on hover (left of my bubbles) -->
+            <ng-container *ngIf="isMine(msg) && editingMessageId !== msg.id && !msg.isDeleted" [ngTemplateOutlet]="msgActions" [ngTemplateOutletContext]="{ $implicit: msg }"></ng-container>
+
+            <div class="max-w-[75%] flex flex-col" [ngClass]="isMine(msg) ? 'items-end' : 'items-start'">
+              <p *ngIf="isTeam && !isMine(msg) && isFirstInGroup(i)" class="text-[10px] font-semibold text-slate-500 dark:text-slate-400 px-1 mb-0.5">{{ msg.senderName }}</p>
+
+              <!-- Inline edit -->
               <div *ngIf="editingMessageId === msg.id" class="w-full min-w-[220px] flex items-end gap-1.5">
-                <textarea [(ngModel)]="editDraft" rows="1" (keydown.enter)="$event.preventDefault(); saveEdit()" (keydown.escape)="cancelEdit()"
+                <textarea [(ngModel)]="editDraft" rows="1" data-testid="chat-edit-input" (keydown.enter)="$event.preventDefault(); saveEdit()" (keydown.escape)="cancelEdit()"
                           class="flex-1 resize-none px-3 py-2 text-sm rounded-xl border border-primary-400 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-primary-500/40 max-h-24"></textarea>
                 <button type="button" (click)="cancelEdit()" [title]="'COMMON.CANCEL' | translate"
-                        class="w-8 h-8 shrink-0 rounded-full flex items-center justify-center text-slate-400 hover:text-red-500 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors">
-                  <i class="pi pi-times text-xs"></i>
-                </button>
-                <button type="button" (click)="saveEdit()" [disabled]="!editDraft.trim()" [title]="'COMMON.SAVE' | translate"
-                        class="w-8 h-8 shrink-0 rounded-full bg-primary-600 text-white flex items-center justify-center disabled:opacity-40 hover:bg-primary-700 transition-colors">
-                  <i class="pi pi-send text-xs"></i>
-                </button>
+                        class="w-8 h-8 shrink-0 rounded-full flex items-center justify-center text-slate-400 hover:text-red-500 hover:bg-slate-100 dark:hover:bg-slate-800"><i class="pi pi-times text-xs"></i></button>
+                <button type="button" (click)="saveEdit()" data-testid="chat-edit-save" [disabled]="!editDraft.trim()" [title]="'COMMON.SAVE' | translate"
+                        class="w-8 h-8 shrink-0 rounded-full bg-primary-600 text-white flex items-center justify-center disabled:opacity-40 hover:bg-primary-700"><i class="pi pi-check text-xs"></i></button>
               </div>
 
-              <!-- Normal bubble -->
               <ng-container *ngIf="editingMessageId !== msg.id">
                 <div *ngIf="msg.isDeleted" class="px-3 py-2 text-sm italic flex items-center gap-1.5 shadow-sm"
-                     [ngClass]="[bubbleCornerClass(i, msg.senderId === currentUserId),
-                       msg.senderId === currentUserId ? 'bg-primary-600/40 text-white/80' : 'bg-slate-100 dark:bg-slate-800 text-slate-400']">
+                     [ngClass]="[bubbleCornerClass(i, isMine(msg)), isMine(msg) ? 'bg-primary-600/40 text-white/80' : 'bg-slate-100 dark:bg-slate-800 text-slate-400']">
                   <i class="pi pi-ban text-[11px]"></i>{{ 'CHAT.MESSAGE_DELETED' | translate }}
                 </div>
-                <div *ngIf="!msg.isDeleted" class="px-3 py-2 text-sm break-words shadow-sm transition-transform"
-                     [ngClass]="[bubbleCornerClass(i, msg.senderId === currentUserId),
-                       msg.senderId === currentUserId
-                         ? 'bg-primary-600 text-white'
-                         : 'bg-white dark:bg-slate-800 text-slate-800 dark:text-slate-100 border border-slate-100 dark:border-slate-700']">
-                  <p *ngIf="msg.message" class="leading-relaxed">{{ msg.message }}</p>
+                <div *ngIf="!msg.isDeleted" class="px-3 py-2 text-sm break-words shadow-sm"
+                     [ngClass]="[bubbleCornerClass(i, isMine(msg)), isMine(msg) ? 'bg-primary-600 text-white' : 'bg-white dark:bg-slate-800 text-slate-800 dark:text-slate-100 border border-slate-100 dark:border-slate-700']">
+                  <p *ngIf="msg.forwarded" class="text-[10px] italic mb-1 flex items-center gap-1" [ngClass]="isMine(msg) ? 'text-white/70' : 'text-slate-400'" data-testid="chat-forwarded-label">
+                    <i class="pi pi-reply text-[9px] -scale-x-100"></i>{{ 'CHAT.FORWARDED' | translate }}
+                  </p>
+                  <button *ngIf="msg.replyTo" type="button" (click)="jumpTo(msg.replyTo.id)" data-testid="chat-reply-quote"
+                          class="w-full text-left mb-1.5 px-2 py-1 rounded-lg border-l-4 text-xs"
+                          [ngClass]="isMine(msg) ? 'bg-white/15 border-white/60 text-white/90' : 'bg-slate-50 dark:bg-slate-900/50 border-primary-400 text-slate-600 dark:text-slate-300'">
+                    <span class="block font-semibold">{{ msg.replyTo.senderId === currentUserId ? ('CHAT.YOU' | translate) : msg.replyTo.senderName }}</span>
+                    <span class="block truncate">{{ msg.replyTo.isDeleted ? ('CHAT.MESSAGE_DELETED' | translate) : (msg.replyTo.message || ('CHAT.ATTACHMENT' | translate)) }}</span>
+                  </button>
+                  <p *ngIf="msg.message" class="leading-relaxed whitespace-pre-wrap">{{ msg.message }}</p>
                   <div *ngIf="msg.attachments.length" class="flex flex-col gap-1.5" [ngClass]="msg.message ? 'mt-1.5' : ''">
                     <a *ngFor="let a of msg.attachments" [appDocOpen]="a"
                        class="flex items-center gap-1.5 px-2 py-1 rounded-lg bg-black/10 dark:bg-white/10 text-xs hover:bg-black/20 dark:hover:bg-white/20 transition-colors">
-                      <img *ngIf="a.mimeType.startsWith('image/')" [appDocSrc]="a" class="w-6 h-6 rounded object-cover shrink-0" />
+                      <img *ngIf="a.mimeType.startsWith('image/')" [appDocSrc]="a" class="w-6 h-6 rounded object-cover shrink-0" alt="" />
                       <i *ngIf="!a.mimeType.startsWith('image/')" class="pi pi-file-pdf shrink-0"></i>
                       <span class="truncate max-w-[140px]">{{ a.filename }}</span>
                     </a>
@@ -291,37 +554,69 @@
 
               <div *ngIf="isLastInGroup(i)" class="flex items-center gap-1 mt-0.5 px-1">
                 <span *ngIf="msg.editedAt && !msg.isDeleted" class="text-[10px] text-slate-400 italic">{{ 'CHAT.EDITED' | translate }}</span>
-                <span class="text-[10px] text-slate-400">{{ formatTime(msg.createdAt) }}</span>
-                <i *ngIf="msg.senderId === currentUserId && !msg.isDeleted" class="pi text-[10px]"
+                <span class="text-[10px] text-slate-400">{{ formatClock(msg.createdAt) }}</span>
+                <i *ngIf="isMine(msg) && !msg.isDeleted && !isTeam" class="pi text-[10px]"
                    [ngClass]="msg.readAt ? 'pi-check-circle text-sky-400' : 'pi-check text-slate-300'"></i>
               </div>
             </div>
+
+            <!-- Actions on hover (right of others' bubbles) -->
+            <ng-container *ngIf="!isMine(msg) && !msg.isDeleted" [ngTemplateOutlet]="msgActions" [ngTemplateOutletContext]="{ $implicit: msg }"></ng-container>
           </div>
         </ng-container>
       </div>
 
       <!-- Attachment picker (collapsible) -->
       <div *ngIf="showAttachmentPicker" class="shrink-0 p-3 border-t border-slate-100 dark:border-slate-800">
-        <app-attachment-picker context="chat" [attachments]="pendingAttachments"
-                                (attachmentsChange)="onAttachmentsChange($event)"
-                                [placeholder]="'CHAT.DROP_FILE' | translate"></app-attachment-picker>
+        <app-attachment-picker context="chat" [attachments]="pendingAttachments" (attachmentsChange)="onAttachmentsChange($event)"
+                               [placeholder]="'CHAT.DROP_FILE' | translate"></app-attachment-picker>
+      </div>
+
+      <!-- Replying to -->
+      <div *ngIf="replyTo" data-testid="chat-replying" class="shrink-0 mx-3 mt-2 px-3 py-2 rounded-lg bg-slate-50 dark:bg-slate-800 border-l-4 border-primary-500 flex items-start gap-2">
+        <div class="min-w-0 flex-1 text-xs">
+          <p class="font-semibold text-primary-700 dark:text-primary-300">{{ 'CHAT.REPLYING_TO' | translate: { name: isMine(replyTo) ? ('CHAT.YOU' | translate) : replyTo.senderName } }}</p>
+          <p class="text-slate-500 truncate">{{ replyTo.message || ('CHAT.ATTACHMENT' | translate) }}</p>
+        </div>
+        <button type="button" (click)="cancelReply()" [title]="'COMMON.CANCEL' | translate" class="shrink-0 text-slate-400 hover:text-red-500"><i class="pi pi-times text-xs"></i></button>
       </div>
 
       <!-- Composer -->
-      <div class="shrink-0 p-3 border-t border-slate-100 dark:border-slate-800 flex items-end gap-2">
-        <button (click)="showAttachmentPicker = !showAttachmentPicker"
+      <div class="shrink-0 p-3 border-t border-slate-100 dark:border-slate-800 flex items-end gap-2" [class.border-t-0]="replyTo">
+        <button (click)="showAttachmentPicker = !showAttachmentPicker" [title]="'CHAT.ATTACH' | translate"
                 class="w-9 h-9 shrink-0 rounded-full flex items-center justify-center transition-colors"
                 [ngClass]="showAttachmentPicker ? 'bg-primary-100 dark:bg-primary-900/30 text-primary-600' : 'text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800'">
           <i class="pi pi-paperclip text-sm"></i>
         </button>
-        <textarea [(ngModel)]="draft" (ngModelChange)="onDraftInput()" rows="1" (keydown)="onComposerKeydown($event)"
+        <textarea [(ngModel)]="draft" (ngModelChange)="onDraftInput()" rows="1" (keydown)="onComposerKeydown($event)" data-testid="chat-composer"
                   [placeholder]="'CHAT.TYPE_MESSAGE' | translate"
                   class="flex-1 resize-none px-3 py-2 text-sm rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-700 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-primary-500/40 max-h-24"></textarea>
-        <button (click)="send()" [disabled]="isSending || (!draft.trim() && !pendingAttachments.length)"
+        <button (click)="send()" data-testid="chat-send" [disabled]="isSending || (!draft.trim() && !pendingAttachments.length)" [title]="'CHAT.SEND' | translate"
                 class="w-9 h-9 shrink-0 rounded-full bg-primary-600 text-white flex items-center justify-center disabled:opacity-40 hover:bg-primary-700 transition-colors">
           <i class="pi" [ngClass]="isSending ? 'pi-spin pi-spinner' : 'pi-send'"></i>
         </button>
       </div>
     </ng-container>
+
+    <!-- Hover actions for one message -->
+    <ng-template #msgActions let-msg>
+      <div class="self-center flex items-center gap-0.5 group-hover/msg:opacity-100 focus-within:opacity-100 transition-opacity" [ngClass]="deletingId === msg.id ? 'opacity-100' : 'opacity-0'" data-testid="chat-msg-actions">
+        <button type="button" (click)="startReply(msg)" [title]="'CHAT.REPLY' | translate" data-testid="chat-act-reply"
+                class="w-6 h-6 rounded-full flex items-center justify-center text-slate-400 hover:text-primary-600 hover:bg-slate-100 dark:hover:bg-slate-800"><i class="pi pi-reply text-[11px]"></i></button>
+        <button type="button" (click)="startForward(msg)" [title]="'CHAT.FORWARD' | translate" data-testid="chat-act-forward"
+                class="w-6 h-6 rounded-full flex items-center justify-center text-slate-400 hover:text-primary-600 hover:bg-slate-100 dark:hover:bg-slate-800"><i class="pi pi-share-alt text-[11px]"></i></button>
+        <ng-container *ngIf="canModify(msg) && deletingId !== msg.id">
+          <button type="button" (click)="startEdit(msg)" [title]="'COMMON.EDIT' | translate" data-testid="chat-act-edit"
+                  class="w-6 h-6 rounded-full flex items-center justify-center text-slate-400 hover:text-primary-600 hover:bg-slate-100 dark:hover:bg-slate-800"><i class="pi pi-pencil text-[11px]"></i></button>
+          <button type="button" (click)="askDelete(msg)" [title]="'COMMON.DELETE' | translate" data-testid="chat-act-delete"
+                  class="w-6 h-6 rounded-full flex items-center justify-center text-slate-400 hover:text-red-500 hover:bg-slate-100 dark:hover:bg-slate-800"><i class="pi pi-trash text-[11px]"></i></button>
+        </ng-container>
+        <span *ngIf="deletingId === msg.id" class="flex items-center gap-1 text-[11px] bg-white dark:bg-slate-800 border border-red-200 dark:border-red-800 rounded-full pl-2 pr-1 py-0.5 shadow-sm">
+          <span class="text-red-600 font-semibold">{{ 'CHAT.DELETE_ASK' | translate }}</span>
+          <button type="button" (click)="deleteMessage(msg)" data-testid="chat-delete-yes" class="px-1.5 rounded-full bg-red-600 text-white font-semibold">{{ 'COMMON.YES' | translate }}</button>
+          <button type="button" (click)="deletingId = null" class="px-1.5 rounded-full text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-700">{{ 'COMMON.NO' | translate }}</button>
+        </span>
+      </div>
+    </ng-template>
   </div>
 </ng-container>

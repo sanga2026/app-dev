@@ -127,9 +127,9 @@ const MESSAGES: {
   { code: 'PROMOTIONS.UPDATE_FAILED', category: 'PROMOTIONS',
     texts: { en: 'Failed to update promotion.', kn: 'ಪ್ರಚಾರವನ್ನು ನವೀಕರಿಸಲು ವಿಫಲವಾಗಿದೆ.' } },
   { code: 'PROMOTIONS.ACTIVATED', category: 'PROMOTIONS',
-    texts: { en: "Promotion '{name}' is now active.", kn: "ಪ್ರಚಾರ '{name}' ಈಗ ಸಕ್ರಿಯವಾಗಿದೆ." } },
+    texts: { en: "Offer '{name}' is now switched on.", kn: "ಆಫರ್ '{name}' ಈಗ ಸಕ್ರಿಯವಾಗಿದೆ." } },
   { code: 'PROMOTIONS.DISABLED', category: 'PROMOTIONS',
-    texts: { en: "Promotion '{name}' is now disabled.", kn: "ಪ್ರಚಾರ '{name}' ಈಗ ನಿಷ್ಕ್ರಿಯಗೊಂಡಿದೆ." } },
+    texts: { en: "Offer '{name}' is now switched off.", kn: "ಆಫರ್ '{name}' ಈಗ ನಿಷ್ಕ್ರಿಯಗೊಂಡಿದೆ." } },
   { code: 'PROMOTIONS.CODE_NOT_VALID', category: 'PROMOTIONS',
     texts: { en: "Promotion code '{code}' is not valid for this billing cycle right now.", kn: "ಪ್ರಚಾರ ಕೋಡ್ '{code}' ಪ್ರಸ್ತುತ ಈ ಬಿಲ್ಲಿಂಗ್ ಚಕ್ರಕ್ಕೆ ಮಾನ್ಯವಾಗಿಲ್ಲ." } },
 

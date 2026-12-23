@@ -1090,6 +1090,19 @@
         </div>
       </div>
 
+      <!-- The bank's own custom fields: loan fields live on the loan
+           application, account fields on the account itself. -->
+      <app-custom-fields-panel *ngIf="account.loanApplicationId && loanCustomLoaded" entityType="LOAN" [bankId]="account.bankId"
+                               [values]="loanCustomFields"
+                               [saveUrl]="'/maker-checker/application/' + account.loanApplicationId + '/custom-fields'"
+                               [canEdit]="authService.hasPermission('loans', 'update')"
+                               (saved)="loanCustomFields = $event"></app-custom-fields-panel>
+      <app-custom-fields-panel *ngIf="!account.loanApplicationId" entityType="ACCOUNT" [bankId]="account.bankId"
+                               [values]="account.customFields"
+                               [saveUrl]="'/banks/' + bankId + '/branches/' + branchId + '/customers/' + account.customerId + '/accounts/' + accountId + '/custom-fields'"
+                               [canEdit]="account.status !== 'CLOSED' && authService.hasPermission('accounting', 'update')"
+                               (saved)="account.customFields = $event"></app-custom-fields-panel>
+
       <!-- Guarantors/surety — see LoanGuarantorEntity's own doc comment.
            Shown for every loan account, even one with none on file yet (a
            legacy loan predating this feature), so staff always have a way

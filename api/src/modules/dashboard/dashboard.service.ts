@@ -71,6 +71,38 @@ export interface RangeCfg {
   dateParams: string[];
 }
 
+/**
+ * The period's first and last calendar day as SQL (uses cfg.dateParams),
+ * for DATE columns such as valueDate and entryDate. A custom range arrives
+ * as UTC midnight / UTC end-of-day (see resolveRangeCfg), so its days are
+ * read in UTC — in IST the "to" bound (23:59:59Z) is already the next
+ * morning. Presets are instants of local time (midnight today, NOW()) and
+ * are read locally. The cash table and the deposit flow both use this, so
+ * "1W" covers the same days in both.
+ */
+export function periodDays(cfg: RangeCfg): { start: string; end: string } {
+  const custom = cfg.dateParams.length === 2;
+  const asDay = (sql: string) => (custom ? `((${sql}) AT TIME ZONE 'UTC')::date` : `(${sql})::date`);
+  return { start: asDay(cfg.startSql), end: asDay(cfg.endSql) };
+}
+
+/**
+ * How each passbook entry of a deposit account counts in the deposit flow.
+ * Shared by balanceSummary() and the drill-down lists so the tiles and the
+ * lists behind them always agree. Older interest postings carry no
+ * interestComponent, so the note is checked too.
+ */
+// Every test is NULL-safe: an entry with no note or channel must still land
+// in exactly one bucket ("NOT (NULL ILIKE …)" is NULL, which drops the row).
+const NOTE = `COALESCE(t.note, '')`;
+const CHANNEL = `COALESCE(t.channel::text, '')`;
+export const FLOW_IS_INTEREST = `(t."interestComponent" IS NOT NULL OR ${NOTE} ILIKE 'Interest credited%' OR ${NOTE} ILIKE 'Interest reversed%' OR ${NOTE} ILIKE 'Premature closure interest%')`;
+const FLOW_LOAN_NOTE = `(${CHANNEL} = 'SYSTEM' AND ${NOTE} ILIKE 'Loan disburs%')`;
+export const FLOW_IS_LOAN_IN = `(t.type = 'CREDIT' AND ${FLOW_LOAN_NOTE} AND NOT ${FLOW_IS_INTEREST})`;
+export const FLOW_IS_DEPOSITED = `(t.type = 'CREDIT' AND NOT ${FLOW_IS_INTEREST} AND NOT ${FLOW_LOAN_NOTE})`;
+export const FLOW_IS_WITHDRAWN = `(t.type = 'DEBIT' AND ${CHANNEL} <> 'SYSTEM' AND NOT ${FLOW_IS_INTEREST})`;
+export const FLOW_IS_CHARGE = `(t.type = 'DEBIT' AND ${CHANNEL} = 'SYSTEM' AND NOT ${FLOW_IS_INTEREST})`;
+
 export function resolveRangeCfg(period: string, from?: string, to?: string): RangeCfg {
   if (from && to) {
     const fromDate = new Date(from);
@@ -214,6 +246,8 @@ export class DashboardService {
         'Platform Pulse is only available to platform-tier roles.',
       );
     }
+    // Revenue is for the billing team (and the owner) only.
+    const seesMoney = (user.role?.permissions as any)?.['platform-billing']?.read === true;
 
     const [
       heartbeatRows,
@@ -260,7 +294,7 @@ export class DashboardService {
            COUNT(*) FILTER (WHERE status IN ('OPEN','IN_PROGRESS') AND "assignedToUserId" IS NULL) as unassigned_count
          FROM support_tickets`,
       ),
-      this.bankSubscriptionService.getPlatformBillingOverview(),
+      seesMoney ? this.bankSubscriptionService.getPlatformBillingOverview() : Promise.resolve(null),
     ]);
 
     let heartbeatLastSeenAt: string | null = null;
@@ -313,7 +347,7 @@ export class DashboardService {
         openCount: +(ticketFlagRows[0]?.open_count ?? 0),
         unassignedCount: +(ticketFlagRows[0]?.unassigned_count ?? 0),
       },
-      revenue: {
+      revenue: !billingOverview ? null : {
         totalBanks: billingOverview.totalBanks,
         banksWithSubscription: billingOverview.banksWithSubscription,
         totalChargedSoFar: billingOverview.totalChargedSoFar,
@@ -511,12 +545,9 @@ export class DashboardService {
     // resolveRangeCfg), so its days are read in UTC — in IST the "to" bound
     // (23:59:59Z) is already the next morning. Presets are instants of local
     // time (midnight today, NOW()) and are read locally.
-    const custom = cfg.dateParams.length === 2;
-    const asDay = (sql: string) => (custom ? `((${sql}) AT TIME ZONE 'UTC')::date` : `(${sql})::date`);
-    const start = asDay(cfg.startSql);
     // The period's last day: today for the presets, the chosen "to" day for
     // a custom range — so a single past day reads as that day's own book.
-    const end = asDay(cfg.endSql);
+    const { start, end } = periodDays(cfg);
     const rows = await this.dataSource.query(
       `SELECT CASE WHEN g."systemKey" = 'CASH_IN_HAND' THEN 'CASH' ELSE 'BANKS' END AS head,
               COALESCE(SUM(CASE WHEN e."entryDate" < ${start} THEN l.debit - l.credit END), 0) AS opening,
@@ -829,43 +860,61 @@ export class DashboardService {
       sp,
     );
     const params: any[] = [...cfg.dateParams];
-    const where: string[] = [cfg.dateWhere('t."valueDate"'), `t.deleted_at IS NULL`, `a."accountType" IN (${DEPOSIT_TYPES_SQL})`];
+    const days = periodDays(cfg);
+    const where: string[] = [`t."valueDate" BETWEEN ${days.start} AND ${days.end}`, `t.deleted_at IS NULL`, `a."accountType" IN (${DEPOSIT_TYPES_SQL})`];
     if (bankId) { where.push(`a."bankId" = $${params.length + 1}`); params.push(bankId); }
     if (branchId) { where.push(`a."branchId" = $${params.length + 1}`); params.push(branchId); }
     const [m] = await this.dataSource.query(
       `SELECT
-         COALESCE(SUM(CASE WHEN t.type = 'CREDIT' AND t."interestComponent" IS NULL THEN t.amount END), 0) AS paid_in,
-         COALESCE(SUM(CASE WHEN t.type = 'CREDIT' AND t."interestComponent" IS NULL AND t.channel = 'SYSTEM' THEN t.amount END), 0) AS loan_in,
-         COALESCE(SUM(CASE WHEN t.type = 'DEBIT'  AND t."interestComponent" IS NULL THEN t.amount END), 0) AS taken_out,
-         COALESCE(SUM(CASE WHEN t."interestComponent" IS NOT NULL
+         COALESCE(SUM(CASE WHEN ${FLOW_IS_DEPOSITED} THEN t.amount END), 0) AS deposited,
+         COALESCE(SUM(CASE WHEN ${FLOW_IS_LOAN_IN} THEN t.amount END), 0) AS loan_in,
+         COALESCE(SUM(CASE WHEN ${FLOW_IS_WITHDRAWN} THEN t.amount END), 0) AS withdrawn,
+         COALESCE(SUM(CASE WHEN ${FLOW_IS_CHARGE} THEN t.amount END), 0) AS charges,
+         COALESCE(SUM(CASE WHEN ${FLOW_IS_INTEREST}
                            THEN CASE WHEN t.type = 'CREDIT' THEN t.amount ELSE -t.amount END END), 0) AS interest
          FROM transactions t JOIN accounts a ON a.id = t."accountId"
         WHERE ${where.join(' AND ')}`,
       params,
     );
-    // Entries dated after today (cheque value dates) are in the balance but
-    // not yet in any period; take them out so opening + movements = closing.
-    const [future] = await this.dataSource.query(
+    // Entries dated after the period's last day (later entries, or cheque
+    // value dates ahead of today) are in today's balance but not in the
+    // period: take them out so the closing figure is the balance on the
+    // period's last day and opening + movements = closing.
+    const [after] = await this.dataSource.query(
       `SELECT COALESCE(SUM(CASE WHEN t.type = 'CREDIT' THEN t.amount ELSE -t.amount END), 0) AS net
          FROM transactions t JOIN accounts a ON a.id = t."accountId"
-        WHERE t."valueDate" > CURRENT_DATE AND t.deleted_at IS NULL AND ${scope.join(' AND ')}`,
-      sp,
+        WHERE t."valueDate" > ${days.end} AND ${days.start} IS NOT NULL
+          AND t.deleted_at IS NULL AND ${where.slice(2).join(' AND ')}`,
+      params,
     );
-    const paidIn = +m.paid_in;
-    const takenOut = +m.taken_out;
+    const r2 = (n: number) => Number(n.toFixed(2));
+    const deposited = +m.deposited;
+    const loanIn = +m.loan_in;
+    const withdrawn = +m.withdrawn;
+    const charges = +m.charges;
     const interest = +m.interest;
-    const closingBalance = +closing.total;
-    const netChange = paidIn - takenOut + interest;
-    const openingBalance = Number((closingBalance - (+future.net) - netChange).toFixed(2));
+    const balanceToday = +closing.total;
+    const closingBalance = r2(balanceToday - (+after.net));
+    const netChange = deposited + loanIn + interest - withdrawn - charges;
+    const openingBalance = r2(closingBalance - netChange);
     return {
       openingBalance,
       closingBalance,
-      creditInPeriod: paidIn,
-      /** Of creditInPeriod: loan proceeds credited by the system, not money a member brought in. */
-      loanProceedsInPeriod: +m.loan_in,
-      debitInPeriod: takenOut,
-      interestInPeriod: Number(interest.toFixed(2)),
-      netChange: Number(netChange.toFixed(2)),
+      /** Members' own money in: cash, cheques, transfers. */
+      depositedInPeriod: r2(deposited),
+      /** Loan money the bank paid into members' deposit accounts. */
+      loanProceedsInPeriod: r2(loanIn),
+      interestInPeriod: r2(interest),
+      /** Members taking money out: cash, cheques, transfers. */
+      withdrawnInPeriod: r2(withdrawn),
+      /** Taken by the bank: loan fees, share money and other charges. */
+      chargesInPeriod: r2(charges),
+      /** Older names, kept for callers: every credit and every debit except interest. */
+      creditInPeriod: r2(deposited + loanIn),
+      debitInPeriod: r2(withdrawn + charges),
+      /** Entries dated after the period (only non-zero when it ends before today). */
+      afterPeriod: r2(+after.net),
+      netChange: r2(netChange),
     };
   }
 
@@ -943,6 +992,26 @@ export class DashboardService {
     );
     const r2 = (n: number) => Number(n.toFixed(2));
     const hasBooks = gl.length > 0;
+    // A branch's cash for the day, exactly as the ledger's day book counts it:
+    // carried in, received, paid out, and what should be in the drawer now.
+    let cashToday: { date: string; opening: number; receipts: number; payments: number; closing: number } | null = null;
+    if (branchId && hasBooks) {
+      const day = BusinessClock.today();
+      const [c] = await this.dataSource.query(
+        `SELECT COALESCE(SUM(CASE WHEN e."entryDate" < $3 THEN l.debit - l.credit END), 0) AS opening,
+                COALESCE(SUM(CASE WHEN e."entryDate" = $3 THEN l.debit END), 0) AS receipts,
+                COALESCE(SUM(CASE WHEN e."entryDate" = $3 THEN l.credit END), 0) AS payments
+           FROM journal_lines l
+           JOIN journal_entries e ON e.id = l."entryId" AND e.deleted_at IS NULL
+           JOIN gl_accounts g ON g.id = l."glAccountId" AND g."systemKey" = 'CASH_IN_HAND'
+          WHERE e."bankId" = $1 AND e."branchId" = $2 AND l.deleted_at IS NULL AND e."entryDate" <= $3`,
+        [bankId, branchId, day],
+      );
+      const opening = r2(Number(c?.opening ?? 0));
+      const receipts = r2(Number(c?.receipts ?? 0));
+      const payments = r2(Number(c?.payments ?? 0));
+      cashToday = { date: day, opening, receipts, payments, closing: r2(opening + receipts - payments) };
+    }
     const sumGl = (f: (r: any) => boolean) =>
       r2(gl.filter(f).reduce((s: number, r: any) => s + Number(r.bal), 0));
     const cash = sumGl((r) => r.key === 'CASH_IN_HAND');
@@ -970,6 +1039,7 @@ export class DashboardService {
         overdue: { count: overdueCount, principal: r2(overduePrincipal), buckets },
       },
       cash: hasBooks ? { inHand: cash, atBanks, total: r2(cash + atBanks) } : null,
+      cashToday,
       creditDepositRatio: depositTotal > 0 ? Number(((principal / depositTotal) * 100).toFixed(1)) : null,
       ledger: hasBooks
         ? {

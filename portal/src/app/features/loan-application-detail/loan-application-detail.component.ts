@@ -1,3 +1,4 @@
+import { CustomFieldsPanelComponent } from '../../shared/components/custom-fields/custom-fields-panel/custom-fields-panel.component';
 import {
   Component, OnInit, OnDestroy, inject, ChangeDetectorRef, ChangeDetectionStrategy,
 } from '@angular/core';
@@ -43,7 +44,7 @@ import { SecureDocOpenDirective, SecureDocSrcDirective } from '../../shared/dire
 @Component({
   selector: 'app-loan-application-detail',
   standalone: true,
-  imports: [SecureDocOpenDirective, SecureDocSrcDirective, 
+  imports: [CustomFieldsPanelComponent, SecureDocOpenDirective, SecureDocSrcDirective, 
     CommonModule, FormsModule, ReactiveFormsModule, RouterLink, TranslateModule, TooltipModule,
     HasPermissionDirective, BackButtonComponent, LoanDisburseModalComponent, ButtonComponent,
     ModalShellComponent, CopyButtonComponent, ChangeHistoryModalComponent,
@@ -60,6 +61,7 @@ export class LoanApplicationDetailComponent implements OnInit, OnDestroy {
   private router = inject(Router);
   private http = inject(HttpClient);
   private authService = inject(AuthService);
+  get canEditCustomFields(): boolean { return this.authService.hasPermission('loans', 'update'); }
   private realtimeService = inject(RealtimeService);
   private msg = inject(MessageService);
   private fb = inject(FormBuilder);

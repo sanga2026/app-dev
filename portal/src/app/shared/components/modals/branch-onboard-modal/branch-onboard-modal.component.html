@@ -395,6 +395,16 @@
               </div>
             </div>
 
+            <!-- Offers: the bank's own chosen offers, plus all-bank ones that apply on their own -->
+            <div class="mb-4" data-testid="branch-offers">
+              <label class="text-xs font-bold text-slate-500 uppercase tracking-widest mb-2 block">{{ 'BANK_DETAIL.BRANCH_MODAL.SUBSCRIPTION.OFFER_LABEL' | translate }}</label>
+              <div class="form-group !mb-0">
+                <app-search-select [(ngModel)]="promoCode" [ngModelOptions]="{standalone:true}" [options]="offerOptions" [maxSuggestions]="10" [autoPickSingle]="false"
+                         [placeholder]="'PROMOTIONS.PICK.PLACEHOLDER' | translate" [emptyDataText]="'PROMOTIONS.PICK.NONE'" data-testid="branch-offer-code"></app-search-select>
+                <p class="text-[11px] text-slate-400 mt-1">{{ 'BANK_DETAIL.BRANCH_MODAL.SUBSCRIPTION.OFFER_HINT' | translate }}</p>
+              </div>
+            </div>
+
             <div *ngIf="!isLoadingPlans && !availablePlans.length" class="rounded-2xl border border-amber-200 bg-amber-50 text-amber-800 dark:border-amber-900/40 dark:bg-amber-900/10 dark:text-amber-200 px-4 py-3 text-xs" data-testid="branch-no-plans">
               {{ 'BANK_DETAIL.BRANCH_MODAL.SUBSCRIPTION.NO_PLANS' | translate }}
             </div>

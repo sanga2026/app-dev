@@ -2,7 +2,7 @@
   <div class="mb-6 animate-fade-in-up">
     <h1 class="page-title">{{ 'SYSTEM_JOBS_PAGE.PAGE_TITLE' | translate }}</h1>
     <p class="text-sm text-slate-400 mt-1" *ngIf="isPlatformTier">{{ 'SYSTEM_JOBS_PAGE.SUBTITLE_PLATFORM' | translate }}</p>
-    <p class="text-sm text-slate-400 mt-1" *ngIf="!isPlatformTier">{{ 'SYSTEM_JOBS_PAGE.SUBTITLE_BANK' | translate }}</p>
+    <p class="text-sm text-slate-400 mt-1" *ngIf="!isPlatformTier">{{ 'SYSTEM_JOBS_PAGE.SUBTITLE_BRANCH' | translate }}</p>
   </div>
 
   <!-- Feature-excluded: bank tier only, real-time from the login/profile payload -->
@@ -33,7 +33,7 @@
       </div>
       <div class="flex items-center gap-2 shrink-0">
         <app-button routerLink="/system-jobs/interest-crediting" icon="pi-history" [label]="'SYSTEM_JOBS_PAGE.VIEW_RECENT_RUNS' | translate" variant="secondary"></app-button>
-        <app-button (onClick)="runInterestCreditingNow()" [loading]="runningInterestJob" icon="pi-play"
+        <app-button *ngIf="canSchedule" (onClick)="runInterestCreditingNow()" [loading]="runningInterestJob" icon="pi-play"
                     [label]="runningInterestJob ? ('SYSTEM_JOBS_PAGE.RUNNING' | translate) : ('SYSTEM_JOBS_PAGE.RUN_NOW' | translate)" variant="secondary"></app-button>
       </div>
     </div>
@@ -63,7 +63,7 @@
           </p>
         </div>
 
-        <div class="flex items-center gap-2">
+        <div class="flex items-center gap-2" *ngIf="canSchedule">
           <app-button (onClick)="showScheduleModal = true" icon="pi-calendar-plus"
                       [label]="schedule ? ('SYSTEM_JOBS_PAGE.EDIT_SCHEDULE' | translate) : ('SYSTEM_JOBS_PAGE.SCHEDULE_JOB' | translate)" variant="primary" size="sm"></app-button>
           <ng-container *ngIf="schedule">
@@ -92,7 +92,7 @@
       </div>
       <div class="flex items-center gap-2 shrink-0">
         <app-button routerLink="/system-jobs/deposit-renewal" icon="pi-history" [label]="'SYSTEM_JOBS_PAGE.VIEW_RECENT_RUNS' | translate" variant="secondary"></app-button>
-        <app-button (onClick)="runDepositRenewalNow()" [loading]="runningRenewalJob" icon="pi-play"
+        <app-button *ngIf="canSchedule" (onClick)="runDepositRenewalNow()" [loading]="runningRenewalJob" icon="pi-play"
                     [label]="runningRenewalJob ? ('SYSTEM_JOBS_PAGE.RUNNING' | translate) : ('SYSTEM_JOBS_PAGE.RUN_NOW' | translate)" variant="secondary"></app-button>
       </div>
     </div>
@@ -115,7 +115,7 @@
           </p>
         </div>
 
-        <div class="flex items-center gap-2">
+        <div class="flex items-center gap-2" *ngIf="canSchedule">
           <app-button (onClick)="showRenewalScheduleModal = true" icon="pi-calendar-plus"
                       [label]="scheduleRenewal ? ('SYSTEM_JOBS_PAGE.EDIT_SCHEDULE' | translate) : ('SYSTEM_JOBS_PAGE.SCHEDULE_JOB' | translate)" variant="primary" size="sm"></app-button>
           <ng-container *ngIf="scheduleRenewal">
@@ -245,6 +245,7 @@
   jobIconGradient="from-emerald-500 to-teal-500"
   [isPlatformTier]="isPlatformTier"
   [ownBankId]="ownBankId"
+  [ownBranchId]="ownBranchId"
   (scheduled)="onInterestScheduled($event)">
 </app-schedule-job-modal>
 
@@ -256,6 +257,7 @@
   jobIconGradient="from-blue-500 to-indigo-500"
   [isPlatformTier]="isPlatformTier"
   [ownBankId]="ownBankId"
+  [ownBranchId]="ownBranchId"
   (scheduled)="onRenewalScheduled($event)">
 </app-schedule-job-modal>
 

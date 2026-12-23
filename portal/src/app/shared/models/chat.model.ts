@@ -1,28 +1,63 @@
 import { UploadedAttachment } from './attachment.model';
 
+export interface ChatReplyPreview {
+  id: string;
+  senderId: string;
+  senderName: string;
+  message: string | null;
+  hasAttachments: boolean;
+  isDeleted: boolean;
+}
+
 export interface ChatMessage {
   id: string;
-  bankId: string;
+  conversationId: string;
   senderId: string;
-  recipientId: string;
+  senderName: string;
+  recipientId: string | null;
   message: string | null;
   attachments: UploadedAttachment[];
   readAt: string | null;
   editedAt: string | null;
   isDeleted: boolean;
   createdAt: string;
+  forwarded: boolean;
+  /** Team notices: CREATED, ADDED, REMOVED, LEFT, RENAMED, OWNER. */
+  eventType: string | null;
+  eventData: Record<string, any> | null;
+  replyTo: ChatReplyPreview | null;
 }
 
-export interface ChatContact {
+/** Someone I can chat with. group: BANK = my bank's staff, PLATFORM = platform support. */
+export interface ChatPerson {
   id: string;
   firstName: string;
   lastName: string | null;
   roleType: string;
   roleName: string | null;
-  roleDescription: string | null;
   branchId: string | null;
+  branchName: string | null;
+  group: 'BANK' | 'PLATFORM';
+}
+
+export interface ChatMember extends ChatPerson {
+  memberRole: 'OWNER' | 'MEMBER';
+}
+
+export interface ChatConversation {
+  id: string;
+  kind: 'DIRECT' | 'TEAM';
+  name: string | null;
+  description: string | null;
+  bankId: string | null;
+  ownerId: string | null;
+  myRole: 'OWNER' | 'MEMBER';
+  other: ChatPerson | null;
+  memberCount: number;
   lastMessage: ChatMessage | null;
+  lastMessageAt: string | null;
   unreadCount: number;
+  members?: ChatMember[];
 }
 
 export interface ChatPageMeta {
@@ -37,8 +72,8 @@ export interface ChatMessagesPage {
   meta: { hasMore: boolean };
 }
 
-export interface ChatContactsPage {
-  data: ChatContact[];
+export interface ChatPage<T> {
+  data: T[];
   meta: ChatPageMeta;
 }
 

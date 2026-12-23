@@ -7,6 +7,10 @@ export interface BranchFunds {
   cash: number;
   bank: number;
   total: number;
+  /** Loan money paid into members' savings and not yet withdrawn. */
+  waiting?: number;
+  /** total − waiting: what the branch is free to lend. */
+  free?: number;
 }
 
 /**
@@ -37,7 +41,7 @@ export class BranchFundsPanelComponent {
   @Input() amount: number | null | undefined = null;
 
   get remaining(): number {
-    return Number(this.funds?.total ?? 0) - Number(this.amount ?? 0);
+    return Number(this.funds?.free ?? this.funds?.total ?? 0) - Number(this.amount ?? 0);
   }
 
   /** The branch cannot cover this — the API will refuse it, so say so here

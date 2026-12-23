@@ -69,6 +69,11 @@ export class PromotionEntity extends BaseBankingEntity {
   @Column({ type: 'boolean', default: false })
   autoApply: boolean;
 
+  /** Only with autoApply: existing branches without an offer get it at
+   *  their next bill, not just new sign-ups and plan changes. */
+  @Column({ type: 'boolean', default: false })
+  forExisting: boolean;
+
   @Column({ type: 'timestamptz', nullable: true })
   validFrom: Date | null;
 
@@ -80,4 +85,19 @@ export class PromotionEntity extends BaseBankingEntity {
   // same pattern SubscriptionPlanEntity.isActive already established.
   @Column({ type: 'boolean', default: true })
   isActive: boolean;
+
+  /** ALL = any bank; SELECTED = only the banks in bankIds. */
+  @Column({ type: 'varchar', length: 10, default: 'ALL' })
+  audience: 'ALL' | 'SELECTED';
+
+  @Column({ type: 'jsonb', nullable: true })
+  bankIds: string[] | null;
+
+  /** Total uses allowed across all banks and branches; null = no limit. */
+  @Column({ type: 'integer', nullable: true })
+  maxRedemptions: number | null;
+
+  /** How many bills get the discount; null = while the plan lasts. */
+  @Column({ type: 'integer', nullable: true })
+  durationCycles: number | null;
 }

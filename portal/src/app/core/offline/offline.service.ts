@@ -165,8 +165,16 @@ export class OfflineService {
     await this.refreshCopies();
   }
 
-  /** Renew the pass + encrypted member list. Safe to call any time. */
+  /** Renew the pass + encrypted member list. Safe to call any time; calls made
+   *  while one is running share it instead of fetching everything again. */
   async refreshCopies(): Promise<void> {
+    if (this.refreshing) return this.refreshing;
+    this.refreshing = this.doRefreshCopies().finally(() => { this.refreshing = null; });
+    return this.refreshing;
+  }
+  private refreshing: Promise<void> | null = null;
+
+  private async doRefreshCopies(): Promise<void> {
     if (!this.online() || !this.auth.isLoggedIn()) return;
     const profile = this.auth.getUserProfile();
     if (!this.eligible()) {
@@ -248,7 +256,13 @@ export class OfflineService {
   private async warmUp(userId: string, bankId: string, branchId?: string | null): Promise<void> {
     const key = `warmedAt|${userId}`;
     const last = Number(localStorage.getItem(key) ?? 0);
-    if (Date.now() - last < 12 * 3_600_000) return;
+    if (Date.now() - last < 12 * 3_600_000 || this.warming) return;
+    this.warming = true;
+    try { await this.doWarmUp(key, bankId, branchId); } finally { this.warming = false; }
+  }
+  private warming = false;
+
+  private async doWarmUp(key: string, bankId: string, branchId?: string | null): Promise<void> {
     const api = environment.apiUrl;
     const can = (r: string) => this.auth.hasPermission(r, 'read');
     // Paced, and only what this person may read: the warm-up must never use

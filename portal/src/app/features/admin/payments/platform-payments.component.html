@@ -1,193 +1,468 @@
-<div class="h-full min-h-0 flex flex-col gap-4" data-testid="platform-payments">
-  <div class="flex flex-wrap items-start justify-between gap-3">
+<div class="w-full stagger space-y-5" data-testid="platform-payments">
+
+  <!-- Title + the two money switches -->
+  <div class="animate-fade-in-up flex flex-col xl:flex-row xl:items-start justify-between gap-3">
     <div>
-      <h1 class="text-xl font-bold text-slate-900 dark:text-white">{{ 'PAYMENTS_PAGE.TITLE' | translate }}</h1>
-      <p class="text-[12px] text-slate-500">{{ 'PAYMENTS_PAGE.SUBTITLE' | translate }}</p>
+      <h1 class="page-title">{{ 'PAYMENTS_PAGE.TITLE' | translate }}</h1>
+      <p class="text-sm text-slate-400 mt-1">{{ 'PAYMENTS_PAGE.SUBTITLE' | translate }}</p>
     </div>
-    <div class="rounded-lg border px-3 py-2 text-[12px]" data-testid="payments-gateway"
-         [class.border-emerald-200]="gateway?.provider && !gateway?.testMode" [class.border-amber-200]="!gateway?.provider || gateway?.testMode"
-         [class.border-slate-200]="!gateway">
-      <ng-container *ngIf="gateway?.provider; else off">
-        <i class="pi pi-credit-card text-[11px] mr-1"></i>
-        {{ 'PAYMENTS_PAGE.GATEWAY_ON' | translate: { name: ('PAYMENTS.GATEWAY.' + gateway!.provider) | translate } }}
-        <span *ngIf="gateway?.testMode" class="ml-1 font-semibold text-amber-700">{{ 'PAYMENTS_PAGE.TEST_MODE' | translate }}</span>
-        <span class="block text-[10px] text-slate-400 font-mono">{{ gateway?.webhookPath }}</span>
-      </ng-container>
-      <ng-template #off><i class="pi pi-info-circle text-[11px] mr-1"></i>{{ 'PAYMENTS_PAGE.GATEWAY_OFF' | translate }}</ng-template>
+    <div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-1 items-stretch gap-3 xl:w-[420px] shrink-0">
+      <!-- The platform's switch: off = cash / UPI / transfer recorded by the platform team. -->
+      <div class="card px-4 py-3 flex items-center gap-4" data-testid="online-switch-card">
+        <div class="flex-1">
+          <p class="text-sm font-semibold text-slate-800 dark:text-white flex items-center gap-2">
+            <span class="relative flex h-2.5 w-2.5">
+              <span *ngIf="gateway?.enabled" class="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-60"></span>
+              <span class="relative inline-flex rounded-full h-2.5 w-2.5" [class.bg-emerald-500]="gateway?.enabled" [class.bg-slate-300]="!gateway?.enabled"></span>
+            </span>
+            {{ 'PAYMENTS_PAGE.ONLINE_SWITCH' | translate }}
+          </p>
+          <p class="text-[11px] text-slate-500 mt-0.5 max-w-[240px]">{{ (gateway?.enabled ? 'PAYMENTS_PAGE.ONLINE_SWITCH_ON' : 'PAYMENTS_PAGE.ONLINE_SWITCH_OFF') | translate }}</p>
+        </div>
+        <button type="button" role="switch" [attr.aria-checked]="!!gateway?.enabled" data-testid="online-switch"
+                [attr.aria-label]="'PAYMENTS_PAGE.ONLINE_SWITCH' | translate" [disabled]="!gateway || switchSaving"
+                (click)="askSwitch()"
+                class="relative shrink-0 w-11 h-6 rounded-full transition-colors duration-300 disabled:opacity-50"
+                [class.bg-emerald-500]="gateway?.enabled" [class.bg-slate-300]="!gateway?.enabled">
+          <span class="absolute top-[3px] left-[3px] w-[18px] h-[18px] rounded-full bg-white shadow transition-transform duration-300"
+                [class.translate-x-5]="gateway?.enabled"></span>
+        </button>
+      </div>
+
+      <!-- Which gateway, test or live, and the way to go live -->
+      <div class="card px-4 py-3 flex items-center gap-4" data-testid="payments-gateway">
+        <div class="w-10 h-10 rounded-xl flex items-center justify-center shrink-0"
+             [class.bg-emerald-50]="gateway?.live" [class.text-emerald-600]="gateway?.live"
+             [class.bg-amber-50]="!gateway?.live" [class.text-amber-600]="!gateway?.live">
+          <i class="pi pi-credit-card"></i>
+        </div>
+        <div class="flex-1 min-w-0">
+          <p class="text-sm font-semibold text-slate-800 dark:text-white truncate">
+            <ng-container *ngIf="gateway?.provider; else noGw">{{ ('PAYMENTS.GATEWAY.' + gateway!.provider) | translate }}</ng-container>
+            <ng-template #noGw>{{ 'PAYMENTS_PAGE.NO_GATEWAY' | translate }}</ng-template>
+            <span class="ml-1.5 badge text-[10px]" [ngClass]="gateway?.live ? 'badge-green' : 'badge-amber'" data-testid="gateway-mode">
+              {{ (gateway?.live ? 'PAYMENTS_PAGE.MODE_LIVE' : 'PAYMENTS_PAGE.MODE_TEST') | translate }}
+            </span>
+          </p>
+          <p class="text-[11px] text-slate-500 mt-0.5">{{ 'PAYMENTS_PAGE.STEPS_DONE' | translate: { done: stepsDone, total: 5 } }}</p>
+          <div class="mt-1.5 h-1.5 w-full rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden">
+            <div class="h-full rounded-full transition-all duration-700" [style.width.%]="stepsDone * 20"
+                 [class.bg-emerald-500]="gateway?.live" [class.bg-amber-400]="!gateway?.live"></div>
+          </div>
+        </div>
+        <app-button variant="secondary" size="sm" icon="pi-list-check" data-testid="go-live-open"
+                    [label]="(gateway?.live ? 'PAYMENTS_PAGE.SETUP' : 'PAYMENTS_PAGE.GO_LIVE') | translate" (onClick)="showGoLive = true"></app-button>
+      </div>
     </div>
   </div>
 
-  <div role="tablist" class="flex gap-1 border-b border-slate-200 dark:border-slate-700">
-    <button *ngFor="let t of ['PAYMENTS','ONLINE','REFUNDS']" type="button" role="tab" [attr.aria-selected]="tab === t"
-            [attr.data-testid]="'payments-tab-' + t" (click)="setTab($any(t))"
-            class="px-4 py-2 text-[13px] font-semibold border-b-2 -mb-px"
-            [class.border-primary-500]="tab === t" [class.text-primary-600]="tab === t"
-            [class.border-transparent]="tab !== t" [class.text-slate-500]="tab !== t">
+  <!-- Tabs -->
+  <div role="tablist" class="animate-fade-in-up flex gap-1 p-1 rounded-2xl bg-slate-100 dark:bg-slate-800/60 w-fit">
+    <button *ngFor="let t of tabs" type="button" role="tab" [attr.aria-selected]="tab === t"
+            [attr.data-testid]="'payments-tab-' + t" (click)="setTab(t)"
+            class="px-4 py-2 rounded-xl text-[13px] font-semibold transition-all duration-200 flex items-center gap-2"
+            [class.bg-white]="tab === t" [class.dark:bg-slate-900]="tab === t" [class.shadow-sm]="tab === t" [class.text-primary-600]="tab === t"
+            [class.text-slate-500]="tab !== t">
+      <i class="pi text-xs" [ngClass]="t === 'PAYMENTS' ? 'pi-wallet' : t === 'ONLINE' ? 'pi-globe' : 'pi-replay'"></i>
       {{ ('PAYMENTS_PAGE.TAB.' + t) | translate }}
     </button>
   </div>
 
-  <div *ngIf="tab === 'PAYMENTS' && summary" class="grid grid-cols-3 gap-3" data-testid="payments-summary">
-    <div class="rounded-xl bg-slate-50 dark:bg-slate-800/50 px-4 py-3">
-      <p class="text-[11px] text-slate-500">{{ 'PAYMENTS_PAGE.RECEIVED' | translate }}</p>
-      <p class="text-lg font-bold font-mono tabular-nums text-slate-900 dark:text-white">{{ money(summary.received) }}</p>
+  <!-- Summary tiles -->
+  <ng-container *ngIf="summary">
+    <div *ngIf="tab === 'PAYMENTS'" class="grid grid-cols-2 lg:grid-cols-4 gap-3 stagger" data-testid="payments-summary">
+      <div class="card p-4 animate-fade-in-up">
+        <p class="field-label">{{ 'PAYMENTS_PAGE.RECEIVED' | translate }}</p>
+        <p class="text-xl font-bold font-mono tabular-nums text-slate-900 dark:text-white mt-1">{{ money(summary.received) }}</p>
+        <p class="text-[11px] text-slate-400 mt-1">{{ 'PAYMENTS_PAGE.N_PAYMENTS' | translate: { n: summary.count } }}</p>
+      </div>
+      <div class="card p-4 animate-fade-in-up">
+        <p class="field-label">{{ 'PAYMENTS_PAGE.REFUNDED' | translate }}</p>
+        <p class="text-xl font-bold font-mono tabular-nums text-amber-600 mt-1">{{ money(summary.refunded) }}</p>
+      </div>
+      <div class="card p-4 animate-fade-in-up">
+        <p class="field-label">{{ 'PAYMENTS_PAGE.NET' | translate }}</p>
+        <p class="text-xl font-bold font-mono tabular-nums text-emerald-600 mt-1">{{ money(summary.net) }}</p>
+      </div>
+      <div class="card p-4 animate-fade-in-up" data-testid="payments-by-method">
+        <p class="field-label">{{ 'PAYMENTS_PAGE.BY_METHOD' | translate }}</p>
+        <div class="flex h-2.5 w-full rounded-full overflow-hidden mt-3 gap-0.5 bg-slate-100 dark:bg-slate-800">
+          <div *ngFor="let m of methodBars" class="h-full transition-all duration-700 first:rounded-l-full last:rounded-r-full" [ngClass]="methodColour[m.method] || 'bg-slate-400'"
+               [style.width.%]="m.pct" [title]="(('PAYMENTS.METHOD.' + m.method) | translate) + ': ' + money(m.amount)"></div>
+        </div>
+        <div class="flex flex-wrap gap-x-3 gap-y-1 mt-2">
+          <span *ngFor="let m of methodBars" class="text-[10px] text-slate-500 flex items-center gap-1">
+            <span class="w-2 h-2 rounded-full" [ngClass]="methodColour[m.method] || 'bg-slate-400'"></span>
+            {{ ('PAYMENTS.METHOD.' + m.method) | translate }} {{ m.pct | number:'1.0-0' }}%
+          </span>
+        </div>
+      </div>
     </div>
-    <div class="rounded-xl bg-slate-50 dark:bg-slate-800/50 px-4 py-3">
-      <p class="text-[11px] text-slate-500">{{ 'PAYMENTS_PAGE.REFUNDED' | translate }}</p>
-      <p class="text-lg font-bold font-mono tabular-nums text-amber-700">{{ money(summary.refunded) }}</p>
+
+    <div *ngIf="tab === 'ONLINE'" class="grid grid-cols-2 lg:grid-cols-4 gap-3 stagger" data-testid="online-summary">
+      <button *ngFor="let s of orderStatuses" type="button" (click)="setStatus(s)" [attr.data-testid]="'online-tile-' + s"
+              class="card p-4 text-left animate-fade-in-up transition-all hover:-translate-y-0.5 hover:shadow-md border-2"
+              [class.border-primary-400]="status === s" [class.border-transparent]="status !== s">
+        <p class="field-label flex items-center gap-1.5">
+          <i class="pi text-[11px]" [ngClass]="s === 'PAID' ? 'pi-check-circle text-emerald-500' : s === 'FAILED' ? 'pi-times-circle text-red-500' : 'pi-clock text-amber-500'"></i>
+          {{ ('PAYMENTS_PAGE.ORDER_STATUS.' + s) | translate }}
+        </p>
+        <p class="text-xl font-bold tabular-nums mt-1" [class.text-emerald-600]="s === 'PAID'" [class.text-red-600]="s === 'FAILED'" [class.text-amber-600]="s === 'CREATED'">{{ count(s) }}</p>
+        <p class="text-[11px] text-slate-400 font-mono mt-0.5">{{ money(amount(s)) }}</p>
+      </button>
+      <div class="card p-4 animate-fade-in-up">
+        <p class="field-label">{{ 'PAYMENTS_PAGE.SUCCESS_RATE' | translate }}</p>
+        <p class="text-xl font-bold tabular-nums text-slate-900 dark:text-white mt-1">{{ summary.successRate === null ? '—' : (summary.successRate + '%') }}</p>
+        <div class="mt-2 h-1.5 rounded-full bg-red-100 dark:bg-red-900/30 overflow-hidden">
+          <div class="h-full bg-emerald-500 rounded-full transition-all duration-700" [style.width.%]="summary.successRate || 0"></div>
+        </div>
+      </div>
     </div>
-    <div class="rounded-xl bg-slate-50 dark:bg-slate-800/50 px-4 py-3">
-      <p class="text-[11px] text-slate-500">{{ 'PAYMENTS_PAGE.NET' | translate }}</p>
-      <p class="text-lg font-bold font-mono tabular-nums text-emerald-700">{{ money(summary.net) }}</p>
+
+    <div *ngIf="tab === 'REFUNDS'" class="grid grid-cols-1 sm:grid-cols-3 gap-3 stagger" data-testid="refunds-summary">
+      <button *ngFor="let s of refundStatuses" type="button" (click)="setStatus(s)" [attr.data-testid]="'refund-tile-' + s"
+              class="card p-4 text-left animate-fade-in-up transition-all hover:-translate-y-0.5 hover:shadow-md border-2"
+              [class.border-primary-400]="status === s" [class.border-transparent]="status !== s">
+        <p class="field-label">{{ ('PAYMENTS_PAGE.REFUND_STATUS.' + s) | translate }}</p>
+        <p class="text-xl font-bold tabular-nums mt-1" [class.text-emerald-600]="s === 'DONE'" [class.text-red-600]="s === 'FAILED'" [class.text-amber-600]="s === 'PENDING'">{{ count(s) }}</p>
+        <p class="text-[11px] text-slate-400 font-mono mt-0.5">{{ money(amount(s)) }}</p>
+      </button>
+    </div>
+  </ng-container>
+
+  <!-- Filters: filters on the first row, search flush right -->
+  <div class="card p-4 space-y-3 animate-fade-in-up" data-testid="payments-filters">
+    <div class="flex flex-wrap items-center gap-2">
+      <div class="w-52 shrink-0">
+        <app-bank-filter [selectedBankId]="bankId" (selectedBankIdChange)="onBank($event)"></app-bank-filter>
+      </div>
+      <div class="w-44 shrink-0">
+        <app-search-select [options]="levelOptions" [ngModel]="level" (ngModelChange)="level = $event || ''; reload()" [autoPickSingle]="false"
+                           [placeholder]="'PAYMENTS_PAGE.LEVEL.ALL' | translate" data-testid="payments-level"></app-search-select>
+      </div>
+      <div *ngIf="tab === 'PAYMENTS'" class="w-44 shrink-0">
+        <app-search-select [options]="methodOptions" [ngModel]="method" (ngModelChange)="method = $event || ''; reload()" [autoPickSingle]="false"
+                           [placeholder]="'PAYMENTS_PAGE.ALL_METHODS' | translate" data-testid="payments-method"></app-search-select>
+      </div>
+      <div *ngIf="tab !== 'REFUNDS'" class="w-40 shrink-0">
+        <app-search-select [options]="typeOptions" [ngModel]="type" (ngModelChange)="type = $event || ''; reload()" [autoPickSingle]="false"
+                           [placeholder]="'PAYMENTS_PAGE.ALL_TYPES' | translate" data-testid="payments-type"></app-search-select>
+      </div>
+      <div *ngIf="tab !== 'PAYMENTS'" class="w-40 shrink-0">
+        <app-search-select [options]="tab === 'ONLINE' ? statusOptions.ONLINE : statusOptions.REFUNDS" [ngModel]="status" [autoPickSingle]="false"
+                           (ngModelChange)="status = $event || ''; reload()" [placeholder]="'PAYMENTS_PAGE.ALL_STATUSES' | translate" data-testid="payments-status"></app-search-select>
+      </div>
+      <div *ngIf="tab === 'ONLINE'" class="w-44 shrink-0">
+        <app-search-select [options]="payModeOptions" [ngModel]="payMode" (ngModelChange)="payMode = $event || ''; reload()" [autoPickSingle]="false"
+                           [placeholder]="'PAYMENTS_PAGE.ALL_PAY_MODES' | translate" data-testid="payments-paymode"></app-search-select>
+      </div>
+    </div>
+    <div class="flex flex-wrap items-center gap-2">
+      <app-date-range-filter [dateFrom]="dateFrom" [dateTo]="dateTo" (rangeChange)="onRange($event)"></app-date-range-filter>
+      <button *ngIf="filtered" type="button" (click)="clearFilters()" class="text-xs font-semibold text-primary-600 hover:underline" data-testid="payments-clear">
+        <i class="pi pi-filter-slash text-[10px] mr-1"></i>{{ 'PAYMENTS_PAGE.CLEAR' | translate }}
+      </button>
+      <div class="relative ml-auto w-full sm:w-72">
+        <i class="pi pi-search absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 text-xs"></i>
+        <input type="text" class="form-input w-full" style="padding-left: 2.25rem !important" data-testid="payments-search"
+               [(ngModel)]="search" (ngModelChange)="onSearch()" [placeholder]="('PAYMENTS_PAGE.SEARCH_' + tab) | translate">
+      </div>
     </div>
   </div>
 
-  <div class="flex flex-wrap items-center gap-2">
-    <select *ngIf="tab === 'PAYMENTS'" class="form-input w-44" [(ngModel)]="method" (ngModelChange)="reload()" data-testid="payments-method"
-            [attr.aria-label]="'PAYMENTS.METHOD_LABEL' | translate">
-      <option value="">{{ 'COMMON.FILTERS.ALL' | translate }}</option>
-      <option *ngFor="let m of methods" [value]="m">{{ ('PAYMENTS.METHOD.' + m) | translate }}</option>
-    </select>
-    <select *ngIf="tab !== 'REFUNDS'" class="form-input w-44" [(ngModel)]="type" (ngModelChange)="reload()"
-            [attr.aria-label]="'PAYMENTS_PAGE.TYPE' | translate">
-      <option value="">{{ 'COMMON.FILTERS.ALL' | translate }}</option>
-      <option value="RECURRING">{{ 'PAYMENTS_PAGE.TYPE_BILLS' | translate }}</option>
-      <option value="INITIAL_DEPOSIT">{{ 'PAYMENTS_PAGE.TYPE_DEPOSIT' | translate }}</option>
-    </select>
-    <span class="text-[11px] text-slate-400 ml-1">{{ 'PAYMENTS_PAGE.COUNT' | translate: { shown: rows.length, total: total } }}</span>
-    <div class="relative ml-auto w-full sm:w-64">
-      <i class="pi pi-search absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 text-xs"></i>
-      <input type="text" class="form-input w-full" style="padding-left: 2.25rem !important" data-testid="payments-search"
-             [(ngModel)]="search" (ngModelChange)="onSearch()" [placeholder]="'PAYMENTS_PAGE.SEARCH' | translate">
-    </div>
-  </div>
+  <app-empty-state *ngIf="!loading && !firstLoad && rows.length === 0" icon="pi-wallet"
+                   [title]="(filtered ? 'PAYMENTS_PAGE.NONE_FOUND' : 'PAYMENTS_PAGE.EMPTY') | translate"
+                   class="animate-fade-in-up"></app-empty-state>
 
-  <div class="flex-1 min-h-0 overflow-auto rounded-xl border border-slate-200 dark:border-slate-700" #scroller>
-    <table class="w-full text-xs">
-      <thead class="sticky top-0 z-10 text-[10px] uppercase tracking-wider text-slate-500 bg-slate-50 dark:bg-slate-800">
-        <tr *ngIf="tab === 'PAYMENTS'">
-          <th class="px-3 py-2 text-left">{{ 'PAYMENTS_PAGE.COL.DATE' | translate }}</th>
-          <th class="px-3 py-2 text-left">{{ 'PAYMENTS_PAGE.COL.BANK' | translate }}</th>
-          <th class="px-3 py-2 text-left">{{ 'PAYMENTS_PAGE.TYPE' | translate }}</th>
-          <th class="px-3 py-2 text-left">{{ 'PAYMENTS.METHOD_LABEL' | translate }}</th>
-          <th class="px-3 py-2 text-left">{{ 'PAYMENTS_PAGE.COL.REFERENCE' | translate }}</th>
-          <th class="px-3 py-2 text-right">{{ 'PAYMENTS_PAGE.COL.AMOUNT' | translate }}</th>
-          <th class="px-3 py-2 text-right">{{ 'PAYMENTS_PAGE.COL.REFUNDED' | translate }}</th>
-          <th class="px-3 py-2 text-right">{{ 'PAYMENTS_PAGE.COL.UNUSED' | translate }}</th>
-          <th class="px-3 py-2"></th>
-        </tr>
-        <tr *ngIf="tab === 'ONLINE'">
-          <th class="px-3 py-2 text-left">{{ 'PAYMENTS_PAGE.COL.DATE' | translate }}</th>
-          <th class="px-3 py-2 text-left">{{ 'PAYMENTS_PAGE.COL.BANK' | translate }}</th>
-          <th class="px-3 py-2 text-left">{{ 'PAYMENTS_PAGE.TYPE' | translate }}</th>
-          <th class="px-3 py-2 text-left">{{ 'PAYMENTS_PAGE.COL.GATEWAY' | translate }}</th>
-          <th class="px-3 py-2 text-right">{{ 'PAYMENTS_PAGE.COL.AMOUNT' | translate }}</th>
-          <th class="px-3 py-2 text-left">{{ 'PAYMENTS_PAGE.COL.STATUS' | translate }}</th>
-          <th class="px-3 py-2 text-left">{{ 'PAYMENTS_PAGE.COL.NOTE' | translate }}</th>
-        </tr>
-        <tr *ngIf="tab === 'REFUNDS'">
-          <th class="px-3 py-2 text-left">{{ 'PAYMENTS_PAGE.COL.DATE' | translate }}</th>
-          <th class="px-3 py-2 text-left">{{ 'PAYMENTS_PAGE.COL.BANK' | translate }}</th>
-          <th class="px-3 py-2 text-right">{{ 'PAYMENTS_PAGE.COL.AMOUNT' | translate }}</th>
-          <th class="px-3 py-2 text-left">{{ 'PAYMENTS.METHOD_LABEL' | translate }}</th>
-          <th class="px-3 py-2 text-left">{{ 'PAYMENTS_PAGE.COL.REASON' | translate }}</th>
-          <th class="px-3 py-2 text-left">{{ 'PAYMENTS_PAGE.COL.STATUS' | translate }}</th>
-        </tr>
-      </thead>
-      <tbody>
-        <ng-container *ngIf="tab === 'PAYMENTS'">
-          <tr *ngFor="let p of rows" class="border-t border-slate-100 dark:border-slate-800" data-testid="payment-row">
-            <td class="px-3 py-2 whitespace-nowrap">{{ p.paymentDate | date:'dd MMM yyyy' }}</td>
-            <td class="px-3 py-2">{{ p.bankName }}</td>
-            <td class="px-3 py-2">{{ (p.paymentType === 'INITIAL_DEPOSIT' ? 'PAYMENTS_PAGE.TYPE_DEPOSIT' : 'PAYMENTS_PAGE.TYPE_BILLS') | translate }}</td>
-            <td class="px-3 py-2">{{ ('PAYMENTS.METHOD.' + (p.method || 'OTHER')) | translate }}<span *ngIf="p.gateway" class="text-slate-400"> · {{ ('PAYMENTS.GATEWAY.' + p.gateway) | translate }}</span></td>
-            <td class="px-3 py-2 font-mono text-slate-500">{{ p.referenceNumber || '—' }}</td>
-            <td class="px-3 py-2 text-right font-mono tabular-nums font-semibold">{{ money(p.amount) }}</td>
-            <td class="px-3 py-2 text-right font-mono tabular-nums text-amber-700">{{ p.refundedAmount > 0 ? money(p.refundedAmount) : '—' }}</td>
-            <td class="px-3 py-2 text-right font-mono tabular-nums">{{ p.refundable > 0 ? money(p.refundable) : '—' }}</td>
-            <td class="px-3 py-2 text-right">
-              <button *ngIf="p.refundable > 0" type="button" data-testid="payment-refund" (click)="openRefund(p)"
-                      class="inline-flex items-center gap-1 px-2.5 py-1 rounded-md border border-slate-200 dark:border-slate-700 text-[11px] font-semibold hover:border-amber-400 hover:text-amber-700">
-                <i class="pi pi-replay text-[10px]"></i>{{ 'PAYMENTS_PAGE.REFUND' | translate }}
-              </button>
-            </td>
+  <!-- Table -->
+  <div *ngIf="rows.length > 0 || (loading && firstLoad)" class="card overflow-hidden animate-fade-in-up">
+    <div class="flex items-center justify-between px-5 py-3 border-b border-slate-100 dark:border-slate-800">
+      <p class="field-label">{{ ('PAYMENTS_PAGE.TAB.' + tab) | translate }}</p>
+      <app-record-count [loaded]="rows.length" [total]="total" (refresh)="reload()" [refreshing]="loading" data-testid="payments-count"></app-record-count>
+    </div>
+    <div #scroller class="overflow-x-auto max-h-[62vh] overflow-y-auto" data-testid="payments-scroll">
+      <table class="w-full data-table">
+        <thead class="sticky top-0 z-[5] bg-white dark:bg-slate-900">
+          <tr *ngIf="tab === 'PAYMENTS'">
+            <th>{{ 'PAYMENTS_PAGE.COL.DATE' | translate }}</th>
+            <th>{{ 'PAYMENTS_PAGE.COL.WHO' | translate }}</th>
+            <th>{{ 'PAYMENTS_PAGE.TYPE' | translate }}</th>
+            <th>{{ 'PAYMENTS.METHOD_LABEL' | translate }}</th>
+            <th>{{ 'PAYMENTS_PAGE.COL.REFERENCE' | translate }}</th>
+            <th class="!text-right">{{ 'PAYMENTS_PAGE.COL.AMOUNT' | translate }}</th>
+            <th class="!text-right">{{ 'PAYMENTS_PAGE.COL.UNUSED' | translate }}</th>
+            <th>{{ 'PAYMENTS_PAGE.COL.STATUS' | translate }}</th>
           </tr>
-        </ng-container>
-        <ng-container *ngIf="tab === 'ONLINE'">
-          <tr *ngFor="let o of rows" class="border-t border-slate-100 dark:border-slate-800">
-            <td class="px-3 py-2 whitespace-nowrap">{{ o.createdAt | date:'dd MMM yyyy, HH:mm' }}</td>
-            <td class="px-3 py-2">{{ o.bankName }}</td>
-            <td class="px-3 py-2">{{ (o.paymentType === 'INITIAL_DEPOSIT' ? 'PAYMENTS_PAGE.TYPE_DEPOSIT' : 'PAYMENTS_PAGE.TYPE_BILLS') | translate }}</td>
-            <td class="px-3 py-2">{{ ('PAYMENTS.GATEWAY.' + o.provider) | translate }}</td>
-            <td class="px-3 py-2 text-right font-mono tabular-nums font-semibold">{{ money(o.amount) }}</td>
-            <td class="px-3 py-2">
-              <span class="badge text-[10px]" [class.badge-green]="o.status === 'PAID'" [class.badge-red]="o.status === 'FAILED'" [class.badge-amber]="o.status === 'CREATED'">
-                {{ ('PAYMENTS_PAGE.ORDER_STATUS.' + o.status) | translate }}
-              </span>
-            </td>
-            <td class="px-3 py-2 text-slate-500 max-w-[260px] truncate" [title]="o.failureReason || ''">{{ o.failureReason || '—' }}</td>
+          <tr *ngIf="tab === 'ONLINE'">
+            <th>{{ 'PAYMENTS_PAGE.COL.WHEN' | translate }}</th>
+            <th>{{ 'PAYMENTS_PAGE.COL.WHO' | translate }}</th>
+            <th>{{ 'PAYMENTS_PAGE.TYPE' | translate }}</th>
+            <th>{{ 'PAYMENTS_PAGE.COL.PAY_MODE' | translate }}</th>
+            <th class="!text-right">{{ 'PAYMENTS_PAGE.COL.AMOUNT' | translate }}</th>
+            <th>{{ 'PAYMENTS_PAGE.COL.STATUS' | translate }}</th>
+            <th>{{ 'PAYMENTS_PAGE.COL.RESULT' | translate }}</th>
           </tr>
-        </ng-container>
-        <ng-container *ngIf="tab === 'REFUNDS'">
-          <tr *ngFor="let r of rows" class="border-t border-slate-100 dark:border-slate-800">
-            <td class="px-3 py-2 whitespace-nowrap">{{ r.createdAt | date:'dd MMM yyyy, HH:mm' }}</td>
-            <td class="px-3 py-2">{{ r.bankName }}</td>
-            <td class="px-3 py-2 text-right font-mono tabular-nums font-semibold">{{ money(r.amount) }}</td>
-            <td class="px-3 py-2">{{ r.method ? (('PAYMENTS.METHOD.' + r.method) | translate) : (('PAYMENTS.METHOD.GATEWAY') | translate) }}</td>
-            <td class="px-3 py-2 max-w-[260px] truncate" [title]="r.reason">{{ r.reason }}</td>
-            <td class="px-3 py-2">
-              <span class="badge text-[10px]" [class.badge-green]="r.status === 'DONE'" [class.badge-red]="r.status === 'FAILED'" [class.badge-amber]="r.status === 'PENDING'">
-                {{ ('PAYMENTS_PAGE.REFUND_STATUS.' + r.status) | translate }}
-              </span>
-              <span *ngIf="r.failureReason" class="block text-[10px] text-red-600">{{ r.failureReason }}</span>
-            </td>
+          <tr *ngIf="tab === 'REFUNDS'">
+            <th>{{ 'PAYMENTS_PAGE.COL.WHEN' | translate }}</th>
+            <th>{{ 'PAYMENTS_PAGE.COL.WHO' | translate }}</th>
+            <th class="!text-right">{{ 'PAYMENTS_PAGE.COL.AMOUNT' | translate }}</th>
+            <th>{{ 'PAYMENTS.METHOD_LABEL' | translate }}</th>
+            <th>{{ 'PAYMENTS_PAGE.COL.REASON' | translate }}</th>
+            <th>{{ 'PAYMENTS_PAGE.COL.STATUS' | translate }}</th>
           </tr>
-        </ng-container>
-      </tbody>
-    </table>
-    <p *ngIf="!loading && rows.length === 0" class="text-center text-slate-400 text-sm py-10">{{ 'PAYMENTS_PAGE.EMPTY' | translate }}</p>
-    <div *ngIf="loading" class="p-3 space-y-2"><div *ngFor="let _ of [1,2,3]" class="h-7 bg-slate-50 dark:bg-slate-800 rounded animate-pulse"></div></div>
-    <div appInfiniteScroll [appInfiniteScrollRoot]="scroller" [scrollDisabled]="!hasMore || loading" (scrolled)="more()" class="h-1"></div>
+        </thead>
+        <tbody>
+          <ng-container *ngIf="tab === 'PAYMENTS'">
+            <tr *ngFor="let p of rows" (click)="open('PAYMENTS', p)" class="cursor-pointer" data-testid="payment-row">
+              <td class="whitespace-nowrap">{{ p.paymentDate | date:'dd MMM yyyy' }}</td>
+              <td class="max-w-[240px]">
+                <p class="detail-value truncate">{{ p.bankName }}</p>
+                <p class="text-[10px] text-slate-400 truncate">{{ p.branchName || ('PAYMENTS_PAGE.LEVEL.BANK' | translate) }}</p>
+              </td>
+              <td><span class="badge text-[10px]" [ngClass]="p.paymentType === 'INITIAL_DEPOSIT' ? 'badge-blue' : 'badge-gray'">{{ (p.paymentType === 'INITIAL_DEPOSIT' ? 'PAYMENTS_PAGE.TYPE_DEPOSIT' : 'PAYMENTS_PAGE.TYPE_BILLS') | translate }}</span></td>
+              <td class="whitespace-nowrap">
+                <span class="inline-flex items-center gap-1.5"><span class="w-2 h-2 rounded-full" [ngClass]="methodColour[p.method || 'OTHER'] || 'bg-slate-400'"></span>{{ ('PAYMENTS.METHOD.' + (p.method || 'OTHER')) | translate }}</span>
+                <span *ngIf="p.gateway" class="block text-[10px] text-slate-400">{{ ('PAYMENTS.GATEWAY.' + p.gateway) | translate }}</span>
+              </td>
+              <td class="font-mono text-[11px] text-slate-500 max-w-[180px] truncate">{{ p.referenceNumber || '—' }}</td>
+              <td class="text-right font-mono tabular-nums font-semibold whitespace-nowrap">{{ money(p.amount) }}</td>
+              <td class="text-right font-mono tabular-nums whitespace-nowrap">{{ p.refundable > 0 ? money(p.refundable) : '—' }}</td>
+              <td class="whitespace-nowrap">
+                <span class="badge text-[10px]" [ngClass]="paymentState(p) === 'NONE' ? 'badge-green' : paymentState(p) === 'FULL' ? 'badge-red' : 'badge-amber'">
+                  {{ ('PAYMENTS_PAGE.PAY_STATE.' + paymentState(p)) | translate }}
+                </span>
+              </td>
+            </tr>
+          </ng-container>
+          <ng-container *ngIf="tab === 'ONLINE'">
+            <tr *ngFor="let o of rows" (click)="open('ONLINE', o)" class="cursor-pointer" data-testid="order-row">
+              <td class="whitespace-nowrap">{{ o.createdAt | date:'dd MMM yyyy, h:mm a' }}</td>
+              <td class="max-w-[240px]">
+                <p class="detail-value truncate">{{ o.bankName }}</p>
+                <p class="text-[10px] text-slate-400 truncate">{{ o.branchName || ('PAYMENTS_PAGE.LEVEL.BANK' | translate) }}</p>
+              </td>
+              <td>{{ (o.paymentType === 'INITIAL_DEPOSIT' ? 'PAYMENTS_PAGE.TYPE_DEPOSIT' : 'PAYMENTS_PAGE.TYPE_BILLS') | translate }}</td>
+              <td class="whitespace-nowrap">{{ o.payMode ? (('PAYMENTS_PAGE.PAY_MODE.' + o.payMode) | translate) : '—' }}
+                <span class="block text-[10px] text-slate-400">{{ ('PAYMENTS.GATEWAY.' + o.provider) | translate }}</span></td>
+              <td class="text-right font-mono tabular-nums font-semibold whitespace-nowrap">{{ money(o.amount) }}</td>
+              <td><span class="badge text-[10px]" [ngClass]="orderBadge(o.status)">{{ ('PAYMENTS_PAGE.ORDER_STATUS.' + o.status) | translate }}</span></td>
+              <td class="max-w-[260px]">
+                <p class="text-xs truncate" [class.text-red-600]="o.status === 'FAILED'" [class.text-slate-500]="o.status !== 'FAILED'" [title]="o.failureReason || ''">
+                  {{ o.failureReason || (o.status === 'PAID' ? ('PAYMENTS_PAGE.RESULT_PAID' | translate) : ('PAYMENTS_PAGE.RESULT_WAITING' | translate)) }}
+                </p>
+              </td>
+            </tr>
+          </ng-container>
+          <ng-container *ngIf="tab === 'REFUNDS'">
+            <tr *ngFor="let r of rows" (click)="open('REFUNDS', r)" class="cursor-pointer" data-testid="refund-row">
+              <td class="whitespace-nowrap">{{ r.createdAt | date:'dd MMM yyyy, h:mm a' }}</td>
+              <td class="max-w-[240px]">
+                <p class="detail-value truncate">{{ r.bankName }}</p>
+                <p class="text-[10px] text-slate-400 truncate">{{ r.branchName || ('PAYMENTS_PAGE.LEVEL.BANK' | translate) }}</p>
+              </td>
+              <td class="text-right font-mono tabular-nums font-semibold whitespace-nowrap">{{ money(r.amount) }}</td>
+              <td>{{ ('PAYMENTS.METHOD.' + (r.method || 'GATEWAY')) | translate }}</td>
+              <td class="max-w-[260px] truncate" [title]="r.reason">{{ r.reason }}</td>
+              <td>
+                <span class="badge text-[10px]" [ngClass]="refundBadge(r.status)">{{ ('PAYMENTS_PAGE.REFUND_STATUS.' + r.status) | translate }}</span>
+              </td>
+            </tr>
+          </ng-container>
+        </tbody>
+      </table>
+      <div *ngIf="loading" class="p-3 space-y-2"><div *ngFor="let _ of [1,2,3]" class="h-8 bg-slate-50 dark:bg-slate-800 rounded-lg animate-pulse"></div></div>
+      <div *ngIf="hasMore" appInfiniteScroll [appInfiniteScrollRoot]="scroller" [scrollDisabled]="loading" (scrolled)="more()" class="h-2"></div>
+    </div>
   </div>
 </div>
 
+<!-- ── One record in full ───────────────────────────────────── -->
+<app-modal-shell [visible]="!!detailKind" (visibleChange)="!$event && closeDetail()" size="lg" headerIcon="pi-receipt"
+                 [headerTitle]="(detailKind ? ('PAYMENTS_PAGE.DETAIL.TITLE_' + detailKind) : 'PAYMENTS_PAGE.TITLE') | translate"
+                 [headerSubtitle]="detail ? where(detail) : ''" [showFooter]="true">
+  <div data-testid="payment-detail">
+    <div *ngIf="detailLoading" class="space-y-3"><div *ngFor="let _ of [1,2,3,4]" class="h-10 bg-slate-50 dark:bg-slate-800 rounded-xl animate-pulse"></div></div>
+
+    <!-- A payment -->
+    <div *ngIf="!detailLoading && detail && detailKind === 'PAYMENTS'" class="space-y-4 stagger">
+      <div class="rounded-2xl p-5 bg-gradient-to-br from-emerald-500 to-emerald-600 text-white animate-fade-in-up">
+        <p class="text-[11px] uppercase tracking-widest opacity-80">{{ (detail.paymentType === 'INITIAL_DEPOSIT' ? 'PAYMENTS_PAGE.TYPE_DEPOSIT' : 'PAYMENTS_PAGE.TYPE_BILLS') | translate }}</p>
+        <p class="text-3xl font-bold font-mono tabular-nums mt-1" data-testid="detail-amount">{{ money(detail.amount) }}</p>
+        <p class="text-xs opacity-90 mt-1">{{ detail.paymentDate | date:'dd MMM yyyy' }} · {{ ('PAYMENTS.METHOD.' + (detail.method || 'OTHER')) | translate }}</p>
+      </div>
+      <div class="grid grid-cols-2 md:grid-cols-3 gap-x-6 gap-y-3 text-sm animate-fade-in-up">
+        <div><p class="field-label">{{ 'PAYMENTS_PAGE.COL.REFERENCE' | translate }}</p><p class="detail-value font-mono text-xs break-all">{{ detail.referenceNumber || '—' }}</p></div>
+        <div><p class="field-label">{{ 'PAYMENTS_PAGE.COL.GATEWAY' | translate }}</p><p class="detail-value">{{ detail.gateway ? (('PAYMENTS.GATEWAY.' + detail.gateway) | translate) : '—' }}</p></div>
+        <div><p class="field-label">{{ 'PAYMENTS_PAGE.DETAIL.GATEWAY_ID' | translate }}</p>
+          <p class="detail-value font-mono text-xs break-all flex items-center gap-1">{{ detail.gatewayPaymentId || '—' }}
+            <app-copy-button *ngIf="detail.gatewayPaymentId" [value]="detail.gatewayPaymentId"></app-copy-button></p></div>
+        <div><p class="field-label">{{ 'PAYMENTS_PAGE.COL.REFUNDED' | translate }}</p><p class="detail-value font-mono">{{ money(detail.refundedAmount) }}</p></div>
+        <div><p class="field-label">{{ 'PAYMENTS_PAGE.COL.UNUSED' | translate }}</p><p class="detail-value font-mono">{{ money(detail.refundable) }}</p></div>
+        <div><p class="field-label">{{ 'PAYMENTS_PAGE.DETAIL.RECORDED_BY' | translate }}</p><p class="detail-value truncate">{{ detail.recordedBy || ('PAYMENTS_PAGE.DETAIL.AUTOMATIC' | translate) }}</p></div>
+      </div>
+      <p *ngIf="detail.notes" class="text-xs text-slate-500 rounded-xl bg-slate-50 dark:bg-slate-800/50 px-3 py-2 animate-fade-in-up">{{ detail.notes }}</p>
+
+      <div class="animate-fade-in-up">
+        <p class="field-label mb-2">{{ 'PAYMENTS_PAGE.DETAIL.BILLS_PAID' | translate }}</p>
+        <div *ngIf="detail.bills.length; else noBills" class="rounded-xl border border-slate-100 dark:border-slate-800 divide-y divide-slate-100 dark:divide-slate-800" data-testid="detail-bills">
+          <div *ngFor="let b of detail.bills" class="flex justify-between px-3 py-2 text-xs"><span class="font-mono">{{ b.billNumber }}</span><span class="font-mono font-semibold">{{ money(b.amount) }}</span></div>
+        </div>
+        <ng-template #noBills><p class="text-xs text-slate-400">{{ (detail.paymentType === 'INITIAL_DEPOSIT' ? 'PAYMENTS_PAGE.DETAIL.DEPOSIT_NO_BILLS' : 'PAYMENTS_PAGE.DETAIL.NO_BILLS') | translate }}</p></ng-template>
+      </div>
+
+      <div *ngIf="detail.refunds.length" class="animate-fade-in-up">
+        <p class="field-label mb-2">{{ 'PAYMENTS_PAGE.TAB.REFUNDS' | translate }}</p>
+        <div class="rounded-xl border border-slate-100 dark:border-slate-800 divide-y divide-slate-100 dark:divide-slate-800">
+          <div *ngFor="let r of detail.refunds" class="px-3 py-2 text-xs flex items-center justify-between gap-3">
+            <div class="min-w-0"><p class="truncate">{{ r.reason }}</p><p class="text-[10px] text-slate-400">{{ r.createdAt | date:'dd MMM yyyy, h:mm a' }}</p>
+              <p *ngIf="r.failureReason" class="text-[10px] text-red-600">{{ r.failureReason }}</p></div>
+            <div class="text-right shrink-0"><p class="font-mono font-semibold">{{ money(r.amount) }}</p>
+              <span class="badge text-[10px]" [ngClass]="refundBadge(r.status)">{{ ('PAYMENTS_PAGE.REFUND_STATUS.' + r.status) | translate }}</span></div>
+          </div>
+        </div>
+      </div>
+
+      <div *ngIf="detail.order" class="rounded-xl border border-slate-100 dark:border-slate-800 px-3 py-2 text-xs flex items-center justify-between animate-fade-in-up">
+        <span><i class="pi pi-globe text-[10px] mr-1 text-slate-400"></i>{{ 'PAYMENTS_PAGE.DETAIL.FROM_ONLINE' | translate }}
+          <span class="font-mono text-slate-500">{{ detail.order.providerOrderId }}</span></span>
+        <span class="badge text-[10px]" [ngClass]="orderBadge(detail.order.status)">{{ ('PAYMENTS_PAGE.ORDER_STATUS.' + detail.order.status) | translate }}</span>
+      </div>
+    </div>
+
+    <!-- An online attempt -->
+    <div *ngIf="!detailLoading && detail && detailKind === 'ONLINE'" class="space-y-4 stagger">
+      <div class="rounded-2xl p-5 text-white animate-fade-in-up bg-gradient-to-br"
+           [ngClass]="detail.status === 'PAID' ? 'from-emerald-500 to-emerald-600' : detail.status === 'FAILED' ? 'from-red-500 to-rose-600' : 'from-amber-400 to-amber-500'">
+        <p class="text-[11px] uppercase tracking-widest opacity-80 flex items-center gap-1.5">
+          <i class="pi" [ngClass]="detail.status === 'PAID' ? 'pi-check-circle' : detail.status === 'FAILED' ? 'pi-times-circle' : 'pi-clock'"></i>
+          {{ ('PAYMENTS_PAGE.ORDER_STATUS.' + detail.status) | translate }}
+        </p>
+        <p class="text-3xl font-bold font-mono tabular-nums mt-1">{{ money(detail.amount) }}</p>
+        <p class="text-xs opacity-90 mt-1">{{ detail.created_at | date:'dd MMM yyyy, h:mm:ss a' }}</p>
+      </div>
+      <div *ngIf="detail.status === 'FAILED'" class="rounded-xl border border-red-200 dark:border-red-900/50 bg-red-50 dark:bg-red-900/20 px-4 py-3 animate-fade-in-up" data-testid="detail-failure">
+        <p class="text-xs font-bold text-red-700 dark:text-red-300">{{ 'PAYMENTS_PAGE.DETAIL.WHAT_WENT_WRONG' | translate }}</p>
+        <p class="text-sm text-red-700 dark:text-red-200 mt-1">{{ detail.failureReason || ('PAYMENTS_PAGE.DETAIL.NO_REASON' | translate) }}</p>
+        <p class="text-[11px] text-red-600/80 dark:text-red-300/80 mt-1">{{ 'PAYMENTS_PAGE.DETAIL.FAILED_HINT' | translate }}</p>
+      </div>
+      <div class="grid grid-cols-2 md:grid-cols-3 gap-x-6 gap-y-3 text-sm animate-fade-in-up">
+        <div><p class="field-label">{{ 'PAYMENTS_PAGE.TYPE' | translate }}</p><p class="detail-value">{{ (detail.paymentType === 'INITIAL_DEPOSIT' ? 'PAYMENTS_PAGE.TYPE_DEPOSIT' : 'PAYMENTS_PAGE.TYPE_BILLS') | translate }}</p></div>
+        <div><p class="field-label">{{ 'PAYMENTS_PAGE.COL.PAY_MODE' | translate }}</p><p class="detail-value">{{ detail.payMode ? (('PAYMENTS_PAGE.PAY_MODE.' + detail.payMode) | translate) : '—' }}</p></div>
+        <div><p class="field-label">{{ 'PAYMENTS_PAGE.COL.GATEWAY' | translate }}</p><p class="detail-value">{{ ('PAYMENTS.GATEWAY.' + detail.provider) | translate }}</p></div>
+        <div><p class="field-label">{{ 'PAYMENTS_PAGE.DETAIL.ORDER_ID' | translate }}</p>
+          <p class="detail-value font-mono text-xs break-all flex items-center gap-1">{{ detail.providerOrderId || '—' }}
+            <app-copy-button *ngIf="detail.providerOrderId" [value]="detail.providerOrderId"></app-copy-button></p></div>
+        <div><p class="field-label">{{ 'PAYMENTS_PAGE.DETAIL.GATEWAY_ID' | translate }}</p><p class="detail-value font-mono text-xs break-all">{{ detail.providerPaymentId || '—' }}</p></div>
+        <div><p class="field-label">{{ 'PAYMENTS_PAGE.DETAIL.PAID_AT' | translate }}</p><p class="detail-value">{{ detail.paidAt ? (detail.paidAt | date:'dd MMM yyyy, h:mm a') : '—' }}</p></div>
+        <div><p class="field-label">{{ 'PAYMENTS_PAGE.DETAIL.STARTED_BY' | translate }}</p><p class="detail-value truncate">{{ detail.startedBy || '—' }}</p></div>
+        <div *ngIf="detail.payerBranchName"><p class="field-label">{{ 'PAYMENTS_PAGE.DETAIL.PAID_FROM' | translate }}</p><p class="detail-value truncate">{{ detail.payerBranchName }}</p></div>
+      </div>
+      <button *ngIf="detail.payment" type="button" (click)="openPaymentOf(detail.payment.id)" data-testid="detail-open-payment"
+              class="w-full rounded-xl border border-slate-100 dark:border-slate-800 px-3 py-2 text-xs flex items-center justify-between hover:border-primary-300 animate-fade-in-up">
+        <span><i class="pi pi-wallet text-[10px] mr-1 text-slate-400"></i>{{ 'PAYMENTS_PAGE.DETAIL.BECAME_PAYMENT' | translate }} <span class="font-mono">{{ detail.payment.referenceNumber }}</span></span>
+        <i class="pi pi-arrow-right text-[10px] text-primary-600"></i>
+      </button>
+    </div>
+
+    <!-- A refund -->
+    <div *ngIf="!detailLoading && detail && detailKind === 'REFUNDS'" class="space-y-4 stagger">
+      <div class="rounded-2xl p-5 text-white animate-fade-in-up bg-gradient-to-br"
+           [ngClass]="detail.status === 'DONE' ? 'from-emerald-500 to-emerald-600' : detail.status === 'FAILED' ? 'from-red-500 to-rose-600' : 'from-amber-400 to-amber-500'">
+        <p class="text-[11px] uppercase tracking-widest opacity-80">{{ ('PAYMENTS_PAGE.REFUND_STATUS.' + detail.status) | translate }}</p>
+        <p class="text-3xl font-bold font-mono tabular-nums mt-1">{{ money(detail.amount) }}</p>
+        <p class="text-xs opacity-90 mt-1">{{ detail.createdAt | date:'dd MMM yyyy, h:mm a' }}</p>
+      </div>
+      <div *ngIf="detail.failureReason" class="rounded-xl border border-red-200 bg-red-50 dark:bg-red-900/20 px-4 py-3 text-sm text-red-700 dark:text-red-200 animate-fade-in-up">
+        <p class="text-xs font-bold">{{ 'PAYMENTS_PAGE.DETAIL.WHAT_WENT_WRONG' | translate }}</p>{{ detail.failureReason }}
+      </div>
+      <div class="grid grid-cols-2 md:grid-cols-3 gap-x-6 gap-y-3 text-sm animate-fade-in-up">
+        <div class="col-span-2 md:col-span-3"><p class="field-label">{{ 'PAYMENTS_PAGE.COL.REASON' | translate }}</p><p class="detail-value">{{ detail.reason }}</p></div>
+        <div><p class="field-label">{{ 'PAYMENTS.METHOD_LABEL' | translate }}</p><p class="detail-value">{{ ('PAYMENTS.METHOD.' + (detail.method || 'GATEWAY')) | translate }}</p></div>
+        <div><p class="field-label">{{ 'PAYMENTS_PAGE.COL.REFERENCE' | translate }}</p><p class="detail-value font-mono text-xs break-all">{{ detail.reference || detail.gatewayRefundId || '—' }}</p></div>
+        <div><p class="field-label">{{ 'PAYMENTS_PAGE.DETAIL.ON_PAYMENT' | translate }}</p><p class="detail-value font-mono text-xs break-all">{{ detail.paymentReference || '—' }}</p></div>
+      </div>
+      <button type="button" (click)="openPaymentOf(detail.paymentId)"
+              class="w-full rounded-xl border border-slate-100 dark:border-slate-800 px-3 py-2 text-xs flex items-center justify-between hover:border-primary-300 animate-fade-in-up">
+        <span><i class="pi pi-wallet text-[10px] mr-1 text-slate-400"></i>{{ 'PAYMENTS_PAGE.DETAIL.OPEN_PAYMENT' | translate }}</span>
+        <i class="pi pi-arrow-right text-[10px] text-primary-600"></i>
+      </button>
+    </div>
+  </div>
+  <div modal-footer class="flex items-center justify-end gap-2">
+    <app-button variant="secondary" [label]="'COMMON.CLOSE' | translate" (onClick)="closeDetail()"></app-button>
+    <app-button *ngIf="detailKind === 'PAYMENTS' && detail?.refundable > 0" variant="danger-light" icon="pi-replay" data-testid="payment-refund"
+                [label]="'PAYMENTS_PAGE.REFUND' | translate" (onClick)="openRefund(detail)"></app-button>
+  </div>
+</app-modal-shell>
+
+<!-- ── How to take real money ───────────────────────────────── -->
+<app-modal-shell [visible]="showGoLive" (visibleChange)="showGoLive = $event" size="lg" headerIcon="pi-list-check"
+                 [headerTitle]="'PAYMENTS_PAGE.LIVE.TITLE' | translate" [headerSubtitle]="'PAYMENTS_PAGE.LIVE.SUBTITLE' | translate" [showFooter]="true">
+  <div class="space-y-3" data-testid="go-live">
+    <div class="rounded-xl px-4 py-3 text-sm flex items-center gap-2"
+         [ngClass]="gateway?.live ? 'bg-emerald-50 text-emerald-800 dark:bg-emerald-900/20 dark:text-emerald-200' : 'bg-amber-50 text-amber-800 dark:bg-amber-900/20 dark:text-amber-200'">
+      <i class="pi" [ngClass]="gateway?.live ? 'pi-check-circle' : 'pi-exclamation-triangle'"></i>
+      {{ (gateway?.live ? 'PAYMENTS_PAGE.LIVE.NOW_LIVE' : 'PAYMENTS_PAGE.LIVE.NOW_TEST') | translate }}
+    </div>
+    <ol class="space-y-2">
+      <li *ngFor="let s of goLiveSteps; let i = index" class="flex gap-3 rounded-xl border px-4 py-3 animate-fade-in-up"
+          [attr.data-testid]="'go-live-' + s.key"
+          [class.border-emerald-200]="s.done" [class.dark:border-emerald-900/50]="s.done" [class.border-slate-200]="!s.done" [class.dark:border-slate-700]="!s.done">
+        <span class="w-6 h-6 rounded-full flex items-center justify-center text-[11px] font-bold shrink-0"
+              [class.bg-emerald-500]="s.done" [class.text-white]="s.done" [class.bg-slate-100]="!s.done" [class.text-slate-500]="!s.done">
+          <i *ngIf="s.done" class="pi pi-check text-[10px]"></i><span *ngIf="!s.done">{{ i + 1 }}</span>
+        </span>
+        <div class="min-w-0">
+          <p class="text-sm font-semibold text-slate-800 dark:text-white">{{ ('PAYMENTS_PAGE.LIVE.' + s.key + '_TITLE') | translate }}</p>
+          <p class="text-xs text-slate-500 mt-0.5">{{ ('PAYMENTS_PAGE.LIVE.' + s.key + '_BODY') | translate: { path: gateway?.webhookPath || '/api/v1/payments/webhook/razorpay' } }}</p>
+        </div>
+      </li>
+    </ol>
+    <p class="text-[11px] text-slate-400">{{ 'PAYMENTS_PAGE.LIVE.FOOT' | translate }}</p>
+  </div>
+  <div modal-footer class="flex justify-end">
+    <app-button variant="secondary" [label]="'COMMON.CLOSE' | translate" (onClick)="showGoLive = false"></app-button>
+  </div>
+</app-modal-shell>
+
+<!-- ── Refund window ────────────────────────────────────────── -->
 <app-modal-shell [visible]="!!refundOf" (visibleChange)="!$event && (refundOf = null)" size="md" headerIcon="pi-replay"
                  [headerTitle]="'PAYMENTS_PAGE.REFUND_TITLE' | translate"
-                 [headerSubtitle]="refundOf ? ('PAYMENTS_PAGE.REFUND_SUBTITLE' | translate: { bank: refundOf.bankName, amount: money(refundOf.amount) }) : ''"
+                 [headerSubtitle]="refundOf ? ('PAYMENTS_PAGE.REFUND_SUBTITLE' | translate: { bank: where(refundOf), amount: money(refundOf.amount) }) : ''"
                  [dismissible]="!refundSaving" [showFooter]="true">
   <div class="space-y-4" data-testid="refund-modal" *ngIf="refundOf">
     <ng-container *ngIf="refundStep === 'EDIT'">
       <p class="rounded-lg bg-slate-50 dark:bg-slate-800/50 px-3 py-2 text-[12px] text-slate-600 dark:text-slate-300">
         {{ 'PAYMENTS_PAGE.REFUND_RULE' | translate: { amount: money(refundOf.refundable) } }}
       </p>
-      <label class="block">
-        <span class="text-[12px] font-semibold text-slate-700 dark:text-slate-200">{{ 'PAYMENTS_PAGE.REFUND_AMOUNT' | translate }}</span>
-        <input type="number" min="0.01" step="0.01" [max]="refundOf.refundable" class="form-input mt-1 w-48" data-testid="refund-amount"
+      <div class="form-group !mb-0">
+        <label>{{ 'PAYMENTS_PAGE.REFUND_AMOUNT' | translate }}</label>
+        <input type="number" min="0.01" step="0.01" [max]="refundOf.refundable" class="w-48" data-testid="refund-amount"
                [(ngModel)]="refundAmount" name="refundAmount">
-      </label>
+      </div>
       <ng-container *ngIf="!viaGateway; else gw">
-        <label class="block">
-          <span class="text-[12px] font-semibold text-slate-700 dark:text-slate-200">{{ 'PAYMENTS_PAGE.REFUND_HOW' | translate }}</span>
-          <select class="form-input mt-1 w-56" [(ngModel)]="refundMethod" name="refundMethod" data-testid="refund-method">
+        <div class="form-group !mb-0">
+          <label>{{ 'PAYMENTS_PAGE.REFUND_HOW' | translate }}</label>
+          <select class="w-56" [(ngModel)]="refundMethod" name="refundMethod" data-testid="refund-method">
             <option *ngFor="let m of refundMethods" [value]="m">{{ ('PAYMENTS.METHOD.' + m) | translate }}</option>
           </select>
-        </label>
-        <label class="block">
-          <span class="text-[12px] font-semibold text-slate-700 dark:text-slate-200">{{ 'PAYMENTS_PAGE.REFUND_REFERENCE' | translate }}</span>
-          <input type="text" maxlength="100" class="form-input mt-1 w-full" [(ngModel)]="refundReference" name="refundReference">
-        </label>
+        </div>
+        <div class="form-group !mb-0">
+          <label>{{ 'PAYMENTS_PAGE.REFUND_REFERENCE' | translate }}</label>
+          <input type="text" maxlength="100" [(ngModel)]="refundReference" name="refundReference">
+        </div>
       </ng-container>
       <ng-template #gw>
         <p class="text-[12px] text-slate-600 dark:text-slate-300"><i class="pi pi-credit-card text-[11px] mr-1"></i>{{ 'PAYMENTS_PAGE.REFUND_VIA_GATEWAY' | translate: { name: ('PAYMENTS.GATEWAY.' + refundOf.gateway) | translate } }}</p>
       </ng-template>
-      <label class="block">
-        <span class="text-[12px] font-semibold text-slate-700 dark:text-slate-200">{{ 'PAYMENTS_PAGE.REFUND_REASON' | translate }}</span>
-        <textarea rows="2" maxlength="300" class="form-input mt-1 w-full" data-testid="refund-reason"
+      <div class="form-group !mb-0">
+        <label>{{ 'PAYMENTS_PAGE.REFUND_REASON' | translate }}</label>
+        <textarea rows="2" maxlength="300" data-testid="refund-reason"
                   [(ngModel)]="refundReason" name="refundReason" [placeholder]="'PAYMENTS_PAGE.REFUND_REASON_HINT' | translate"></textarea>
-      </label>
+      </div>
     </ng-container>
     <div *ngIf="refundStep === 'CONFIRM'" class="rounded-xl border border-amber-200 bg-amber-50 dark:bg-amber-900/20 px-4 py-3 text-[13px] text-amber-900 dark:text-amber-100" data-testid="refund-confirm">
-      {{ (viaGateway ? 'PAYMENTS_PAGE.REFUND_CONFIRM_GATEWAY' : 'PAYMENTS_PAGE.REFUND_CONFIRM') | translate: { amount: money(refundAmount || 0), bank: refundOf.bankName } }}
+      {{ (viaGateway ? 'PAYMENTS_PAGE.REFUND_CONFIRM_GATEWAY' : 'PAYMENTS_PAGE.REFUND_CONFIRM') | translate: { amount: money(refundAmount || 0), bank: where(refundOf) } }}
     </div>
     <p *ngIf="refundError" class="text-[12px] text-red-600" role="alert" data-testid="refund-error">{{ refundError }}</p>
   </div>
@@ -198,5 +473,19 @@
                 [label]="'PAYMENTS_PAGE.REVIEW' | translate" (onClick)="refundStep = 'CONFIRM'"></app-button>
     <app-button *ngIf="refundStep === 'CONFIRM'" variant="danger" icon="pi-replay" data-testid="refund-save" [loading]="refundSaving"
                 [disabled]="refundSaving" [label]="'PAYMENTS_PAGE.REFUND_NOW' | translate" (onClick)="saveRefund()"></app-button>
+  </div>
+</app-modal-shell>
+
+<!-- Turn online payments on / off: a second look before it changes for every bank. -->
+<app-modal-shell [visible]="switchAsk" (visibleChange)="switchAsk = $event" size="md" headerIcon="pi-credit-card"
+                 [headerTitle]="(gateway?.enabled ? 'PAYMENTS_PAGE.SWITCH_OFF_TITLE' : 'PAYMENTS_PAGE.SWITCH_ON_TITLE') | translate"
+                 [showFooter]="true">
+  <p class="text-[13px] text-slate-600 dark:text-slate-300" data-testid="online-switch-body">
+    {{ (gateway?.enabled ? 'PAYMENTS_PAGE.SWITCH_OFF_BODY' : (gateway?.provider ? 'PAYMENTS_PAGE.SWITCH_ON_BODY' : 'PAYMENTS_PAGE.SWITCH_ON_NO_GATEWAY')) | translate: { name: gateway?.provider ? (('PAYMENTS.GATEWAY.' + gateway!.provider) | translate) : '' } }}
+  </p>
+  <div modal-footer class="flex justify-end gap-2">
+    <app-button [label]="'COMMON.CANCEL' | translate" variant="secondary" size="sm" (onClick)="switchAsk = false"></app-button>
+    <app-button [label]="(gateway?.enabled ? 'PAYMENTS_PAGE.SWITCH_OFF' : 'PAYMENTS_PAGE.SWITCH_ON') | translate" variant="primary" size="sm"
+                [loading]="switchSaving" [disabled]="switchSaving" (onClick)="saveSwitch()" data-testid="online-switch-confirm"></app-button>
   </div>
 </app-modal-shell>

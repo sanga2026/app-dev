@@ -62,16 +62,11 @@ export const MATURING_DEPOSIT_TYPES: AccountType[] = [
 // since loan accounts are created through an entirely separate flow
 // (loan-onboarding.controller.ts + disbursement) that never touches
 // nominee fields — see AccountsService.create()'s own gate below.
-export const NOMINEE_REQUIRED_ACCOUNT_TYPES: AccountType[] = [
-  AccountType.PIGMY,
-  AccountType.SAVINGS,
-  AccountType.SAVINGS_BASIC,
-  AccountType.NRE_SAVINGS,
-  AccountType.NRO_SAVINGS,
-  AccountType.FIXED_DEPOSIT,
-  AccountType.RECURRING_DEPOSIT,
-  AccountType.SHARE,
-];
+// 2026-12-23: nominees are OPTIONAL for every type (the bank's choice), so
+// the default Savings/Share accounts open with a new customer even before a
+// nominee is known. Nominees can still be added at opening or later; the
+// screens recommend one. Kept as a list so a type can be made mandatory again.
+export const NOMINEE_REQUIRED_ACCOUNT_TYPES: AccountType[] = [];
 
 // AT_MATURITY has no intermediate period boundary — treated as DAILY so
 // interest accrues continuously and gets realized (credited) at whatever

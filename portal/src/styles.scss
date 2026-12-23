@@ -796,6 +796,13 @@ aside:hover .custom-scrollbar::-webkit-scrollbar-thumb {
 .animate-slide-right  { animation: slideInRight  0.3s  cubic-bezier(.16,1,.3,1) both; }
 .animate-slide-left   { animation: slideInLeft   0.3s  cubic-bezier(.16,1,.3,1) both; }
 .animate-scale-in     { animation: scaleIn       0.25s cubic-bezier(.16,1,.3,1) both; }
+@keyframes growX {
+  from { transform: scaleX(0); }
+  to   { transform: scaleX(1); }
+}
+/* Bars that grow from the left when their figure loads or changes. */
+.animate-grow-x       { transform-origin: left center; animation: growX 0.7s cubic-bezier(.16,1,.3,1) both; }
+@media (prefers-reduced-motion: reduce) { .animate-grow-x { animation: none; } }
 
 .no-scrollbar {
   -ms-overflow-style: none;

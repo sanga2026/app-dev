@@ -321,19 +321,12 @@
           </div>
         </div>
 
-        <!-- Custom Fields section — dynamic, bank-configured (custom-fields module) -->
-        <div *ngIf="hasCustomFields">
-          <div class="flex items-center gap-2 mb-4 pb-2 border-b border-slate-100 dark:border-slate-800">
-            <i class="pi pi-sliders-h text-primary-500 text-sm"></i>
-            <span class="text-xs font-bold text-slate-400 dark:text-slate-500 uppercase tracking-widest">{{ 'CUSTOMER_DETAIL.PROFILE.CUSTOM_FIELDS' | translate }}</span>
-          </div>
-          <div class="grid grid-cols-2 md:grid-cols-4 gap-5">
-            <div *ngFor="let def of customFieldDefs">
-              <p class="field-label">{{ def.label }}</p>
-              <p class="detail-value">{{ customFieldValue(def) }}</p>
-            </div>
-          </div>
-        </div>
+        <!-- Custom fields — the bank's own fields for customers, with their own Edit -->
+        <app-custom-fields-panel entityType="CUSTOMER" [embedded]="true" bodyKey="metadata" [bankId]="bankId"
+                                 [values]="customer.metadata"
+                                 [saveUrl]="'/banks/' + bankId + '/branches/' + branchId + '/customers/' + customerId"
+                                 [canEdit]="canEditDocuments && !isEditing"
+                                 (saved)="customer.metadata = $event"></app-custom-fields-panel>
 
         <!-- Record Info: created / updated -->
         <div>

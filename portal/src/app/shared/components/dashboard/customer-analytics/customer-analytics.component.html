@@ -4,7 +4,7 @@
     <div class="flex items-center gap-1.5 flex-wrap">
       <a routerLink="/banks" [queryParams]="{ hosting: 'ON_PREMISE' }" class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-semibold text-slate-600 dark:text-slate-300 bg-slate-100 dark:bg-slate-800 hover:bg-primary-50 hover:text-primary-600 dark:hover:bg-primary-900/30 transition-colors no-underline"><i class="pi pi-building text-[10px]"></i>{{ 'CUSTOMERS.LINK_OFFICE_BANKS' | translate }}</a>
       <a routerLink="/office-servers" class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-semibold text-slate-600 dark:text-slate-300 bg-slate-100 dark:bg-slate-800 hover:bg-primary-50 hover:text-primary-600 dark:hover:bg-primary-900/30 transition-colors no-underline"><i class="pi pi-server text-[10px]"></i>{{ 'CUSTOMERS.LINK_SERVERS' | translate }}</a>
-      <a routerLink="/users" [queryParams]="{ view: 'bank-admins' }" class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-semibold text-slate-600 dark:text-slate-300 bg-slate-100 dark:bg-slate-800 hover:bg-primary-50 hover:text-primary-600 dark:hover:bg-primary-900/30 transition-colors no-underline"><i class="pi pi-users text-[10px]"></i>{{ 'CUSTOMERS.LINK_ADMINS' | translate }}</a>
+      <a *ngIf="canSeeBankAdmins" routerLink="/users" [queryParams]="{ view: 'bank-admins' }" class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-semibold text-slate-600 dark:text-slate-300 bg-slate-100 dark:bg-slate-800 hover:bg-primary-50 hover:text-primary-600 dark:hover:bg-primary-900/30 transition-colors no-underline"><i class="pi pi-users text-[10px]"></i>{{ 'CUSTOMERS.LINK_ADMINS' | translate }}</a>
     </div>
   </div>
 

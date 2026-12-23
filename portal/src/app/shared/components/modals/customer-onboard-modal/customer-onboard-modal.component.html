@@ -457,29 +457,7 @@
             </p>
           </div>
 
-          <div class="grid grid-cols-2 gap-4">
-            <div class="form-group" *ngFor="let def of customFieldDefs" [class.col-span-2]="def.dataType === 'BOOLEAN'">
-              <label>{{ def.label }} <span *ngIf="def.isRequired" class="text-red-500">*</span></label>
-
-              <input *ngIf="def.dataType === 'TEXT'" type="text" [formControlName]="def.fieldKey" />
-              <input *ngIf="def.dataType === 'NUMBER'" type="number" [formControlName]="def.fieldKey"
-                     [attr.min]="def.minValue" [attr.max]="def.maxValue" />
-              <input *ngIf="def.dataType === 'DATE'" type="date" [formControlName]="def.fieldKey" />
-
-              <app-search-select *ngIf="def.dataType === 'SELECT'" [formControlName]="def.fieldKey"
-                      [options]="def.options ?? []"></app-search-select>
-
-              <label *ngIf="def.dataType === 'BOOLEAN'" class="flex items-center gap-2 mt-1">
-                <input type="checkbox" [formControlName]="def.fieldKey" class="w-4 h-4" />
-                <span class="text-xs text-slate-500">{{ def.label }}</span>
-              </label>
-
-              <p *ngIf="customerForm.get('customFields.' + def.fieldKey)?.invalid && customerForm.get('customFields.' + def.fieldKey)?.touched"
-                 class="text-xs text-red-500 mt-1 flex items-center gap-1">
-                <i class="pi pi-exclamation-circle text-[10px]"></i>{{ 'VALIDATION.INVALID_VALUE' | translate }}
-              </p>
-            </div>
-          </div>
+          <app-custom-fields-inputs [group]="customFieldsGroup" [defs]="customFieldDefs" [showHeading]="false"></app-custom-fields-inputs>
         </div>
 
         <!-- ══ FINAL STEP: Review ═══════════════════════════════════════════ -->

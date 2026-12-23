@@ -88,8 +88,15 @@
           class="block animate-fade-in-up"
           [user]="user"
           [bankId]="bankId"
+          [canManage]="canManageTarget"
           (refreshData)="fetchUserDetails()">
         </app-user-general>
+        <!-- The bank's own custom fields for staff users -->
+        <app-custom-fields-panel *ngIf="user.bankId" entityType="USER" class="block mt-6" [embedded]="true"
+                                 [bankId]="user.bankId" [values]="user.customFields"
+                                 [saveUrl]="'/users/' + user.id + '/custom-fields'"
+                                 [canEdit]="canEditUserFields"
+                                 (saved)="user.customFields = $event"></app-custom-fields-panel>
       </ng-container>
     </ng-container>
   </div>

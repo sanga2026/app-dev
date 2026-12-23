@@ -1,3 +1,4 @@
+import { CustomFieldsModule } from '../custom-fields/custom-fields.module';
 // src/modules/loans/loans.module.ts
 import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
@@ -30,6 +31,7 @@ import { GlobalSettingsModule } from '../global-settings/global-settings.module'
 
 @Module({
   imports: [
+    CustomFieldsModule,
     // --- 2. REGISTER ALL RELATED ENTITIES ---
     TypeOrmModule.forFeature([
       LoanApplicationEntity,

@@ -1,4 +1,4 @@
-import { Component, inject, OnInit, ChangeDetectorRef, ChangeDetectionStrategy, Output, EventEmitter } from '@angular/core';
+import { Component, inject, OnInit, ChangeDetectorRef, ChangeDetectionStrategy, Output, EventEmitter, HostListener, ElementRef } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { Router } from '@angular/router';
 import { HttpClient } from '@angular/common/http';
@@ -8,6 +8,7 @@ import { AppInstallService } from '../../core/services/app-install.service';
 import { roleTypeLabel } from '../../shared/utils/role-type-label.util';
 import { NotificationBellComponent } from '../../shared/components/notification-bell/notification-bell.component';
 import { WorkingDateSwitchComponent } from '../../shared/components/working-date/working-date-switch.component';
+import { PlatformLanguageService, PlatformLanguage } from '../../core/services/platform-language.service';
 
 @Component({
   selector: 'app-header',
@@ -27,6 +28,49 @@ export class HeaderComponent implements OnInit {
   private http        = inject(HttpClient);
   private cdr         = inject(ChangeDetectorRef);
   readonly appInstall = inject(AppInstallService);
+  private languageSvc = inject(PlatformLanguageService);
+  private host        = inject(ElementRef<HTMLElement>);
+
+  // ── Theme and language: one click, saved to the profile straight away ──
+  get isDark(): boolean { return this.authService.isDarkMode$.value; }
+  get currentLang(): string { return this.authService.language$.value || 'en'; }
+  languages: PlatformLanguage[] = [];
+  langMenuOpen = false;
+  private languagesLoaded = false;
+
+  toggleTheme() {
+    this.authService.saveThemePreference(!this.isDark);
+    this.cdr.markForCheck();
+  }
+
+  toggleLangMenu() {
+    this.langMenuOpen = !this.langMenuOpen;
+    // The list is only fetched the first time someone opens the menu.
+    if (this.langMenuOpen && !this.languagesLoaded) {
+      this.languagesLoaded = true;
+      this.languageSvc.getAll().subscribe({
+        next: (l) => { this.languages = l.filter((x) => x.isActive !== false); this.cdr.markForCheck(); },
+        error: () => { this.languagesLoaded = false; this.cdr.markForCheck(); },
+      });
+    }
+    this.cdr.markForCheck();
+  }
+
+  pickLanguage(code: string) {
+    this.langMenuOpen = false;
+    if (code !== this.currentLang) this.authService.saveLanguagePreference(code);
+    this.cdr.markForCheck();
+  }
+
+  @HostListener('document:click', ['$event'])
+  onDocClick(e: MouseEvent) {
+    if (!this.langMenuOpen) return;
+    const menu = this.host.nativeElement.querySelector('[data-testid=header-language]');
+    if (menu && !menu.contains(e.target as Node)) { this.langMenuOpen = false; this.cdr.markForCheck(); }
+  }
+
+  @HostListener('document:keydown.escape')
+  onEscape() { if (this.langMenuOpen) { this.langMenuOpen = false; this.cdr.markForCheck(); } }
 
   currentUser: any = null;
   userInitials = '??';

@@ -142,4 +142,9 @@ export class CreateUserDto {
   @IsOptional()
   @IsObject()
   localizedNames?: Record<string, Record<string, string>>;
+  /** The bank's own custom fields: { fieldKey: value }. Checked against
+   *  the bank's field list by CustomFieldsService. */
+  @IsOptional()
+  @IsObject()
+  customFields?: Record<string, any>;
 }

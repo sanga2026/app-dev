@@ -28,6 +28,8 @@ const RANK: Partial<Record<UserRole, number>> = {
   // purposes only, but must never outrank or be able to create/manage a Bank
   // Admin, Branch Manager, or any other org-chart role. Same tier as Staff.
   [UserRole.SUPPORT]: 1,
+  // Billing staff: platform identity like Support, same low rank.
+  [UserRole.PLATFORM_BILLING]: 1,
   [UserRole.CUSTOMER]: 0,
 };
 
@@ -44,6 +46,21 @@ const HIERARCHY_RANK: Record<HierarchyLevel, number> = {
   [HierarchyLevel.L3_BRANCH_OWNER]: 3,
   [HierarchyLevel.L4_BRANCH_STAFF]: 4,
 };
+
+/**
+ * Every built-in platform role (no bank, no branch). Only a Platform Owner
+ * may create, change, reset, suspend or delete an account holding one, and
+ * no bank user can ever be given one.
+ */
+export const PLATFORM_ROLE_TYPES: readonly string[] = [
+  UserRole.PLATFORM_OWNER,
+  UserRole.PLATFORM_BILLING,
+  UserRole.SUPPORT,
+];
+
+export function isPlatformRoleType(role: string | null | undefined): boolean {
+  return !!role && PLATFORM_ROLE_TYPES.includes(String(role).toUpperCase());
+}
 
 export class RoleHierarchy {
   static rankOf(role: string | null | undefined): number {

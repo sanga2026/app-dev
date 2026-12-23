@@ -1,3 +1,4 @@
+import { PlatformMoney } from '../../common/decorators/platform-money.decorator';
 import { PaymentTermsDto } from './dto/payment-terms.dto';
 import { PlanLimitsService } from '../../common/billing/plan-limits.service';
 import { SkipPermissionCheck } from '../../common/decorators/skip-permission-check.decorator';
@@ -143,6 +144,7 @@ export class BanksController {
    * ParseUUIDPipe as an attempted bank id.
    */
   @Get('billing-overview')
+  @PlatformMoney('read')
   @RequirePermissions('banks', 'read')
   @ApiOperation({
     summary:
@@ -176,6 +178,7 @@ export class BanksController {
    * as billing-overview above.
    */
   @Get('platform-revenue-trend')
+  @PlatformMoney('read')
   @RequirePermissions('banks', 'read')
   @ApiOperation({
     summary:
@@ -205,7 +208,7 @@ export class BanksController {
   // ParseUUIDPipe). ──
 
   @Post('run-billing-reminders')
-  @RequirePermissions('system-jobs', 'create')
+  @RequirePermissions('platform-billing', 'create')
   @ApiOperation({
     summary:
       'Manually run the platform-wide billing-reminder sweep (L1/Platform Owner only)',
@@ -220,7 +223,7 @@ export class BanksController {
   }
 
   @Get('billing-reminder-schedule')
-  @RequirePermissions('system-jobs', 'read')
+  @RequirePermissions('platform-billing', 'read')
   @ApiOperation({
     summary:
       'Current platform-wide billing-reminder schedule (L1/Platform Owner only)',
@@ -232,7 +235,7 @@ export class BanksController {
   }
 
   @Patch('billing-reminder-schedule')
-  @RequirePermissions('system-jobs', 'update')
+  @RequirePermissions('platform-billing', 'update')
   @ApiOperation({
     summary:
       'Schedule (or reschedule) the platform-wide billing-reminder sweep (L1/Platform Owner only)',
@@ -252,7 +255,7 @@ export class BanksController {
   }
 
   @Patch('billing-reminder-schedule/pause')
-  @RequirePermissions('system-jobs', 'update')
+  @RequirePermissions('platform-billing', 'update')
   @ApiOperation({
     summary:
       'Pause the billing-reminder sweep — keeps the configured time (L1/Platform Owner only)',
@@ -267,7 +270,7 @@ export class BanksController {
   }
 
   @Patch('billing-reminder-schedule/resume')
-  @RequirePermissions('system-jobs', 'update')
+  @RequirePermissions('platform-billing', 'update')
   @ApiOperation({
     summary:
       'Resume a previously paused billing-reminder sweep (L1/Platform Owner only)',
@@ -282,7 +285,7 @@ export class BanksController {
   }
 
   @Delete('billing-reminder-schedule')
-  @RequirePermissions('system-jobs', 'delete')
+  @RequirePermissions('platform-billing', 'delete')
   @ApiOperation({
     summary:
       'Cancel the billing-reminder schedule entirely — the sweep will not run again until rescheduled (L1/Platform Owner only)',
@@ -294,7 +297,7 @@ export class BanksController {
   }
 
   @Get('billing-reminder-runs')
-  @RequirePermissions('system-jobs', 'read')
+  @RequirePermissions('platform-billing', 'read')
   @ApiOperation({
     summary:
       'Recent billing-reminder job runs, paginated + filterable (L1 sees any tier; Bank Admin sees only their own bank)',
@@ -320,7 +323,7 @@ export class BanksController {
   }
 
   @Get('billing-reminder-runs/:id')
-  @RequirePermissions('system-jobs', 'read')
+  @RequirePermissions('platform-billing', 'read')
   @ApiOperation({
     summary:
       "Full detail for one billing-reminder run (L1 any run; Bank Admin only their own bank's rows)",
@@ -570,6 +573,7 @@ export class BanksController {
   }
 
   @Patch(':id/branch-billing-mode')
+  @PlatformMoney('update')
   @RequirePermissions('banks', 'update')
   @ApiOperation({
     summary:
@@ -625,6 +629,7 @@ export class BanksController {
   // itself a cheaper plan or unlock usage caps it hasn't paid for.
 
   @Get(':id/subscription')
+  @PlatformMoney('read')
   @RequirePermissions('banks', 'read')
   @ApiOperation({
     summary:
@@ -644,6 +649,7 @@ export class BanksController {
   }
 
   @Patch(':id/subscription')
+  @PlatformMoney('update')
   @RequirePermissions('banks', 'update')
   @ApiOperation({
     summary: "Change a bank's subscription plan (platform staff only)",
@@ -674,6 +680,7 @@ export class BanksController {
    * branch quote. No bills or payments.
    */
   @Get(':id/plan-summary')
+  @PlatformMoney('read')
   @SkipPermissionCheck()
   @ApiOperation({ summary: "The bank's plan, features and limits, for any user of that bank" })
   async planSummary(@Param('id', ParseUUIDPipe) id: string, @CurrentUser() user: UserEntity) {
@@ -697,6 +704,7 @@ export class BanksController {
   }
 
   @Get(':id/subscription/plans')
+  @PlatformMoney('read')
   @RequirePermissions('banks', 'read')
   @ApiOperation({ summary: 'Plans this bank can choose from, with features and prices per billing frequency' })
   async plansForBank(@Param('id', ParseUUIDPipe) id: string, @CurrentUser() user: UserEntity) {
@@ -706,6 +714,7 @@ export class BanksController {
   }
 
   @Get(':id/subscription/switch-preview')
+  @PlatformMoney('read')
   @RequirePermissions('banks', 'read')
   @ApiOperation({ summary: 'What a plan change would mean: the part-period bill, the start date, features gained or lost' })
   async previewSwitch(
@@ -724,6 +733,7 @@ export class BanksController {
   }
 
   @Delete(':id/subscription/pending')
+  @PlatformMoney('update')
   @RequirePermissions('banks', 'update')
   @ApiOperation({ summary: 'Cancel a plan change planned for the end of the period' })
   async cancelPendingSwitch(@Param('id', ParseUUIDPipe) id: string, @CurrentUser() user: UserEntity) {
@@ -747,6 +757,7 @@ export class BanksController {
    * own Bank Admin can do for themselves.
    */
   @Post(':id/subscription/payments')
+  @PlatformMoney('update')
   @RequirePermissions('banks', 'update')
   @ApiOperation({
     summary:
@@ -769,6 +780,7 @@ export class BanksController {
   /** Platform: payment terms and extra time to pay, without ending the
    * subscription (docs/plans.md, "Paying later"). */
   @Patch(':id/subscription/payment-terms')
+  @PlatformMoney('update')
   @RequirePermissions('banks', 'update')
   @ApiOperation({ summary: 'Set payment terms or give a bank more time to pay (platform staff only)' })
   async setPaymentTerms(
@@ -783,6 +795,7 @@ export class BanksController {
   }
 
   @Get(':id/subscription/bills')
+  @PlatformMoney('read')
   @RequirePermissions('banks', 'read')
   @ApiOperation({ summary: "A bank's bills: each billing period, what it cost, what's paid and what's outstanding" })
   async listBills(
@@ -804,6 +817,7 @@ export class BanksController {
   }
 
   @Get(':id/subscription/payments')
+  @PlatformMoney('read')
   @RequirePermissions('banks', 'read')
   @ApiOperation({ summary: "View a bank's payment history" })
   async listPayments(
@@ -840,6 +854,7 @@ export class BanksController {
    * business reading.
    */
   @Get(':id/subscription/usage-breakdown')
+  @PlatformMoney('read')
   @RequirePermissions('banks', 'read')
   @ApiOperation({
     summary:
@@ -872,6 +887,7 @@ export class BanksController {
    * they get their own via usage-breakdown above.
    */
   @Get(':id/subscription/usage-by-branch')
+  @PlatformMoney('read')
   @RequirePermissions('banks', 'read')
   @ApiOperation({
     summary:
@@ -905,6 +921,7 @@ export class BanksController {
    * context — same reasoning as showing them the bank's current plan.
    */
   @Get(':id/subscription/billing-progress')
+  @PlatformMoney('read')
   @RequirePermissions('banks', 'read')
   @ApiOperation({
     summary:
@@ -928,6 +945,7 @@ export class BanksController {
   /** What is owed and by when: period, amount so far, due date, unpaid
    * bills, reminder and suspension dates. Same access as billing-progress. */
   @Get(':id/subscription/payment-status')
+  @PlatformMoney('read')
   @RequirePermissions('banks', 'read')
   @ApiOperation({ summary: 'View the current bill, its due date and anything still unpaid' })
   async getPaymentStatus(
@@ -950,6 +968,7 @@ export class BanksController {
    * `branchId` they pass.
    */
   @Get(':id/subscription/usage-trend')
+  @PlatformMoney('read')
   @RequirePermissions('banks', 'read')
   @ApiOperation({
     summary:

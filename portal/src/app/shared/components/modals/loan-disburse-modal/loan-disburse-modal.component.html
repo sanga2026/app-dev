@@ -1,4 +1,4 @@
-<app-modal-shell [visible]="visible" (visibleChange)="onVisibleChange($event)" size="md" [dismissible]="!saving" [showFooter]="true" [headerTitle]="(alsoApprove ? 'LOAN_APP_DETAIL.APPROVE_AND_DISBURSE_LOAN' : 'LOAN_APP_DETAIL.DISBURSE_LOAN') | translate" [headerSubtitle]="(alsoApprove ? 'LOAN_APP_DETAIL.APPROVE_AND_DISBURSE_MODAL_SUBTITLE' : 'LOAN_APP_DETAIL.DISBURSE_MODAL_SUBTITLE') | translate">
+<app-modal-shell [visible]="visible" (visibleChange)="onVisibleChange($event)" size="xl" [dismissible]="!saving" [showFooter]="true" [headerTitle]="(alsoApprove ? 'LOAN_APP_DETAIL.APPROVE_AND_DISBURSE_LOAN' : 'LOAN_APP_DETAIL.DISBURSE_LOAN') | translate" [headerSubtitle]="(alsoApprove ? 'LOAN_APP_DETAIL.APPROVE_AND_DISBURSE_MODAL_SUBTITLE' : 'LOAN_APP_DETAIL.DISBURSE_MODAL_SUBTITLE') | translate">
   <!-- Pinned between the fixed header and the scrollable body via
        modal-shell's dedicated error slot — being "right under the header"
        inside the DEFAULT content slot (the previous approach here) doesn't

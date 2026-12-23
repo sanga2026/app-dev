@@ -248,4 +248,8 @@ export class UserEntity extends BaseBankingEntity {
     nullable: false,
   })
   preferences: Record<string, any>;
+
+  /** Values for the bank's own custom fields (see CustomFieldsService). */
+  @Column({ type: 'jsonb', nullable: true })
+  customFields: Record<string, any> | null;
 }

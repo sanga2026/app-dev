@@ -2,9 +2,13 @@
   <div class="flex items-center justify-between gap-3 flex-wrap">
     <app-back-button fallback="/dashboard"></app-back-button>
 
-    <!-- Change History — always last in this row, see app-change-history-modal's own doc comment. -->
-    <app-button [label]="'COMMON.CHANGE_HISTORY.BUTTON' | translate" icon="pi-history" variant="secondary" size="sm"
-                (onClick)="showChangeHistory = true"></app-button>
+    <div class="flex items-center gap-2">
+      <app-button data-testid="profile-logout" [label]="'HEADER.LOGOUT' | translate" icon="pi-sign-out" variant="danger-light" size="sm"
+                  customClass="whitespace-nowrap" (onClick)="onLogout()"></app-button>
+      <!-- Change History — always last in this row, see app-change-history-modal's own doc comment. -->
+      <app-button [label]="'COMMON.CHANGE_HISTORY.BUTTON' | translate" icon="pi-history" variant="secondary" size="sm"
+                  (onClick)="showChangeHistory = true"></app-button>
+    </div>
   </div>
 
   <app-change-history-modal [(visible)]="showChangeHistory"
@@ -12,15 +16,9 @@
                              [entityLabel]="'PROFILE.TITLE' | translate"
                              [fieldLabels]="changeHistoryFieldLabels">
   </app-change-history-modal>
-  <div class="flex flex-col md:flex-row md:items-center justify-between gap-3">
-    <div>
-      <h1 class="page-title">
-        {{ 'PROFILE.TITLE' | translate }}
-      </h1>
-      <p class="page-subtitle">{{ 'PROFILE.SUBTITLE' | translate }}</p>
-    </div>
-    <app-button [label]="'HEADER.LOGOUT' | translate" icon="pi-sign-out" variant="danger-light"
-                customClass="whitespace-nowrap" (onClick)="onLogout()"></app-button>
+  <div>
+    <h1 class="page-title">{{ 'PROFILE.TITLE' | translate }}</h1>
+    <p class="page-subtitle">{{ 'PROFILE.SUBTITLE' | translate }}</p>
   </div>
 
   <div class="grid grid-cols-1 lg:grid-cols-3 gap-5 items-start">
@@ -158,7 +156,7 @@
                 <div class="h-1.5 w-1.5 bg-blue-600 rounded-full"></div>
                 <h3 class="section-title">{{ 'PROFILE.SECTIONS.PERSONAL' | translate }}</h3>
               </div>
-              <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+              <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
                 <div class="space-y-1">
                   <label class="field-label">{{ 'PROFILE.FIELDS.FIRST_NAME' | translate }}</label>
                   <input type="text" [(ngModel)]="user.firstName" (ngModelChange)="updateInitials()" name="firstName" maxlength="100"
@@ -180,10 +178,10 @@
                     [ngClass]="{ 'border-red-500 focus:ring-red-500/20': errors['lastName'] }" />
                   <p *ngIf="errors['lastName']" class="text-[10px] text-red-500 font-medium">{{ errors['lastName'] | translate }}</p>
                 </div>
-                <div class="space-y-1 md:col-span-2">
+                <div class="space-y-1 md:col-span-3">
                   <label class="field-label">{{ 'PROFILE.FIELDS.PHONE_NUMBER' | translate }}</label>
                   <div class="flex gap-2">
-                    <app-search-select [(ngModel)]="user.countryCode" name="countryCode" [options]="countryCodes" class="w-32 shrink-0"></app-search-select>
+                    <app-search-select [(ngModel)]="user.countryCode" name="countryCode" [options]="countryCodes" class="w-44 shrink-0"></app-search-select>
                     <input type="text" inputmode="numeric" appDigitsOnly [(ngModel)]="user.phoneNumber" name="phoneNumber" maxlength="10"
                       class="flex-1 bg-slate-50 dark:bg-slate-900 border border-slate-100 dark:border-slate-700 rounded-xl p-2.5 text-sm outline-none dark:text-white focus:ring-2 focus:ring-blue-500/20"
                       [ngClass]="{ 'border-red-500 focus:ring-red-500/20': errors['phoneNumber'] }" />
@@ -198,48 +196,15 @@
                 <div class="h-1.5 w-1.5 bg-primary-500 rounded-full"></div>
                 <h3 class="section-title">{{ 'PROFILE.SECTIONS.SYSTEM' | translate }}</h3>
               </div>
+              <p class="text-xs text-slate-500 dark:text-slate-400 mb-3">{{ 'PROFILE.SYSTEM_HINT' | translate }}</p>
               <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
-                <div class="space-y-1">
-                  <label class="field-label">{{ 'PROFILE.FIELDS.LANGUAGE' | translate }}</label>
-                  <app-search-select data-testid="profile-language" [(ngModel)]="user.language" (ngModelChange)="onLanguageChange($event)" name="language" [options]="languageOptions"></app-search-select>
-                </div>
                 <div class="space-y-1">
                   <label class="field-label">{{ 'PROFILE.FIELDS.LAYOUT' | translate }}</label>
                   <app-search-select [(ngModel)]="user.dashboardLayout" (ngModelChange)="onLayoutChange($event)" name="dashboardLayout" [options]="dashboardLayoutOptions"></app-search-select>
                 </div>
-
                 <div class="space-y-1">
                   <label class="field-label">{{ 'PROFILE.FIELDS.NAV_LAYOUT' | translate }}</label>
                   <app-search-select [(ngModel)]="user.navLayout" (ngModelChange)="onNavLayoutChange($event)" name="navLayout" [options]="navLayoutOptions"></app-search-select>
-                </div>
-              </div>
-
-              <!-- Toggles kept in their own grid — always pairs Dark Mode
-                   with Collapse Sidebar in the same row regardless of how
-                   many dropdown fields precede them (an odd count above,
-                   e.g. 3 layout dropdowns, would otherwise split this pair
-                   across rows in a single shared grid). -->
-              <div class="grid grid-cols-1 md:grid-cols-2 gap-3 mt-3">
-                <div class="flex items-center justify-between p-3 bg-slate-50 dark:bg-slate-900/50 rounded-xl border border-dashed border-slate-200 dark:border-slate-700">
-                  <div class="flex gap-3 items-center">
-                    <div class="h-7 w-7 shrink-0 rounded-full bg-white dark:bg-slate-800 flex items-center justify-center shadow-sm"><i class="pi pi-moon text-blue-600 text-xs"></i></div>
-                    <span class="font-semibold text-xs text-slate-900 dark:text-white">{{ 'PROFILE.TOGGLES.DARK_MODE' | translate }}</span>
-                  </div>
-                  <label class="relative inline-flex items-center cursor-pointer">
-                    <input type="checkbox" [(ngModel)]="user.isDarkMode" (ngModelChange)="onThemeChange($event)" class="sr-only peer" />
-                    <div class="w-9 h-5 bg-slate-200 peer-focus:outline-none rounded-full peer dark:bg-slate-700 peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-blue-600"></div>
-                  </label>
-                </div>
-
-                <div class="flex items-center justify-between p-3 bg-slate-50 dark:bg-slate-900/50 rounded-xl border border-dashed border-slate-200 dark:border-slate-700">
-                  <div class="flex gap-3 items-center">
-                    <div class="h-7 w-7 shrink-0 rounded-full bg-white dark:bg-slate-800 flex items-center justify-center shadow-sm"><i class="pi pi-bars text-blue-600 text-xs"></i></div>
-                    <span class="font-semibold text-xs text-slate-900 dark:text-white">{{ 'PROFILE.TOGGLES.SIDEBAR' | translate }}</span>
-                  </div>
-                  <label class="relative inline-flex items-center cursor-pointer">
-                    <input type="checkbox" [(ngModel)]="user.isSidebarCollapsed" (ngModelChange)="onSidebarChange($event)" class="sr-only peer" />
-                    <div class="w-9 h-5 bg-slate-200 peer-focus:outline-none rounded-full peer dark:bg-slate-700 peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-blue-600"></div>
-                  </label>
                 </div>
               </div>
             </section>
@@ -519,136 +484,94 @@
   </div>
 </div>
 
-<!-- ── Show Hierarchy Modal — ModalShellComponent teleports itself to
-     <body> on init, which sidesteps the stacking-context problem the old
-     hand-rolled backdrop needed a "render as a page-root sibling" workaround
-     for (see git history / system-logs/system-jobs for the old pattern). -->
-<app-modal-shell [visible]="showHierarchyModal" (visibleChange)="showHierarchyModal = $event" size="lg">
+<!-- ── Show Hierarchy window: who you report to (top first), you, and your team. -->
+<app-modal-shell [visible]="showHierarchyModal" (visibleChange)="showHierarchyModal = $event" size="lg"
+                 [headerTitle]="'PROFILE.HIERARCHY.MODAL_TITLE' | translate"
+                 [headerSubtitle]="'PROFILE.HIERARCHY.SUBTITLE' | translate"
+                 headerIcon="pi-sitemap" [showFooter]="true">
   <ng-container *ngIf="showHierarchyModal">
-      <div class="flex items-center justify-between">
-        <h3 class="section-title flex items-center gap-2">
-          <i class="pi pi-sitemap text-primary-600"></i> {{ 'PROFILE.HIERARCHY.MODAL_TITLE' | translate }}
-        </h3>
-        <button type="button" (click)="closeHierarchyModal()" class="h-8 w-8 rounded-full flex items-center justify-center text-slate-400 hover:bg-slate-50 dark:hover:bg-slate-700">
-          <i class="pi pi-times"></i>
-        </button>
+    <div *ngIf="isLoadingHierarchy" class="flex flex-col items-center justify-center py-12 text-slate-400">
+      <i class="pi pi-spin pi-spinner text-2xl mb-2"></i>
+      <span class="text-xs">{{ 'PROFILE.HIERARCHY.LOADING' | translate }}</span>
+    </div>
+
+    <div *ngIf="!isLoadingHierarchy && hierarchyData" class="flex flex-col items-center" data-testid="hierarchy-chart">
+      <!-- Reports to: the chain above, topmost first -->
+      <p class="field-label w-full max-w-sm mb-2">{{ 'PROFILE.HIERARCHY.REPORTS_TO' | translate }}</p>
+      <ng-container *ngIf="orgChartAncestors.length; else topOfLine">
+        <ng-container *ngFor="let entry of orgChartAncestors">
+          <ng-container *ngTemplateOutlet="personCard; context: { $implicit: entry.user, tone: 'up' }"></ng-container>
+          <div class="w-px h-4 bg-slate-300 dark:bg-slate-600"></div>
+        </ng-container>
+      </ng-container>
+      <ng-template #topOfLine>
+        <p class="w-full max-w-sm text-xs text-slate-500 dark:text-slate-400 bg-slate-50 dark:bg-slate-800/60 rounded-xl px-3.5 py-2.5 mb-1"
+           data-testid="hierarchy-top">{{ 'PROFILE.HIERARCHY.REPORTS_NONE' | translate }}</p>
+        <div class="w-px h-4 bg-slate-300 dark:bg-slate-600"></div>
+      </ng-template>
+
+      <!-- You -->
+      <ng-container *ngTemplateOutlet="personCard; context: { $implicit: hierarchyData.self, tone: 'self' }"></ng-container>
+
+      <!-- Your team -->
+      <div class="w-px h-4 bg-slate-300 dark:bg-slate-600"></div>
+      <div class="w-full mt-1">
+        <p class="field-label mb-2 text-center">
+          {{ 'PROFILE.HIERARCHY.TEAM' | translate }} · {{ hierarchyData.directReports.length }}
+        </p>
+        <div *ngIf="hierarchyData.directReports.length; else noTeam"
+             class="flex flex-wrap justify-center gap-2.5 max-h-72 overflow-y-auto overflow-x-hidden p-0.5"
+             data-testid="hierarchy-team">
+          <ng-container *ngFor="let entry of hierarchyData.directReports">
+            <ng-container *ngTemplateOutlet="personCard; context: { $implicit: entry.user, tone: 'down' }"></ng-container>
+          </ng-container>
+        </div>
+        <ng-template #noTeam>
+          <p class="text-center text-xs text-slate-500 dark:text-slate-400 bg-slate-50 dark:bg-slate-800/60 rounded-xl px-3.5 py-2.5"
+             data-testid="hierarchy-no-team">{{ 'PROFILE.HIERARCHY.TEAM_NONE' | translate }}</p>
+        </ng-template>
       </div>
+    </div>
+  </ng-container>
 
-        <div *ngIf="isLoadingHierarchy" class="flex flex-col items-center justify-center py-10 text-slate-400">
-          <i class="pi pi-spin pi-spinner text-2xl mb-2"></i>
-          <span class="text-xs">{{ 'PROFILE.HIERARCHY.LOADING' | translate }}</span>
-        </div>
-
-        <div *ngIf="!isLoadingHierarchy && hierarchyData" class="org-chart flex flex-col items-center">
-
-          <!-- Ascending chain, topmost authority first — single-file, one box per level -->
-          <ng-container *ngFor="let entry of orgChartAncestors">
-            <div class="org-node group relative w-full max-w-xs flex items-center gap-3 px-3.5 py-2.5 rounded-xl bg-blue-50/60 dark:bg-blue-900/10 border border-blue-100 dark:border-blue-900/30 cursor-pointer"
-                 (click)="navigateToPerson(entry.user, $event)">
-              <div class="h-9 w-9 shrink-0 rounded-full bg-blue-600 flex items-center justify-center text-white text-xs font-bold uppercase">
-                {{ (entry.user.firstName?.charAt(0) || '') + (entry.user.lastName?.charAt(0) || '') }}
-              </div>
-              <div class="min-w-0 flex-1">
-                <p class="text-sm font-semibold text-slate-900 dark:text-white truncate">{{ entry.user.firstName }} {{ entry.user.middleName ? entry.user.middleName + ' ' : '' }}{{ entry.user.lastName }}</p>
-                <p class="text-[11px] text-slate-500 truncate">{{ (hierarchyLevelLabels[entry.level] || entry.level) | translate }}</p>
-              </div>
-
-              <!-- MS Teams-style persona card — pure CSS group-hover reveal, flush
-                   against the trigger (zero margin gap) so there's no dead space
-                   for the pointer to cross; padding-top gives visual breathing
-                   room without creating an actual gap between the two boxes. -->
-              <div class="absolute left-1/2 -translate-x-1/2 top-full pt-1.5 z-30 w-56
-                          opacity-0 invisible group-hover:opacity-100 group-hover:visible
-                          transition-opacity duration-150 pointer-events-none group-hover:pointer-events-auto">
-                <div class="bg-white dark:bg-slate-800 rounded-xl shadow-2xl border border-slate-100 dark:border-slate-700
-                            p-3.5 text-left cursor-default">
-                  <div class="flex items-center gap-2.5 mb-2">
-                    <div class="h-9 w-9 shrink-0 rounded-full bg-blue-600 flex items-center justify-center text-white text-xs font-bold uppercase">
-                      {{ (entry.user.firstName?.charAt(0) || '') + (entry.user.lastName?.charAt(0) || '') }}
-                    </div>
-                    <div class="min-w-0">
-                      <p class="text-sm font-semibold text-slate-900 dark:text-white truncate">{{ entry.user.firstName }} {{ entry.user.middleName ? entry.user.middleName + ' ' : '' }}{{ entry.user.lastName }}</p>
-                      <p class="text-[11px] text-slate-500 truncate">{{ (hierarchyLevelLabels[entry.level] || entry.level) | translate }}</p>
-                    </div>
-                  </div>
-                  <p *ngIf="entry.user.email" class="text-[11px] text-slate-500 dark:text-slate-400 truncate flex items-center gap-1.5">
-                    <i class="pi pi-envelope text-[10px] opacity-60"></i>{{ entry.user.email }}
-                  </p>
-                  <button type="button" (click)="navigateToPerson(entry.user, $event)"
-                          class="mt-2.5 text-xs font-bold text-primary-600 dark:text-primary-400 hover:underline flex items-center gap-1">
-                    {{ 'PROFILE.HIERARCHY.MORE_DETAIL' | translate }} <i class="pi pi-arrow-right text-[10px]"></i>
-                  </button>
-                </div>
-              </div>
-            </div>
-            <div class="org-connector w-px h-5 bg-slate-300 dark:bg-slate-600"></div>
-          </ng-container>
-
-          <!-- Self — visually distinct as the anchor of the chart -->
-          <div class="org-node self w-full max-w-xs flex items-center gap-3 px-3.5 py-3 rounded-xl bg-white dark:bg-slate-900 border-2 border-primary-500 shadow-sm ring-4 ring-primary-500/10">
-            <div class="h-10 w-10 shrink-0 rounded-full bg-slate-800 dark:bg-slate-200 flex items-center justify-center text-white dark:text-slate-900 text-xs font-bold uppercase">
-              {{ (hierarchyData.self.firstName?.charAt(0) || '') + (hierarchyData.self.lastName?.charAt(0) || '') }}
-            </div>
-            <div class="min-w-0 flex-1">
-              <p class="text-sm font-semibold text-slate-900 dark:text-white truncate">{{ hierarchyData.self.firstName }} {{ hierarchyData.self.middleName ? hierarchyData.self.middleName + ' ' : '' }}{{ hierarchyData.self.lastName }}</p>
-              <p class="text-[11px] text-primary-600 dark:text-primary-400 font-semibold truncate">
-                {{ hierarchyData.self.hierarchyLevel ? (hierarchyLevelLabels[hierarchyData.self.hierarchyLevel] | translate) : ('PROFILE.HIERARCHY.NOT_SET' | translate) }}
-              </p>
-            </div>
-          </div>
-
-          <!-- Direct Reports — fan out below self as a single row, like a Teams org chart -->
-          <ng-container *ngIf="hierarchyData.directReports.length">
-            <div class="org-connector w-px h-5 bg-slate-300 dark:bg-slate-600"></div>
-            <div *ngIf="hierarchyData.directReports.length > 1" class="h-px bg-slate-300 dark:bg-slate-600"
-                 [style.width.%]="90"></div>
-            <div class="flex flex-wrap justify-center gap-x-4 gap-y-3 pt-3 max-h-56 overflow-y-auto">
-              <div *ngFor="let entry of hierarchyData.directReports" class="flex flex-col items-center">
-                <div class="w-px h-3 bg-slate-300 dark:bg-slate-600"></div>
-                <div class="org-node group relative flex items-center gap-2.5 px-3 py-2 rounded-xl bg-emerald-50/60 dark:bg-emerald-900/10 border border-emerald-100 dark:border-emerald-900/30 w-48 cursor-pointer"
-                     (click)="navigateToPerson(entry.user, $event)">
-                  <div class="h-8 w-8 shrink-0 rounded-full bg-emerald-600 flex items-center justify-center text-white text-[11px] font-bold uppercase">
-                    {{ (entry.user.firstName?.charAt(0) || '') + (entry.user.lastName?.charAt(0) || '') }}
-                  </div>
-                  <div class="min-w-0 flex-1">
-                    <p class="text-xs font-bold text-slate-900 dark:text-white truncate">{{ entry.user.firstName }} {{ entry.user.middleName ? entry.user.middleName + ' ' : '' }}{{ entry.user.lastName }}</p>
-                    <p class="text-[10px] text-slate-500 truncate">{{ (hierarchyLevelLabels[entry.level] || entry.level) | translate }}</p>
-                  </div>
-
-                  <!-- MS Teams-style persona card — pure CSS group-hover reveal, flush
-                       against the trigger (zero margin gap), see ancestor block above for rationale. -->
-                  <div class="absolute left-1/2 -translate-x-1/2 top-full pt-1.5 z-30 w-56
-                              opacity-0 invisible group-hover:opacity-100 group-hover:visible
-                              transition-opacity duration-150 pointer-events-none group-hover:pointer-events-auto">
-                    <div class="bg-white dark:bg-slate-800 rounded-xl shadow-2xl border border-slate-100 dark:border-slate-700
-                                p-3.5 text-left cursor-default">
-                      <div class="flex items-center gap-2.5 mb-2">
-                        <div class="h-9 w-9 shrink-0 rounded-full bg-emerald-600 flex items-center justify-center text-white text-xs font-bold uppercase">
-                          {{ (entry.user.firstName?.charAt(0) || '') + (entry.user.lastName?.charAt(0) || '') }}
-                        </div>
-                        <div class="min-w-0">
-                          <p class="text-sm font-semibold text-slate-900 dark:text-white truncate">{{ entry.user.firstName }} {{ entry.user.middleName ? entry.user.middleName + ' ' : '' }}{{ entry.user.lastName }}</p>
-                          <p class="text-[11px] text-slate-500 truncate">{{ (hierarchyLevelLabels[entry.level] || entry.level) | translate }}</p>
-                        </div>
-                      </div>
-                      <p *ngIf="entry.user.email" class="text-[11px] text-slate-500 dark:text-slate-400 truncate flex items-center gap-1.5">
-                        <i class="pi pi-envelope text-[10px] opacity-60"></i>{{ entry.user.email }}
-                      </p>
-                      <button type="button" (click)="navigateToPerson(entry.user, $event)"
-                              class="mt-2.5 text-xs font-bold text-primary-600 dark:text-primary-400 hover:underline flex items-center gap-1">
-                        {{ 'PROFILE.HIERARCHY.MORE_DETAIL' | translate }} <i class="pi pi-arrow-right text-[10px]"></i>
-                      </button>
-                    </div>
-                  </div>
-                </div>
-              </div>
-            </div>
-          </ng-container>
-
-          <p *ngIf="!hierarchyData.reportsTo.length && !hierarchyData.directReports.length"
-             class="text-center text-xs text-slate-400 py-4">
-            {{ 'PROFILE.HIERARCHY.EMPTY' | translate }}
-          </p>
-        </div>
+  <ng-container modal-footer>
+    <p class="mr-auto text-[11px] text-slate-500 dark:text-slate-400">{{ 'PROFILE.HIERARCHY.FOOTER_HINT' | translate }}</p>
+    <app-button [label]="'PROFILE.HIERARCHY.CLOSE' | translate" variant="secondary" size="sm"
+                (onClick)="closeHierarchyModal()"></app-button>
   </ng-container>
 </app-modal-shell>
+
+<!-- One person in the chart. Clickable only for viewers who may open user pages. -->
+<ng-template #personCard let-u let-tone="tone">
+  <div class="flex items-center gap-3 rounded-xl border px-3.5 py-2.5 text-left transition-colors"
+       [class.w-full]="tone !== 'down'" [class.max-w-sm]="tone !== 'down'" [class.w-60]="tone === 'down'" [class.shrink-0]="tone === 'down'"
+       [class.bg-white]="tone === 'self'" [class.dark:bg-slate-900]="tone === 'self'"
+       [class.border-2]="tone === 'self'" [class.border-primary-500]="tone === 'self'" [class.ring-4]="tone === 'self'" [class.ring-primary-500/10]="tone === 'self'"
+       [class.bg-slate-50]="tone !== 'self'" [class.dark:bg-slate-800/60]="tone !== 'self'"
+       [class.border-slate-200]="tone !== 'self'" [class.dark:border-slate-700]="tone !== 'self'"
+       [class.cursor-pointer]="canOpenPeople && tone !== 'self'"
+       [class.hover:border-primary-300]="canOpenPeople && tone !== 'self'"
+       [attr.role]="canOpenPeople && tone !== 'self' ? 'button' : null"
+       [attr.tabindex]="canOpenPeople && tone !== 'self' ? 0 : null"
+       [attr.data-person]="u.email"
+       (click)="canOpenPeople && tone !== 'self' && navigateToPerson(u, $event)"
+       (keydown.enter)="canOpenPeople && tone !== 'self' && navigateToPerson(u, $event)">
+    <div class="h-9 w-9 shrink-0 rounded-full flex items-center justify-center text-white text-xs font-bold uppercase"
+         [class.bg-primary-600]="tone === 'up'" [class.bg-slate-800]="tone === 'self'" [class.bg-emerald-600]="tone === 'down'">
+      {{ (u.firstName?.charAt(0) || '') + (u.lastName?.charAt(0) || '') }}
+    </div>
+    <div class="min-w-0 flex-1">
+      <p class="text-sm font-semibold text-slate-900 dark:text-white truncate flex items-center gap-1.5">
+        <span class="truncate">{{ u.firstName }} {{ u.middleName ? u.middleName + ' ' : '' }}{{ u.lastName }}</span>
+        <span *ngIf="tone === 'self'" class="shrink-0 px-1.5 py-0.5 rounded bg-primary-100 dark:bg-primary-900/40 text-primary-700 dark:text-primary-300 text-[9px] font-bold uppercase tracking-wider">
+          {{ 'PROFILE.HIERARCHY.YOU' | translate }}
+        </span>
+      </p>
+      <p class="text-[11px] truncate" [class.text-primary-600]="tone === 'self'" [class.font-semibold]="tone === 'self'" [class.text-slate-500]="tone !== 'self'">
+        {{ personRole(u) | translate }}
+      </p>
+      <p *ngIf="u.email" class="text-[11px] text-slate-400 truncate">{{ u.email }}</p>
+    </div>
+    <i *ngIf="canOpenPeople && tone !== 'self'" class="pi pi-angle-right text-slate-400 text-xs shrink-0"></i>
+  </div>
+</ng-template>

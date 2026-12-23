@@ -94,6 +94,8 @@ function computeClientHierarchyLevel(
 export class UserGeneralComponent implements OnInit, OnChanges, OnDestroy {
   @Input() user: any = null;
   @Input() bankId!: string;
+  /** False for users this person may only view (head office / other branches for branch staff). */
+  @Input() canManage = true;
   @Output() refreshData = new EventEmitter<void>();
 
   private http    = inject(HttpClient);

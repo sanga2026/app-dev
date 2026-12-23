@@ -119,6 +119,11 @@ export interface PlatformBankBillingRow {
   bankName: string;
   isActive: boolean;
   hasSubscription: boolean;
+  /** Plans per branch (docs/plans.md). */
+  branchPlans?: number;
+  branchMrr?: number;
+  branchesOverdue?: number;
+  branchesStopped?: number;
   planName: string | null;
   planCode: string | null;
   billingCycle: BillingCycle | null;
@@ -157,6 +162,14 @@ export interface PlatformBillingOverview {
   // (if forward-looking) business metric rather than either a raw estimate
   // or a backward-looking cash total.
   mrr: number;
+  /** Unpaid across every bank and branch bill. */
+  totalOutstanding: number;
+  /** Plans per branch: how many branch plans, and branches overdue / stopped. */
+  branchPlans: number;
+  branchesOverdue: number;
+  branchesStopped: number;
+  /** Money in by how it was paid (net of refunds). */
+  byMethod: { method: string; total: number; count: number }[];
   // The current page of the (optionally search-filtered) per-bank table.
   banks: PlatformBankBillingRow[];
   // How many banks match the current search (before pagination) — what
@@ -294,7 +307,7 @@ export class BankSubscriptionService {
     const grace = Number(settings['BILLING_GRACE_PERIOD_DAYS']);
     return {
       leadDays: Number.isFinite(lead) && lead >= 2 ? Math.floor(lead) : 7,
-      graceDays: Number.isFinite(grace) && grace >= 0 ? Math.floor(grace) : 5,
+      graceDays: Number.isFinite(grace) && grace >= 0 ? Math.floor(grace) : 0,
     };
   }
 
@@ -415,23 +428,61 @@ export class BankSubscriptionService {
    * renewal time (the subscription's OWN already-snapshotted base price —
    * renewal never re-reads the catalog, only re-picks the discount).
    */
+  /** Log a use of an offer, unless the subscription already had this offer. */
+  public async noteOfferUse(
+    snapshot: { promotionId: string | null; promotionDiscountAmount: number },
+    ctx: { bankId: string; branchId?: string | null; kind: 'BANK' | 'BRANCH'; newCustomer: boolean; billingCycle?: string | null; userId?: string | null; previousPromotionId?: string | null },
+  ): Promise<void> {
+    if (!snapshot.promotionId || snapshot.promotionId === ctx.previousPromotionId) return;
+    await this.promotionsService.recordRedemption({
+      promotionId: snapshot.promotionId, bankId: ctx.bankId, branchId: ctx.branchId ?? null, kind: ctx.kind,
+      newCustomer: ctx.newCustomer, discountPerBill: Number(snapshot.promotionDiscountAmount) || 0,
+      billingCycle: ctx.billingCycle ?? null, userId: ctx.userId ?? null,
+    });
+  }
+
   public async resolvePromotionSnapshot(
     plan: { basePriceMonthly: number; cyclePrice?: number | null },
     billingCycle: BillingCycle,
     promoCode?: string | null,
+    bankId?: string | null,
+    opts: {
+      branchId?: string | null;
+      /** The subscription being changed: its offer is kept when no code is given and it fits the new frequency. */
+      current?: { promotionId?: string | null; promotionCyclesLeft?: number | null } | null;
+      renewalOnly?: boolean;
+    } = {},
   ) {
     const cycleBase = cycleBaseOf({ basePriceMonthly: plan.basePriceMonthly, cyclePrice: plan.cyclePrice ?? null, billingCycle });
-    const promotion = await this.promotionsService.resolveForSubscribe(
-      billingCycle,
-      cycleBase,
-      promoCode,
-    );
+    const currentId = opts.current?.promotionId ?? null;
+    let promotion: Awaited<ReturnType<PromotionsService['resolveForSubscribe']>> = null;
+    let cyclesLeft: number | null | undefined;
+    if (!promoCode && currentId) {
+      // A plan change keeps the offer already promised (even if the offer has
+      // since closed to new takers), re-priced on the new fee, with the bills
+      // it has left — as long as it covers the new frequency.
+      const kept = await this.promotionsService.findRaw(currentId);
+      if (kept && (!kept.applicableBillingCycles?.length || kept.applicableBillingCycles.includes(billingCycle))) {
+        promotion = kept;
+        cyclesLeft = opts.current?.promotionCyclesLeft ?? null;
+      }
+    }
+    if (!promotion) {
+      promotion = await this.promotionsService.resolveForSubscribe(
+        billingCycle,
+        cycleBase,
+        promoCode,
+        bankId,
+        { branchId: opts.branchId ?? null, currentPromotionId: currentId, renewalOnly: opts.renewalOnly },
+      );
+    }
     if (!promotion) {
       return {
         promotionId: null,
         promotionCode: null,
         promotionName: null,
         promotionDiscountAmount: 0,
+        promotionCyclesLeft: null as number | null,
       };
     }
     const rawAmount =
@@ -444,6 +495,10 @@ export class BankSubscriptionService {
       promotionName: promotion.name,
       promotionDiscountAmount:
         Math.round(Math.min(rawAmount, cycleBase) * 100) / 100,
+      // How many bills get it (null = while the plan lasts).
+      promotionCyclesLeft: cyclesLeft !== undefined ? cyclesLeft
+        : promotion.id === currentId ? (opts.current?.promotionCyclesLeft ?? null)
+        : (promotion.durationCycles ?? null),
     };
   }
 
@@ -488,6 +543,8 @@ export class BankSubscriptionService {
       { basePriceMonthly: plan.basePriceMonthly, cyclePrice: cyclePriceFor(plan, billingCycle) },
       billingCycle,
       promoCode,
+      bankId,
+      { branchId: null },
     );
     const subscription = this.subscriptionRepo.create({
       bankId,
@@ -505,7 +562,9 @@ export class BankSubscriptionService {
       createdBy: requesterId,
       updatedBy: requesterId,
     });
-    return this.subscriptionRepo.save(subscription);
+    const saved = await this.subscriptionRepo.save(subscription);
+    await this.noteOfferUse(promotionSnapshot, { bankId, kind: 'BANK', newCustomer: true, billingCycle, userId: requesterId });
+    return saved;
   }
 
   /**
@@ -613,7 +672,8 @@ export class BankSubscriptionService {
           { kind: 'BANK', sub: subscription },
           new Date(),
           requesterId,
-          async (sub) => Object.assign(sub, await this.resolvePromotionSnapshot(sub, sub.billingCycle)),
+          // The offer is kept for its agreed number of bills (see raiseBill).
+          undefined,
         );
         if (settlement.reactivated) {
           this.logger.log(`[BANK_REACTIVATED_ON_PAYMENT]: bank ${bankId} reactivated — its overdue bills are paid.`);
@@ -1230,10 +1290,37 @@ export class BankSubscriptionService {
         this.paymentRepo
           .createQueryBuilder('p')
           .select('p.bankId', 'bankId')
-          .addSelect('SUM(p.amount)', 'total')
+          // Net of refunds: money that went back is not money collected.
+          .addSelect('SUM(p.amount - COALESCE(p.refundedAmount, 0))', 'total')
           .groupBy('p.bankId')
           .getRawMany<{ bankId: string; total: string }>(),
       ]);
+
+    // Plans per branch: each bank's branch plans, their monthly run-rate,
+    // and how many branches are overdue or stopped (docs/plans.md).
+    const branchRows: { bankId: string; plans: string; mrr: string; overdue: string; stopped: string }[] = await this.paymentRepo.manager.query(
+      `SELECT b."bankId",
+              COUNT(s.id) AS plans,
+              COALESCE(SUM(CASE WHEN b."isActive" OR b."suspendedForNonPaymentAt" IS NOT NULL THEN s."basePriceMonthly" ELSE 0 END), 0) AS mrr,
+              COUNT(*) FILTER (WHERE b."suspendedForNonPaymentAt" IS NULL AND s.id IS NOT NULL AND EXISTS (
+                SELECT 1 FROM subscription_bills x WHERE x."branchId" = b.id AND x.deleted_at IS NULL AND x.status <> 'PAID'
+                   AND GREATEST(x."periodEnd" + make_interval(days => COALESCE(s."paymentTermsDays", 0)),
+                                COALESCE(s."paymentExtendedUntil", x."periodEnd")) < date_trunc('day', now()))) AS overdue,
+              COUNT(*) FILTER (WHERE b."suspendedForNonPaymentAt" IS NOT NULL) AS stopped
+         FROM branches b
+         LEFT JOIN branch_subscriptions s ON s."branchId" = b.id AND s.deleted_at IS NULL
+        WHERE b.deleted_at IS NULL
+        GROUP BY b."bankId"`,
+    ).catch(() => []);
+    const branchStats = new Map(branchRows.map((r) => [r.bankId, {
+      branchPlans: Number(r.plans), branchMrr: Number(r.mrr), branchesOverdue: Number(r.overdue), branchesStopped: Number(r.stopped),
+    }]));
+    // How the money came in, platform-wide (cash, UPI, transfer, cheque, online).
+    const methodRows: { method: string; total: string; n: string }[] = await this.paymentRepo.manager.query(
+      `SELECT COALESCE(method, CASE WHEN gateway IS NOT NULL THEN 'GATEWAY' ELSE 'OTHER' END) AS method,
+              SUM(amount - COALESCE("refundedAmount", 0)) AS total, COUNT(*) AS n
+         FROM subscription_payments WHERE deleted_at IS NULL GROUP BY 1 ORDER BY 2 DESC`,
+    ).catch(() => []);
 
     // Messages sent this month, per bank (SMS counted in parts).
     const msgRows: { bankId: string; channel: string; n: string }[] = await this.usageLogRepo.manager.query(
@@ -1284,6 +1371,8 @@ export class BankSubscriptionService {
     // What each bank actually owes, from its bills (bank + branch).
     const owedByBank = await this.billing.outstandingByBank();
     const rows: PlatformBankBillingRow[] = banks.map((bank) => {
+      const bs = branchStats.get(bank.id) ?? { branchPlans: 0, branchMrr: 0, branchesOverdue: 0, branchesStopped: 0 };
+      if (bank.isActive) mrr += bs.branchMrr;
       const tiers = usageTiersByBank.get(bank.id) ?? {
         reads: 0,
         writes: 0,
@@ -1319,6 +1408,7 @@ export class BankSubscriptionService {
           collectedToDate,
           outstanding: owedByBank.get(bank.id) ?? 0,
           usage,
+          ...bs,
         };
       }
 
@@ -1346,10 +1436,11 @@ export class BankSubscriptionService {
         collectedToDate,
         outstanding: owedByBank.get(bank.id) ?? 0,
         usage,
+        ...bs,
       };
     });
 
-    rows.sort((a, b) => b.projectedTotal - a.projectedTotal);
+    rows.sort((a, b) => b.projectedTotal - a.projectedTotal || b.collectedToDate - a.collectedToDate);
 
     // Search narrows the TABLE only — the KPI cards above stay platform-
     // wide (computed over `rows`/`banks` before this filter), matching how
@@ -1370,6 +1461,11 @@ export class BankSubscriptionService {
       totalProjectedRevenue: Math.round(totalProjectedRevenue * 100) / 100,
       totalCollected: Math.round(totalCollected * 100) / 100,
       mrr: Math.round(mrr * 100) / 100,
+      totalOutstanding: Math.round(rows.reduce((a, r) => a + Number(r.outstanding || 0), 0) * 100) / 100,
+      branchPlans: rows.reduce((a, r) => a + (r.branchPlans ?? 0), 0),
+      branchesOverdue: rows.reduce((a, r) => a + (r.branchesOverdue ?? 0), 0),
+      branchesStopped: rows.reduce((a, r) => a + (r.branchesStopped ?? 0), 0),
+      byMethod: methodRows.map((r) => ({ method: r.method, total: Math.round(Number(r.total) * 100) / 100, count: Number(r.n) })),
       banks: filteredRows.slice(offset, offset + limit),
       filteredTotal: filteredRows.length,
     };
@@ -1470,6 +1566,7 @@ export class BankSubscriptionService {
       const existing = await this.subscriptionRepo.findOne({ where: { bankId } });
       const cycle = billingCycle ?? existing?.billingCycle ?? BillingCycle.MONTHLY;
       const now = new Date();
+      const previousPromotionId = existing?.promotionId ?? null;
 
       if (!existing) {
         const created = await this.createForBank(bankId, plan.id, cycle, requesterId, promoCode);
@@ -1486,7 +1583,8 @@ export class BankSubscriptionService {
       const terms = {
         ...planTerms(plan, cycle),
         ...(await this.resolvePromotionSnapshot(
-          { basePriceMonthly: plan.basePriceMonthly, cyclePrice: cyclePriceFor(plan, cycle) }, cycle, promoCode)),
+          { basePriceMonthly: plan.basePriceMonthly, cyclePrice: cyclePriceFor(plan, cycle) }, cycle, promoCode, bankId,
+          { branchId: null, current: existing })),
       };
 
       // The current period is over already (its bill is due or overdue):
@@ -1502,6 +1600,7 @@ export class BankSubscriptionService {
         delete (existing as any).updater;
         delete (existing as any).plan;
         const saved = await this.subscriptionRepo.save(existing);
+        await this.noteOfferUse(terms as any, { bankId, kind: 'BANK', newCustomer: false, billingCycle: cycle, userId: requesterId, previousPromotionId });
         this.logger.log(`[PLAN_SWITCH_PLANNED]: bank ${bankId} -> ${plan.code} (${cycle}) from ${saved.pendingFrom?.toISOString()} by ${requesterId}`);
         await this.tellBankAdmins(bankId, 'INAPP_PLAN_SWITCH_PLANNED', plan.name, saved.pendingFrom!);
         return {
@@ -1530,10 +1629,10 @@ export class BankSubscriptionService {
       delete (existing as any).updater;
       delete (existing as any).plan;
       let saved = await this.subscriptionRepo.save(existing);
+      await this.noteOfferUse(terms as any, { bankId, kind: 'BANK', newCustomer: false, billingCycle: cycle, userId: requesterId, previousPromotionId });
       // A part-period bill of ₹0 (or money waiting) moves straight on to the
       // new plan's first period.
-      await this.billing.settle({ kind: 'BANK', sub: saved }, now, requesterId,
-        async (sub) => Object.assign(sub, await this.resolvePromotionSnapshot(sub, sub.billingCycle)));
+      await this.billing.settle({ kind: 'BANK', sub: saved }, now, requesterId);
       saved = (await this.subscriptionRepo.findOne({ where: { id: saved.id } }))!;
 
       this.logger.log(`[SUBSCRIPTION_PLAN_CHANGED]: bank ${bankId} moved to plan ${plan.code} (${cycle}) now by ${requesterId}`);
@@ -1637,7 +1736,7 @@ export class BankSubscriptionService {
     const startsOn = effective === 'RENEWAL' ? new Date(sub.nextBillingDate) : now;
     const months = PLAN_CYCLE_MONTHS[cycle] ?? 1;
     const firstDue = new Date(startsOn); firstDue.setMonth(firstDue.getMonth() + months);
-    const promo = await this.resolvePromotionSnapshot({ basePriceMonthly: plan.basePriceMonthly, cyclePrice: cyclePriceFor(plan, cycle) }, cycle);
+    const promo = await this.resolvePromotionSnapshot({ basePriceMonthly: plan.basePriceMonthly, cyclePrice: cyclePriceFor(plan, cycle) }, cycle, null, bankId, { branchId: null, current: sub });
     const cycleTotal = cycleBaseOf({ basePriceMonthly: plan.basePriceMonthly, cyclePrice: cyclePriceFor(plan, cycle), billingCycle: cycle });
     const before = new Set(featuresLeftOut(sub.features));
     const after = new Set(featuresLeftOut(Array.isArray(plan.features) ? plan.features : null));
@@ -1764,6 +1863,32 @@ export class BankSubscriptionService {
         reactivated,
       },
     };
+  }
+
+  /** Bell message to the bank's head office and the branch's manager, plus a System Logs line, after an offer is added or removed. */
+  public promotionsServiceRef(): PromotionsService { return this.promotionsService; }
+
+  public async tellOfferChange(bankId: string, branchId: string, title: string, message: string, actorId: string): Promise<void> {
+    this.logger.log(`[OFFER_CHANGED] bank ${bankId} branch ${branchId}: ${message}`);
+    this.systemLogging.logError({
+      message: `${title}. ${message}`, severity: 'INFO', category: 'BUSINESS_LOGIC',
+      operation: 'BranchSubscriptionService.offer', bankId, branchId,
+    } as any).catch(() => undefined);
+    try {
+      const people = await this.userRepo.createQueryBuilder('u')
+        .where('u.bankId = :bankId', { bankId }).andWhere('u.isActive = true')
+        .andWhere(`(u.branchId IS NULL AND u.roleType = 'BANK_ADMIN') OR (u.branchId = :branchId AND u.roleType = 'BRANCH_MANAGER')`, { branchId })
+        .getMany();
+      for (const u of people) {
+        if (u.id === actorId) continue;
+        await this.notificationsService.notify(u.id, {
+          type: 'BILLING_REMINDER', title, message,
+          link: `/banks/${bankId}/branches/${branchId}?tab=subscription`,
+        });
+      }
+    } catch (e) {
+      this.logger.warn(`[OFFER_NOTIFY] branch ${branchId}: ${getErrorMessage(e)}`);
+    }
   }
 
   private async tellBankAdmins(bankId: string, alert: string, planName: string, date: Date) {

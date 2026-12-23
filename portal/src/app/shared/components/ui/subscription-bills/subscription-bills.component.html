@@ -41,6 +41,7 @@
           <th class="px-3 py-2 text-right">{{ 'BILLS.COL.PAID' | translate }}</th>
           <th class="px-3 py-2 text-right">{{ 'BILLS.COL.DUE' | translate }}</th>
           <th class="px-3 py-2 text-left">{{ 'BILLS.COL.STATUS' | translate }}</th>
+          <th class="px-3 py-2 text-left">{{ 'BILLS.COL.PAID_BY' | translate }}</th>
           <th *ngIf="invoiceBankId" class="px-3 py-2 text-right">{{ 'BILLS.COL.INVOICE' | translate }}</th>
         </tr>
       </thead>
@@ -58,6 +59,13 @@
                 {{ ('BILLS.STATUS.' + b.status) | translate }}
               </span>
             </td>
+            <td class="px-3 py-2 text-slate-600 dark:text-slate-300" data-testid="bill-paid-by">
+              <ng-container *ngIf="b.payments?.length; else notPaid">
+                <span *ngFor="let k of modes(b); let last = last">{{ k | translate }}<ng-container *ngIf="!last">, </ng-container></span>
+                <span class="text-slate-400"> · {{ b.payments![b.payments!.length - 1].date | date:'dd MMM yyyy' }}</span>
+              </ng-container>
+              <ng-template #notPaid><span class="text-slate-400">—</span></ng-template>
+            </td>
             <td *ngIf="invoiceBankId" class="px-3 py-2 text-right whitespace-nowrap">
               <button type="button" class="inline-flex items-center gap-1 px-2.5 py-1 rounded-md border border-slate-200 dark:border-slate-700 text-[11px] font-semibold text-slate-700 dark:text-slate-200 hover:border-primary-400 hover:text-primary-600 disabled:opacity-50" data-testid="bill-invoice" [disabled]="invoiceBusy === b.id"
                       (click)="invoice(b, $event)" [attr.aria-label]="('BILLS.INVOICE_FOR' | translate:{ number: b.billNumber })">
@@ -69,7 +77,7 @@
           </tr>
           <!-- How the bill was worked out: one line per charge. -->
           <tr *ngIf="open === b.id" class="bg-slate-50/60 dark:bg-slate-800/30">
-            <td [attr.colspan]="invoiceBankId ? 8 : 7" class="px-6 py-3">
+            <td [attr.colspan]="invoiceBankId ? 9 : 8" class="px-6 py-3">
               <p class="text-[10px] text-slate-500 mb-2">{{ 'BILLS.USAGE_WINDOW' | translate:{ from: (b.usageFrom | date:'dd MMM yyyy, HH:mm'), to: (b.usageTo | date:'dd MMM yyyy, HH:mm') } }}</p>
               <table class="w-full text-[11px]">
                 <thead class="text-[10px] uppercase text-slate-400">
@@ -97,6 +105,32 @@
                   </tr>
                 </tbody>
               </table>
+
+              <!-- Payments against this bill: when, how, reference, how much. -->
+              <p class="text-[10px] font-bold uppercase tracking-wider text-slate-500 mt-4 mb-1">{{ 'BILLS.PAYMENTS_TITLE' | translate }}</p>
+              <table *ngIf="b.payments?.length; else noPays" class="w-full text-[11px]" data-testid="bill-payments">
+                <thead class="text-[10px] uppercase text-slate-400">
+                  <tr>
+                    <th class="text-left py-1">{{ 'BILLS.PAY.DATE' | translate }}</th>
+                    <th class="text-left py-1">{{ 'BILLS.PAY.MODE' | translate }}</th>
+                    <th class="text-left py-1">{{ 'BILLS.PAY.REFERENCE' | translate }}</th>
+                    <th class="text-right py-1">{{ 'BILLS.PAY.AMOUNT' | translate }}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr *ngFor="let p of b.payments" class="border-t border-slate-100 dark:border-slate-800">
+                    <td class="py-1">{{ p.date | date:'dd MMM yyyy' }}</td>
+                    <td class="py-1">{{ modeKey(p) | translate }}<span *ngIf="p.gateway" class="text-slate-400"> · {{ ('PAYMENTS.GATEWAY.' + p.gateway) | translate }}</span></td>
+                    <td class="py-1 font-mono text-slate-500">{{ p.reference || '—' }}</td>
+                    <td class="py-1 text-right font-mono font-semibold text-emerald-700">{{ money(p.amount) }}</td>
+                  </tr>
+                  <tr *ngIf="due(b) > 0" class="border-t-2 border-slate-200 dark:border-slate-700 font-bold">
+                    <td colspan="3" class="py-1 text-red-600">{{ 'BILLS.PAY.STILL_DUE' | translate }}</td>
+                    <td class="py-1 text-right font-mono text-red-600">{{ money(due(b)) }}</td>
+                  </tr>
+                </tbody>
+              </table>
+              <ng-template #noPays><p class="text-[11px] text-slate-400">{{ 'BILLS.PAY.NONE' | translate }}</p></ng-template>
             </td>
           </tr>
         </ng-container>

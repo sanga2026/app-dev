@@ -13,6 +13,8 @@ export interface StdArticle {
   title: { en: string; kn: string; hi: string };
   summary: { en: string; kn: string; hi: string };
   body: string;
+  /** Article text in other languages; a language left out shows English. */
+  bodyI18n?: { kn?: string; hi?: string };
 }
 
 export const STANDARD_HELP_ARTICLES: StdArticle[] = [
@@ -152,6 +154,7 @@ The amounts are worked out by the system; if you type a different figure you mus
 - **Financial year**: the current year and earlier ones (1 April – 31 March). A new year appears by itself on 1 April.
 - **As on / From–To**: the date or range.
 - **Preview PDF**: every tab opens as a PDF in the bank's form, in your language; print or save it from the preview.
+- **Help**: the button next to Preview PDF opens the article for that tab, explaining every figure on it (*Ledger: Balance Sheet*, *Ledger: Day Book* and so on).
 
 | Report | Answers |
 |---|---|
@@ -457,6 +460,67 @@ Nothing extra is installed on the computer. To remove it, right-click the icon �
     summary: { en: 'Name, logo, registration, address and the rules that apply to all branches.', kn: 'ಹೆಸರು, ಲೋಗೋ, ನೋಂದಣಿ, ವಿಳಾಸ ಮತ್ತು ಎಲ್ಲಾ ಶಾಖೆಗಳಿಗೆ ಅನ್ವಯಿಸುವ ನಿಯಮಗಳು.', hi: 'नाम, लोगो, पंजीकरण, पता और सभी शाखाओं पर लागू नियम।' },
     body: `- **Bank Profile** holds the name, logo, registration details and head-office address. They print on every form.
 - Bank-wide rules (back-dated work, voucher approval, data-entry language) are set here and apply to every branch.`,
+  },
+  {
+    slug: 'chat-teams', category: 'GETTING_STARTED', sortOrder: 45, tags: 'chat message team group reply forward edit delete support colleague',
+    title: { en: 'Chat and teams', kn: 'ಚಾಟ್ ಮತ್ತು ತಂಡಗಳು', hi: 'चैट और टीमें' },
+    summary: { en: 'Message colleagues and platform support, make teams, reply and forward.', kn: 'ಸಹೋದ್ಯೋಗಿಗಳು ಮತ್ತು ಪ್ಲಾಟ್‌ಫಾರ್ಮ್ ಬೆಂಬಲಕ್ಕೆ ಸಂದೇಶ, ತಂಡ ರಚನೆ, ಉತ್ತರ ಮತ್ತು ಫಾರ್ವರ್ಡ್.', hi: 'सहकर्मियों और प्लेटफ़ॉर्म सहायता को संदेश, टीम बनाना, जवाब और फ़ॉरवर्ड।' },
+    body: `Open chat with the round button at the bottom right. It has three tabs:
+- **Chats**: your one-to-one chats. Star a person to keep them under Favourites.
+- **Teams**: group chats. Press **New**, give the team a name and tick the people to add. You become its **organiser**.
+- **People**: everyone at your bank (head office and every branch), and **Platform support**. Write to platform support when you need urgent help.
+
+**In a chat**, point at a message to:
+- **Reply**: your answer shows the message you replied to. Click the quote to jump to it.
+- **Forward**: send it to up to 10 chats or people of your bank. The copy is marked *Forwarded*.
+- **Edit** or **Delete** your own messages. A deleted message leaves "This message was deleted" for everyone.
+
+**Team organiser** (open the team name or the ⓘ button):
+- Rename the team and change its description.
+- **Add people**, **Remove** someone, or **Make organiser** to hand the team to someone else.
+- **Delete team** removes it and its messages for everyone.
+
+Anyone can **Leave team**. If the organiser leaves, the longest-standing member becomes the organiser. Every change shows as a notice in the chat ("Meena added Tara").
+
+Chats stay inside your bank: other banks never see them. Platform support only sees chats it is part of.`,
+    bodyI18n: {
+      kn: `ಕೆಳಗಿನ ಬಲಭಾಗದ ದುಂಡು ಬಟನ್‌ನಿಂದ ಚಾಟ್ ತೆರೆಯಿರಿ. ಇದರಲ್ಲಿ ಮೂರು ಟ್ಯಾಬ್‌ಗಳಿವೆ:
+- **ಚಾಟ್‌ಗಳು**: ಒಬ್ಬರೊಂದಿಗಿನ ಚಾಟ್‌ಗಳು. ಮೆಚ್ಚಿನವುಗಳಲ್ಲಿ ಇಡಲು ವ್ಯಕ್ತಿಗೆ ನಕ್ಷತ್ರ ಹಾಕಿ.
+- **ತಂಡಗಳು**: ಗುಂಪು ಚಾಟ್‌ಗಳು. **ಹೊಸದು** ಒತ್ತಿ, ತಂಡಕ್ಕೆ ಹೆಸರು ನೀಡಿ, ಸೇರಿಸಬೇಕಾದವರನ್ನು ಆಯ್ಕೆಮಾಡಿ. ನೀವು ಅದರ **ಸಂಘಟಕ** ಆಗುತ್ತೀರಿ.
+- **ಜನರು**: ನಿಮ್ಮ ಬ್ಯಾಂಕಿನ ಎಲ್ಲರೂ (ಮುಖ್ಯ ಕಚೇರಿ ಮತ್ತು ಎಲ್ಲಾ ಶಾಖೆಗಳು), ಮತ್ತು **ಪ್ಲಾಟ್‌ಫಾರ್ಮ್ ಬೆಂಬಲ**. ತುರ್ತು ಸಹಾಯ ಬೇಕಾದಾಗ ಪ್ಲಾಟ್‌ಫಾರ್ಮ್ ಬೆಂಬಲಕ್ಕೆ ಬರೆಯಿರಿ.
+
+**ಚಾಟ್‌ನಲ್ಲಿ** ಸಂದೇಶದ ಮೇಲೆ ಮೌಸ್ ಇಟ್ಟು:
+- **ಉತ್ತರಿಸಿ**: ನಿಮ್ಮ ಉತ್ತರದಲ್ಲಿ ಮೂಲ ಸಂದೇಶ ಕಾಣುತ್ತದೆ. ಅದನ್ನು ಒತ್ತಿದರೆ ಮೂಲ ಸಂದೇಶಕ್ಕೆ ಹೋಗುತ್ತದೆ.
+- **ಫಾರ್ವರ್ಡ್**: ನಿಮ್ಮ ಬ್ಯಾಂಕಿನ 10 ಚಾಟ್‌ಗಳು ಅಥವಾ ಜನರಿಗೆ ಕಳುಹಿಸಿ. ಪ್ರತಿಯಲ್ಲಿ *ಫಾರ್ವರ್ಡ್ ಮಾಡಲಾಗಿದೆ* ಎಂದಿರುತ್ತದೆ.
+- ನಿಮ್ಮ ಸಂದೇಶಗಳನ್ನು **ಬದಲಿಸಿ** ಅಥವಾ **ಅಳಿಸಿ**. ಅಳಿಸಿದ ಸಂದೇಶದ ಜಾಗದಲ್ಲಿ ಎಲ್ಲರಿಗೂ "ಈ ಸಂದೇಶವನ್ನು ಅಳಿಸಲಾಗಿದೆ" ಕಾಣುತ್ತದೆ.
+
+**ತಂಡದ ಸಂಘಟಕರು** (ತಂಡದ ಹೆಸರು ಅಥವಾ ⓘ ಬಟನ್ ಒತ್ತಿ):
+- ತಂಡದ ಹೆಸರು ಮತ್ತು ವಿವರಣೆ ಬದಲಿಸಿ.
+- **ಜನರನ್ನು ಸೇರಿಸಿ**, ಯಾರನ್ನಾದರೂ **ತೆಗೆಯಿರಿ**, ಅಥವಾ ತಂಡವನ್ನು ಇನ್ನೊಬ್ಬರಿಗೆ ನೀಡಲು **ಸಂಘಟಕರನ್ನಾಗಿ ಮಾಡಿ**.
+- **ತಂಡ ಅಳಿಸಿ** ಎಲ್ಲರಿಗೂ ತಂಡ ಮತ್ತು ಅದರ ಸಂದೇಶಗಳನ್ನು ಅಳಿಸುತ್ತದೆ.
+
+ಯಾರಾದರೂ **ತಂಡ ತೊರೆಯಬಹುದು**. ಸಂಘಟಕರು ತೊರೆದರೆ ಅತಿ ಹಳೆಯ ಸದಸ್ಯರು ಸಂಘಟಕರಾಗುತ್ತಾರೆ. ಪ್ರತಿ ಬದಲಾವಣೆ ಚಾಟ್‌ನಲ್ಲಿ ಸೂಚನೆಯಾಗಿ ಕಾಣುತ್ತದೆ.
+
+ಚಾಟ್‌ಗಳು ನಿಮ್ಮ ಬ್ಯಾಂಕಿನೊಳಗೇ ಇರುತ್ತವೆ: ಇತರ ಬ್ಯಾಂಕುಗಳು ಅವನ್ನು ನೋಡುವುದಿಲ್ಲ. ಪ್ಲಾಟ್‌ಫಾರ್ಮ್ ಬೆಂಬಲ ತಾನು ಇರುವ ಚಾಟ್‌ಗಳನ್ನು ಮಾತ್ರ ನೋಡುತ್ತದೆ.`,
+      hi: `नीचे दाईं ओर के गोल बटन से चैट खोलें। इसमें तीन टैब हैं:
+- **चैट**: आपकी एक-से-एक चैट। किसी व्यक्ति को पसंदीदा में रखने के लिए तारा लगाएँ।
+- **टीमें**: समूह चैट। **नई** दबाएँ, टीम का नाम दें और जोड़ने वाले लोगों को चुनें। आप उसके **आयोजक** बनते हैं।
+- **लोग**: आपके बैंक के सभी लोग (मुख्य कार्यालय और हर शाखा), और **प्लेटफ़ॉर्म सहायता**। तुरंत मदद चाहिए तो प्लेटफ़ॉर्म सहायता को लिखें।
+
+**चैट में** किसी संदेश पर माउस रखकर:
+- **जवाब दें**: आपके जवाब में मूल संदेश दिखता है। उसे दबाने पर मूल संदेश पर पहुँचते हैं।
+- **फ़ॉरवर्ड**: अपने बैंक की 10 तक चैट या लोगों को भेजें। कॉपी पर *फ़ॉरवर्ड किया गया* लिखा होता है।
+- अपने संदेश **बदलें** या **हटाएँ**। हटाए गए संदेश की जगह सबको "यह संदेश हटा दिया गया" दिखता है।
+
+**टीम आयोजक** (टीम का नाम या ⓘ बटन दबाएँ):
+- टीम का नाम और विवरण बदलें।
+- **लोग जोड़ें**, किसी को **हटाएँ**, या टीम किसी और को देने के लिए **आयोजक बनाएँ**।
+- **टीम हटाएँ** सबके लिए टीम और उसके संदेश हटा देता है।
+
+कोई भी **टीम छोड़** सकता है। आयोजक छोड़ें तो सबसे पुराने सदस्य आयोजक बनते हैं। हर बदलाव चैट में सूचना के रूप में दिखता है।
+
+चैट आपके बैंक के अंदर ही रहती हैं: दूसरे बैंक इन्हें नहीं देखते। प्लेटफ़ॉर्म सहायता केवल वही चैट देखती है जिनमें वह शामिल है।`,
+    },
   },
   {
     slug: 'support-tickets', category: 'SECURITY', sortOrder: 20, tags: 'support ticket help problem raise reply attachment',

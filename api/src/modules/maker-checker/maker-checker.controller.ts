@@ -20,6 +20,7 @@ import { PermissionsGuard } from '../access-control/guards/permissions.guard';
 import { RequirePermissions } from '../../common/decorators/require-permissions.decorator';
 import { WithdrawLoanDto, ResubmitLoanDto } from './dto/loan-workflow.dto';
 import { UpdateLoanApplicationDto } from './dto/update-loan-application.dto';
+import { SaveCustomValuesDto } from '../custom-fields/dto/save-custom-values.dto';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
 import { UserEntity } from '../users/entities/user.entity';
 import { MakerCheckerService } from './maker-checker.service';
@@ -203,6 +204,18 @@ export class MakerCheckerController {
     @CurrentUser() user: UserEntity,
   ) {
     return await this.makerCheckerService.updateApplication(id, body, user);
+  }
+
+  /** The bank's own extra fields on a loan — editable at any stage. */
+  @Patch('application/:id/custom-fields')
+  @RequirePermissions('loans', 'update')
+  @ApiOperation({ summary: "Save a loan's custom field values" })
+  async updateLoanCustomFields(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() body: SaveCustomValuesDto,
+    @CurrentUser() user: UserEntity,
+  ) {
+    return await this.makerCheckerService.updateLoanCustomFields(id, body.values, user);
   }
 
   @Patch('disburse/:id')

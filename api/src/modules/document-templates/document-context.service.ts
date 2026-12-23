@@ -247,15 +247,20 @@ export class DocumentContextService {
    * from the bill and the payments allocated to it, never recomputed.
    */
   private async putInvoice(ctx: DocumentContext, bankId: string, req: PrintRequest, user: UserEntity) {
-    if (!TenantScope.isPlatformUser(user) && user.branchId) {
-      throw new CodedForbiddenException('DOCUMENTS.INVOICE_HEAD_OFFICE', 'Only the head office can print the bank\'s invoices.');
-    }
     if (!req.billId) throw new CodedBadRequestException('DOCUMENTS.BILL_REQUIRED', 'Choose the bill to print the invoice for.');
     const q = this.banks.manager;
     const [bill] = await q.query(
-      `SELECT * FROM subscription_bills WHERE id = $1 AND "bankId" = $2 AND "branchId" IS NULL AND deleted_at IS NULL`, [req.billId, bankId],
+      `SELECT * FROM subscription_bills WHERE id = $1 AND "bankId" = $2 AND deleted_at IS NULL`, [req.billId, bankId],
     );
     if (!bill) throw new CodedNotFoundException('DOCUMENTS.BILL_NOT_FOUND', 'Bill not found.');
+    // Branch staff print only their own branch's bills; head office and the
+    // platform print any of the bank's bills.
+    if (!TenantScope.isPlatformUser(user) && user.branchId && bill.branchId !== user.branchId) {
+      throw new CodedForbiddenException('DOCUMENTS.INVOICE_HEAD_OFFICE', 'You can print only your own branch\'s invoices.');
+    }
+    const [branch] = bill.branchId
+      ? await q.query(`SELECT name, "branchCode" FROM branches WHERE id = $1`, [bill.branchId]) : [null];
+    const [bankRow] = await q.query(`SELECT name FROM banks WHERE id = $1`, [bankId]);
 
     const settings: Record<string, string> = {};
     for (const r of await q.query(
@@ -263,7 +268,9 @@ export class DocumentContextService {
       [['PLATFORM_LEGAL_NAME', 'PLATFORM_ADDRESS', 'PLATFORM_GSTIN', 'PLATFORM_EMAIL', 'PLATFORM_PHONE', 'INVOICE_NOTE', 'SUPPORT_EMAIL']],
     )) settings[r.key] = r.value ?? '';
 
-    const [sub] = await q.query(`SELECT "paymentTermsDays", "paymentExtendedUntil", "nextBillingDate" FROM bank_subscriptions WHERE "bankId" = $1 LIMIT 1`, [bankId]);
+    const [sub] = bill.branchId
+      ? await q.query(`SELECT "paymentTermsDays", "paymentExtendedUntil", "nextBillingDate" FROM branch_subscriptions WHERE "branchId" = $1 AND deleted_at IS NULL LIMIT 1`, [bill.branchId])
+      : await q.query(`SELECT "paymentTermsDays", "paymentExtendedUntil", "nextBillingDate" FROM bank_subscriptions WHERE "bankId" = $1 LIMIT 1`, [bankId]);
     const terms = Number(sub?.paymentTermsDays ?? 0);
     const payBy = new Date(new Date(bill.periodEnd).getTime() + terms * 86400000);
     const ext = sub?.paymentExtendedUntil && Number(bill.amountPaid) < Number(bill.totalAmount) ? new Date(sub.paymentExtendedUntil) : null;
@@ -300,6 +307,8 @@ export class DocumentContextService {
       'seller.phone': settings.PLATFORM_PHONE || '',
       'seller.note': settings.INVOICE_NOTE || '',
       'invoice.number': bill.billNumber,
+      'invoice.billedTo': branch ? `${bankRow?.name ?? ''} — ${branch.name} (${branch.branchCode})` : (bankRow?.name ?? ''),
+      'invoice.branch': branch ? `${branch.name} (${branch.branchCode})` : 'Head office',
       'invoice.date': ymd(bill.created_at ?? bill.periodEnd),
       'invoice.periodFrom': ymd(bill.periodStart),
       'invoice.periodTo': ymd(bill.periodEnd),

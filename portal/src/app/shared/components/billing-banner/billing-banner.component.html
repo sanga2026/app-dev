@@ -1,0 +1,39 @@
+<!-- Unpaid bill: stopped / overdue / due soon. -->
+<div *ngIf="level as lv" data-testid="billing-banner" [attr.data-state]="lv" role="alert"
+     class="shrink-0 z-10 mx-4 mt-2 rounded-2xl border px-4 py-2.5"
+     [ngClass]="{
+       'bg-red-50 border-red-300 dark:bg-red-900/20 dark:border-red-700/70': lv === 'SUSPENDED',
+       'bg-orange-50 border-orange-300 dark:bg-orange-900/20 dark:border-orange-700/70': lv === 'OVERDUE',
+       'bg-amber-50 border-amber-300 dark:bg-amber-900/20 dark:border-amber-700/70': lv === 'SOON'
+     }">
+  <div class="w-full flex items-start sm:items-center gap-3 flex-col sm:flex-row">
+    <div class="flex items-start gap-2.5 flex-1 min-w-0">
+      <i class="pi mt-0.5"
+         [ngClass]="{
+           'pi-lock text-red-600 dark:text-red-400': lv === 'SUSPENDED',
+           'pi-exclamation-triangle text-orange-600 dark:text-orange-400': lv === 'OVERDUE',
+           'pi-clock text-amber-600 dark:text-amber-400': lv === 'SOON'
+         }"></i>
+      <p class="text-xs sm:text-[13px] leading-snug"
+         [ngClass]="{
+           'text-red-900 dark:text-red-200': lv === 'SUSPENDED',
+           'text-orange-900 dark:text-orange-200': lv === 'OVERDUE',
+           'text-amber-900 dark:text-amber-200': lv === 'SOON'
+         }">
+        <ng-container *ngIf="isBranchUser || alerts.length === 1; else many">
+          <span class="font-bold">{{ ('BILLING_BANNER.' + lv + (lv === 'SUSPENDED' && !(first!.owed > 0) ? '_TITLE_NO_AMOUNT' : '_TITLE')) | translate: { branch: first!.name, amount: money(first!.owed), date: (first!.payBy | date:'dd MMM yyyy') } }}</span>
+          <span class="block sm:inline sm:ml-1">{{ ('BILLING_BANNER.' + lv + '_BODY') | translate }}</span>
+        </ng-container>
+        <ng-template #many>
+          <span class="font-bold">{{ 'BILLING_BANNER.MANY_TITLE' | translate: { stopped: count('SUSPENDED'), overdue: count('OVERDUE') } }}</span>
+          <span class="block sm:inline sm:ml-1">{{ 'BILLING_BANNER.MANY_BODY' | translate }}</span>
+        </ng-template>
+      </p>
+    </div>
+    <a [routerLink]="payLink" [queryParams]="payParams" data-testid="billing-banner-pay"
+       class="shrink-0 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold text-white"
+       [ngClass]="lv === 'SUSPENDED' ? 'bg-red-600 hover:bg-red-700' : lv === 'OVERDUE' ? 'bg-orange-600 hover:bg-orange-700' : 'bg-amber-600 hover:bg-amber-700'">
+      <i class="pi pi-wallet text-[11px]"></i>{{ 'BILLING_BANNER.PAY' | translate }}
+    </a>
+  </div>
+</div>

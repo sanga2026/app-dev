@@ -1,3 +1,4 @@
+import { CustomFieldsPanelComponent } from '../../../shared/components/custom-fields/custom-fields-panel/custom-fields-panel.component';
 import { NeedsInternetDirective } from '../../../shared/directives/needs-internet.directive';
 import { DocumentTarget } from '../../../shared/components/ui/report-download-menu/report-download-menu.component';
 import { Component, OnInit, OnDestroy, inject, ChangeDetectorRef, ChangeDetectionStrategy } from '@angular/core';
@@ -62,7 +63,8 @@ const PASSBOOK_ELIGIBLE_ACCOUNT_TYPES = [
 @Component({
   selector: 'app-account-detail',
   standalone: true,
-  imports: [NeedsInternetDirective, CommonModule, FormsModule, ReactiveFormsModule, RouterLink, TranslateModule, HasPermissionDirective, InfiniteScrollDirective, LoadingSkeletonComponent, QuickTransactionModalComponent, QuickTransferModalComponent, BackButtonComponent, LoanSettleModalComponent, InterestApplyModalComponent, CloseDepositModalComponent, RecordCountComponent, ReportDownloadMenuComponent, CopyButtonComponent, AuditTrailComponent, ButtonComponent, ModalShellComponent, SearchSelectComponent, TimeUntilPipe, TimeAgoPipe, LoanGuarantorsInputComponent, AccountNomineesInputComponent, ChangeHistoryModalComponent, AccrualScheduleComponent, LoanPeriodScheduleComponent],
+  imports: [
+    CustomFieldsPanelComponent,NeedsInternetDirective, CommonModule, FormsModule, ReactiveFormsModule, RouterLink, TranslateModule, HasPermissionDirective, InfiniteScrollDirective, LoadingSkeletonComponent, QuickTransactionModalComponent, QuickTransferModalComponent, BackButtonComponent, LoanSettleModalComponent, InterestApplyModalComponent, CloseDepositModalComponent, RecordCountComponent, ReportDownloadMenuComponent, CopyButtonComponent, AuditTrailComponent, ButtonComponent, ModalShellComponent, SearchSelectComponent, TimeUntilPipe, TimeAgoPipe, LoanGuarantorsInputComponent, AccountNomineesInputComponent, ChangeHistoryModalComponent, AccrualScheduleComponent, LoanPeriodScheduleComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './account-detail.component.html',
 })
@@ -941,6 +943,9 @@ export class AccountDetailComponent implements OnInit, OnDestroy {
   // no account yet to view).
   guarantors: any[] = [];
   guarantorsLoading = false;
+  /** The loan's custom field values (they live on the loan application). */
+  loanCustomFields: Record<string, any> | null = null;
+  loanCustomLoaded = false;
   /** The loan's own principal (LoanApplicationEntity.loanAmount) — not a
    * field on AccountEntity itself, so it's captured off the same
    * getLoanDetail() response loadGuarantors() already fetches, purely to
@@ -963,6 +968,8 @@ export class AccountDetailComponent implements OnInit, OnDestroy {
         next: (r) => {
           const detail = r.data ?? r;
           this.guarantors = detail?.guarantors ?? [];
+          this.loanCustomFields = detail?.customFields ?? null;
+          this.loanCustomLoaded = true;
           this.guarantorsLoanAmount = detail?.loanAmount != null ? Number(detail.loanAmount) : null;
         },
         error: () => { this.guarantors = []; },

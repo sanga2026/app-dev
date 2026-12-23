@@ -60,7 +60,9 @@ export const PLATFORM_RESTRICTED_RESOURCES = new Set([
  * can't resolve from the resource name alone. See the comment on those
  * three above.
  */
-const DUAL_USE_RESOURCES = new Set(['users', 'roles', 'account-products']);
+// chat: platform support chats with bank staff in conversations they belong to;
+// ChatService checks membership, so no support grant is needed.
+const DUAL_USE_RESOURCES = new Set(['users', 'roles', 'account-products', 'chat']);
 export const GUARD_BLOCKED_RESOURCES = new Set(
   [...PLATFORM_RESTRICTED_RESOURCES].filter((r) => !DUAL_USE_RESOURCES.has(r)),
 );

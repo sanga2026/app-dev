@@ -31,7 +31,7 @@
                [class.pi-check-circle]="item.passed" [class.text-emerald-500]="item.passed"
                [class.pi-times-circle]="!item.passed" [class.text-red-400]="!item.passed"></i>
             <span class="flex-1">
-              <span class="font-semibold text-slate-700 dark:text-slate-300">{{ checklistLabel(item.key) }}</span>
+              <span class="font-semibold text-slate-700 dark:text-slate-300">{{ checklistLabel(item.key, item) }}</span>
               <span *ngIf="isLast" class="ml-1.5 text-[9px] font-bold uppercase tracking-widest text-amber-600 dark:text-amber-400 bg-amber-100 dark:bg-amber-900/40 px-1.5 py-0.5 rounded-full">
                 {{ 'DASHBOARD.SETUP_CHECKLIST.LAST_STEP_BADGE' | translate }}
               </span>
@@ -130,7 +130,7 @@
        isBankAdminActionable()'s doc comment for why). Only shown when
        there's actually something to act on, so it never sits here empty on
        a quiet day. ── -->
-  <div *ngIf="isPlatformScoped() && !loading() && banksAwaitingDeposit().length > 0"
+  <div *ngIf="isPlatformScoped() && !loading() && canSeeMoney() && banksAwaitingDeposit().length > 0"
        class="card p-5 animate-fade-in-up border-t-4 border-amber-400 dark:border-amber-500" data-testid="deposit-awaiting">
     <div class="flex items-start justify-between gap-3 flex-wrap">
       <div class="flex items-center gap-3 min-w-0">
@@ -189,7 +189,7 @@
       </span>
     </div>
 
-    <div class="grid grid-cols-1 lg:grid-cols-3 gap-5">
+    <div class="grid grid-cols-1 gap-5" [ngClass]="canSeeMoney() ? 'lg:grid-cols-3' : 'lg:grid-cols-2'">
 
       <!-- System Health -->
       <div class="card p-5 animate-fade-in-up border-t-4 overflow-hidden relative"
@@ -282,8 +282,8 @@
         </div>
       </div>
 
-      <!-- Revenue -->
-      <div class="card p-5 animate-fade-in-up border-t-4 border-emerald-400 dark:border-emerald-500" style="animation-delay:120ms">
+      <!-- Revenue (billing team and owner only) -->
+      <div *ngIf="canSeeMoney()" data-testid="dashboard-revenue" class="card p-5 animate-fade-in-up border-t-4 border-emerald-400 dark:border-emerald-500" style="animation-delay:120ms">
         <div class="flex items-center justify-between mb-4">
           <div class="flex items-center gap-2">
             <div class="w-8 h-8 rounded-xl bg-emerald-50 dark:bg-emerald-900/30 flex items-center justify-center">
@@ -294,7 +294,7 @@
               <p class="text-[11px] text-slate-400">{{ 'DASHBOARD.CHARTS.THIS_MONTH' | translate }}</p>
             </div>
           </div>
-          <a *ngIf="authService.hasPermission('billing-overview','read')" routerLink="/billing-overview" class="text-xs font-semibold text-primary-600 hover:underline">{{ 'DASHBOARD.CHARTS.VIEW_LINK' | translate }}</a>
+          <a *ngIf="canSeeMoney()" routerLink="/billing-overview" class="text-xs font-semibold text-primary-600 hover:underline">{{ 'DASHBOARD.CHARTS.VIEW_LINK' | translate }}</a>
         </div>
 
         <div class="flex items-center gap-4">
@@ -334,10 +334,9 @@
          charts below (customer growth, loan volumes, deposits/withdrawals —
          those are each bank's own confidential banking data, not the
          platform's; see BankSubscriptionService.getPlatformRevenueTrend()'s
-         class comment on the backend). Bank Admin/Branch Manager still see
-         their own bank's operational charts via chartsRow1/chartsRow2 below,
-         unaffected by this section. ── -->
-    <div class="card p-5 animate-fade-in-up">
+         class comment on the backend). Branch managers see their own
+         branch's charts on the branch dashboard. ── -->
+    <div *ngIf="canSeeMoney()" data-testid="dashboard-revenue-trend" class="card p-5 animate-fade-in-up">
       <div class="flex items-center justify-between mb-1 flex-wrap gap-2">
         <div class="flex items-center gap-2">
           <div class="w-8 h-8 rounded-xl bg-emerald-50 dark:bg-emerald-900/30 flex items-center justify-center">
@@ -362,7 +361,7 @@
           <app-button icon="pi-window-maximize" [iconOnly]="true" size="sm" variant="ghost" [ariaLabel]="'DASHBOARD.CHARTS.VIEW_LARGER' | translate"
                       [pTooltip]="'DASHBOARD.CHARTS.VIEW_LARGER' | translate" tooltipPosition="top"
                       (onClick)="toggleRevenueExpand(true)"></app-button>
-          <a *ngIf="authService.hasPermission('billing-overview','read')" routerLink="/billing-overview" class="text-xs font-semibold text-primary-600 hover:underline">{{ 'DASHBOARD.TXT.FULL_BILLING' | translate }}</a>
+          <a *ngIf="canSeeMoney()" routerLink="/billing-overview" class="text-xs font-semibold text-primary-600 hover:underline">{{ 'DASHBOARD.TXT.FULL_BILLING' | translate }}</a>
         </div>
       </div>
       <app-multi-trend-chart [categories]="revenueTrendCategories" [series]="revenueTrendSeries"
@@ -387,324 +386,43 @@
        the Platform Revenue trend above instead; these are each bank's own
        confidential banking-operations data, not the platform's own
        business to display at that tier. ── -->
+  <!-- ── Head office: every branch's plan (fixed / pay as you go / tiered),
+       what it has paid and owes, who is overdue or stopped. ── -->
+  <!-- ── Head office (2026-12-23): a high-level, view-only picture. Day-to-day
+       work and its detailed charts live on each branch's own dashboard. ── -->
   <ng-container *ngIf="!loading() && !isPlatformScoped()">
-    <ng-container *ngTemplateOutlet="chartsRow1"></ng-container>
-    <ng-container *ngTemplateOutlet="chartsRow2"></ng-container>
-  </ng-container>
-
-  <!-- Quick Actions -->
-  <div *ngIf="!loading() && quickLinks().length > 0" class="animate-fade-in-up">
-    <p class="subsection-label">{{ 'DASHBOARD.CHARTS.QUICK_ACTIONS' | translate }}</p>
-    <div class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-6 gap-3">
-      <a *ngFor="let link of quickLinks(); let i = index"
-         [routerLink]="link.route"
-         class="card p-4 flex flex-col items-center gap-2.5 text-center cursor-pointer
-                hover:shadow-md hover:-translate-y-1 transition-all duration-300 group animate-fade-in-up"
-         [style.animation-delay]="(i * 50) + 'ms'">
-        <div class="w-11 h-11 rounded-2xl flex items-center justify-center transition-colors"
-             [class]="link.iconBg + ' group-hover:opacity-80'">
-          <i class="pi text-lg" [class]="link.icon + ' ' + link.iconColor"></i>
-        </div>
-        <span class="text-[11px] font-bold text-slate-600 dark:text-slate-400 leading-tight">{{ link.label }}</span>
-      </a>
-    </div>
-  </div>
-
-  <app-nav-confirm-dialog></app-nav-confirm-dialog>
-  <app-chart-expand-modal [visible]="expandedChart() !== null" [kind]="expandedChart()" [title]="expandedChartTitle"
-                           [scopeParams]="drillDownParams()" [initialPeriod]="period()"
-                           (visibleChange)="onExpandModalVisibleChange($event)"></app-chart-expand-modal>
-
-</div>
-
-<!-- ═══════════════════════════════════════════════════════════
-     SHARED CHART TEMPLATES — used by both branch + non-branch
-════════════════════════════════════════════════════════════ -->
-
-<!-- Period filter bar -->
-<ng-template #periodFilter>
-  <div class="flex items-center gap-1.5 flex-wrap">
-    <span class="field-label mr-1">{{ 'DASHBOARD.CHARTS.PERIOD' | translate }}</span>
-    <app-button *ngFor="let p of PERIODS" [label]="p" size="sm"
-                [variant]="(period() === p && !showCustomRange()) ? 'primary' : 'secondary'"
-                (onClick)="setPeriod(p)"></app-button>
-    <app-button [label]="'DASHBOARD.CHARTS.CUSTOM' | translate" icon="pi-calendar" size="sm"
-                [variant]="showCustomRange() ? 'primary' : 'secondary'"
-                (onClick)="toggleCustomRange()"></app-button>
-    <span *ngIf="chartLoading()" class="ml-1 w-3 h-3 rounded-full border-2 border-primary-400 border-t-transparent animate-spin"></span>
-
-    <div *ngIf="showCustomRange()" class="w-full flex items-center gap-2 mt-1 animate-fade-in-up">
-      <input type="date" [(ngModel)]="customFrom" [max]="today | date:'yyyy-MM-dd'"
-             class="text-xs px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-700 dark:text-slate-200 outline-none focus:ring-2 focus:ring-primary-500/30" />
-      <span class="text-[10px] text-slate-400 font-bold">to</span>
-      <input type="date" [(ngModel)]="customTo" [max]="today | date:'yyyy-MM-dd'"
-             class="text-xs px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-700 dark:text-slate-200 outline-none focus:ring-2 focus:ring-primary-500/30" />
-      <app-button [label]="'DASHBOARD.CHARTS.APPLY' | translate" size="sm" [disabled]="!customFrom || !customTo" (onClick)="applyCustomRange()"></app-button>
-    </div>
-  </div>
-</ng-template>
-
-<!-- Opening / Closing Balance banner -->
-<ng-template #balanceBanner>
-  <app-deposit-flow [flow]="balanceSummary()" [periodLabel]="showCustomRange() ? ('DEPOSIT_FLOW.CUSTOM' | translate) : period()" [linkQuery]="flowQuery()"></app-deposit-flow>
-  <app-cash-flow [flow]="chartData()?.cashFlow ?? null" [linkQuery]="flowQuery()"></app-cash-flow>
-</ng-template>
-
-<!-- Row 1: Customer Growth Sparkline + Loans Disbursed -->
-<ng-template #chartsRow1>
-  <!-- Drill-down: Platform Owner can look at one bank (then one branch within
-       it); Bank Admin can look at one branch of their own bank. Omitted
-       entirely selects the aggregate (platform-wide / bank-wide) view. -->
-  <div *ngIf="canDrillDown()" class="flex items-center justify-between flex-wrap gap-3">
-    <div class="flex items-center gap-2 flex-wrap">
-      <span class="field-label mr-1">{{ 'DASHBOARD.VIEWING_LABEL' | translate }}</span>
-      <!-- app-bank-filter/app-branch-filter's own `placeholder` input is a
-           TRANSLATION KEY they look up internally (see bank-filter.component.ts
-           / branch-filter.component.ts) — passing resolved English text here
-           either double-translates or, since the literal isn't a real key,
-           falls back to that same English string in every language. -->
-      <app-bank-filter *ngIf="isPlatformScoped()" [selectedBankId]="selectedBankId"
-                        (selectedBankIdChange)="onBankFilterChange($event)"
-                        placeholder="BANK_FILTER.ALL_BANKS_DRILLDOWN"></app-bank-filter>
-      <app-branch-filter [bankId]="branchFilterBankId()" [selectedBranchId]="selectedBranchId"
-                          (selectedBranchIdChange)="onBranchFilterChange($event)"
-                          [placeholder]="isPlatformScoped() ? 'BRANCH_FILTER.ALL_BRANCHES_PLATFORM' : 'BRANCH_FILTER.WHOLE_BANK'"></app-branch-filter>
-      <app-button *ngIf="selectedBankId || selectedBranchId" [label]="'COMMON.ACTIONS.RESET' | translate" size="sm" variant="ghost" (onClick)="clearDrillDown()"></app-button>
-    </div>
-  </div>
-
-  <!-- Where the bank (or the branch drilled into) stands TODAY, checked
-       against the ledger - independent of the period buttons below. -->
-  <app-position-summary [position]="chartData()?.position ?? null" [linkQuery]="scopeQuery()"
-                        [scope]="selectedBranchId ? 'BRANCH' : 'BANK'" [loading]="chartLoading()"></app-position-summary>
-
-  <!-- Period filter -->
-  <div class="flex items-center justify-between flex-wrap gap-3">
-    <p class="text-xs font-bold text-slate-400 uppercase tracking-widest">{{ 'DASHBOARD.CHARTS.ANALYTICS' | translate }}</p>
-    <ng-container *ngTemplateOutlet="periodFilter"></ng-container>
-  </div>
-
-  <!-- Balance banner -->
-  <ng-container *ngTemplateOutlet="balanceBanner"></ng-container>
-
-  <div class="grid grid-cols-1 lg:grid-cols-2 gap-5">
-
-    <!-- Customer Growth Sparkline -->
-    <div class="card p-5 animate-fade-in-up">
-      <div class="flex items-center justify-between mb-4">
-        <div class="flex items-center gap-2">
-          <div class="w-8 h-8 rounded-xl bg-emerald-50 dark:bg-emerald-900/30 flex items-center justify-center">
-            <i class="pi pi-chart-line text-emerald-600 dark:text-emerald-400 text-sm"></i>
-          </div>
-          <div>
-            <p class="text-sm font-semibold text-slate-900 dark:text-white">{{ 'DASHBOARD.CHARTS.CUSTOMER_GROWTH' | translate }}</p>
-            <p class="text-[11px] text-slate-400">{{ 'DASHBOARD.TXT.NEW_ONBOARDING' | translate: { period: period() } }}</p>
-          </div>
-        </div>
-        <div class="flex items-center gap-2">
-          <app-button icon="pi-window-maximize" [iconOnly]="true" size="sm" variant="ghost" [ariaLabel]="'DASHBOARD.CHARTS.VIEW_LARGER_TOOLTIP' | translate"
-                      [pTooltip]="'DASHBOARD.CHARTS.VIEW_LARGER_TOOLTIP' | translate" tooltipPosition="top"
-                      (onClick)="expandChart('customerGrowth', 'DASHBOARD.CHARTS.CUSTOMER_GROWTH')"></app-button>
-        </div>
+    <div class="card p-4 flex items-center gap-3 animate-fade-in-up" data-testid="dashboard-head-office-note">
+      <div class="w-9 h-9 rounded-xl bg-primary-50 dark:bg-primary-900/30 flex items-center justify-center shrink-0">
+        <i class="pi pi-eye text-primary-600 text-sm"></i>
       </div>
-      <div class="flex items-center justify-between gap-3 flex-wrap mb-1" data-testid="growth-sum">
-        <a [routerLink]="['/figures', 'NEW_CUSTOMERS']" [queryParams]="flowQuery()" [attr.data-nav-label]="'DASH_CHART.GROWTH_LABEL' | translate"
-           class="text-sm font-bold text-emerald-700 dark:text-emerald-400 hover:underline">
-          {{ 'DASH_CHART.GROWTH_TOTAL' | translate:{ n: growthTotal() } }}
-        </a>
-        <span class="text-[11px] text-slate-400">{{ 'DASH_CHART.GROWTH_HINT' | translate }}</span>
-      </div>
-      <app-trend-area-chart [points]="chartData()?.customerGrowth ?? []" color="#10b981"
-                            [seriesName]="'DASH_CHART.NEW_CUSTOMERS' | translate" [countNoun]="'DASH_CHART.NEW_CUSTOMERS_NOUN' | translate"
-                            [loading]="chartLoading()" [height]="170" (pointClick)="onGrowthPointClick($event)"></app-trend-area-chart>
+      <p class="text-xs text-slate-500 dark:text-slate-400 flex-1">{{ 'DASHBOARD.HEAD_OFFICE_NOTE' | translate }}</p>
+      <app-button routerLink="/branches" icon="pi-map-marker" size="sm" variant="secondary" [label]="'DASHBOARD.OPEN_BRANCHES' | translate"></app-button>
     </div>
 
-    <!-- Loans Disbursed Bar Chart -->
-    <div class="card p-5 animate-fade-in-up">
-      <div class="flex items-center justify-between mb-5">
-        <div class="flex items-center gap-2">
-          <div class="w-8 h-8 rounded-xl bg-blue-50 dark:bg-blue-900/30 flex items-center justify-center">
-            <i class="pi pi-money-bill text-blue-600 dark:text-blue-400 text-sm"></i>
-          </div>
-          <div>
-            <p class="text-sm font-semibold text-slate-900 dark:text-white">{{ 'LOAN_FLOW.TITLE' | translate }}</p>
-            <p class="text-[11px] text-slate-400">{{ 'LOAN_FLOW.SUB' | translate }} · {{ period() }}</p>
-          </div>
-        </div>
-        <div class="flex items-center gap-2">
-          <a *ngIf="authService.hasPermission('loans','read')" routerLink="/loans" [queryParams]="scopeQuery()"
-             class="text-xs font-semibold text-primary-600 hover:underline">{{ 'DASHBOARD.CHARTS.VIEW_ALL_LINK' | translate }}</a>
-          <app-button icon="pi-window-maximize" [iconOnly]="true" size="sm" variant="ghost" [ariaLabel]="'DASHBOARD.CHARTS.VIEW_LARGER_TOOLTIP' | translate"
-                      [pTooltip]="'DASHBOARD.CHARTS.VIEW_LARGER_TOOLTIP' | translate" tooltipPosition="top"
-                      (onClick)="expandChart('loanDisbursed', 'DASHBOARD.CHARTS.LOANS_DISBURSED')"></app-button>
-        </div>
+    <div *ngIf="canDrillDown()" class="flex items-center justify-between flex-wrap gap-3">
+      <div class="flex items-center gap-2 flex-wrap">
+        <span class="field-label mr-1">{{ 'DASHBOARD.VIEWING_LABEL' | translate }}</span>
+        <!-- app-bank-filter/app-branch-filter's own `placeholder` input is a
+             TRANSLATION KEY they look up internally (see bank-filter.component.ts
+             / branch-filter.component.ts) — passing resolved English text here
+             either double-translates or, since the literal isn't a real key,
+             falls back to that same English string in every language. -->
+        <app-bank-filter *ngIf="isPlatformScoped()" [selectedBankId]="selectedBankId"
+                          (selectedBankIdChange)="onBankFilterChange($event)"
+                          placeholder="BANK_FILTER.ALL_BANKS_DRILLDOWN"></app-bank-filter>
+        <app-branch-filter [bankId]="branchFilterBankId()" [selectedBranchId]="selectedBranchId"
+                            (selectedBranchIdChange)="onBranchFilterChange($event)"
+                            [placeholder]="isPlatformScoped() ? 'BRANCH_FILTER.ALL_BRANCHES_PLATFORM' : 'BRANCH_FILTER.WHOLE_BANK'"></app-branch-filter>
+        <app-button *ngIf="selectedBankId || selectedBranchId" [label]="'COMMON.ACTIONS.RESET' | translate" size="sm" variant="ghost" (onClick)="clearDrillDown()"></app-button>
       </div>
-      <div class="grid grid-cols-2 gap-2 mb-2" data-testid="loanflow-sum">
-        <a [routerLink]="['/figures', 'LOANS_GIVEN']" [queryParams]="flowQuery()"
-           class="rounded-xl bg-blue-50 dark:bg-blue-900/20 px-3 py-2 no-underline hover:shadow-md transition-all">
-          <p class="text-[10px] font-bold uppercase tracking-wider text-blue-700 dark:text-blue-300">{{ 'DASH_CHART.GIVEN' | translate }}</p>
-          <p class="text-sm font-bold font-mono tabular-nums text-blue-800 dark:text-blue-200">{{ formatCurrency(loanTotals().given) }}</p>
-          <p class="text-[10px] text-slate-500">{{ 'DASH_CHART.N_LOANS' | translate:{ n: loanTotals().givenCount } }}</p>
-        </a>
-        <a [routerLink]="['/figures', 'LOANS_RECOVERED']" [queryParams]="flowQuery()"
-           class="rounded-xl bg-emerald-50 dark:bg-emerald-900/20 px-3 py-2 no-underline hover:shadow-md transition-all">
-          <p class="text-[10px] font-bold uppercase tracking-wider text-emerald-700 dark:text-emerald-300">{{ 'DASH_CHART.RECOVERED' | translate }}</p>
-          <p class="text-sm font-bold font-mono tabular-nums text-emerald-800 dark:text-emerald-200">{{ formatCurrency(loanTotals().recovered) }}</p>
-          <p class="text-[10px] text-slate-500">{{ 'DASH_CHART.RECOVERED_SPLIT' | translate:{ n: loanTotals().recoveredCount, p: formatCurrency(loanTotals().principal), i: formatCurrency(loanTotals().interest) } }}<span *ngIf="loanTotals().rounding">{{ 'DASH_CHART.ROUNDING' | translate:{ r: formatCurrency(loanTotals().rounding) } }}</span></p>
-        </a>
-      </div>
-      <app-txn-flow-chart [points]="loanFlowPoints()" [bucket]="chartData()?.period?.bucket ?? 'day'"
-                           [seriesNames]="[('DASH_CHART.GIVEN' | translate), ('DASH_CHART.RECOVERED' | translate)]"
-                           [colors]="['#3b82f6', '#10b981']"
-                           [countNouns]="[('DASH_CHART.LOANS_NOUN' | translate), ('DASH_CHART.PAYMENTS_NOUN' | translate)]"
-                           [loading]="chartLoading()" [height]="200"
-                           (pointClick)="onLoanFlowClick($event)"></app-txn-flow-chart>
-      <p class="text-[11px] text-slate-400 mt-1">{{ 'DASH_CHART.LOAN_HINT' | translate }}</p>
     </div>
 
-  </div>
-</ng-template>
+    <!-- Where the bank (or the branch drilled into) stands TODAY, checked
+         against the ledger - independent of the period buttons below. -->
+    <app-position-summary [position]="chartData()?.position ?? null" [linkQuery]="scopeQuery()"
+                          [scope]="selectedBranchId ? 'BRANCH' : 'BANK'" [loading]="chartLoading()"></app-position-summary>
 
-<!-- Row 2: Transaction Volume + Loan Pipeline + KYC + Account Mix + Activity -->
-<ng-template #chartsRow2>
-  <div class="grid grid-cols-1 lg:grid-cols-2 gap-5">
-
-    <!-- Deposits vs Withdrawals — interactive stock-style dual line -->
-    <div class="card p-5 animate-fade-in-up">
-      <div class="flex items-center justify-between mb-2">
-        <div class="flex items-center gap-2">
-          <div class="w-8 h-8 rounded-xl bg-violet-50 dark:bg-violet-900/30 flex items-center justify-center">
-            <i class="pi pi-arrows-h text-violet-600 dark:text-violet-400 text-sm"></i>
-          </div>
-          <div>
-            <p class="text-sm font-semibold text-slate-900 dark:text-white">{{ 'DASHBOARD.CHARTS.DEPOSITS_VS_WITHDRAWALS' | translate }}</p>
-            <p class="text-[11px] text-slate-400">{{ 'DASHBOARD.CHARTS.CLICK_POINT_FILTER' | translate }}</p>
-          </div>
-        </div>
-        <app-button icon="pi-window-maximize" [iconOnly]="true" size="sm" variant="ghost" [ariaLabel]="'DASHBOARD.CHARTS.VIEW_LARGER_TOOLTIP' | translate"
-                    [pTooltip]="'DASHBOARD.CHARTS.VIEW_LARGER_TOOLTIP' | translate" tooltipPosition="top"
-                    (onClick)="expandChart('txnVolume', 'DASHBOARD.CHARTS.DEPOSITS_VS_WITHDRAWALS')"></app-button>
-      </div>
-      <div class="grid grid-cols-3 gap-2 mb-2" data-testid="txn-sum">
-        <div class="rounded-xl bg-emerald-50 dark:bg-emerald-900/20 px-3 py-2">
-          <p class="text-[10px] font-bold uppercase tracking-wider text-emerald-700 dark:text-emerald-300">{{ 'DASH_CHART.PAID_IN' | translate }}</p>
-          <p class="text-sm font-bold font-mono tabular-nums text-emerald-800 dark:text-emerald-200">{{ formatCurrency(txnTotals().in) }}</p>
-          <p class="text-[10px] text-slate-500">{{ 'DASH_CHART.N_ENTRIES' | translate:{ n: txnTotals().inCount } }}</p>
-        </div>
-        <div class="rounded-xl bg-red-50 dark:bg-red-900/20 px-3 py-2">
-          <p class="text-[10px] font-bold uppercase tracking-wider text-red-600 dark:text-red-300">{{ 'DASH_CHART.TAKEN_OUT' | translate }}</p>
-          <p class="text-sm font-bold font-mono tabular-nums text-red-700 dark:text-red-200">{{ formatCurrency(txnTotals().out) }}</p>
-          <p class="text-[10px] text-slate-500">{{ 'DASH_CHART.N_ENTRIES' | translate:{ n: txnTotals().outCount } }}</p>
-        </div>
-        <div class="rounded-xl bg-slate-50 dark:bg-slate-800/50 px-3 py-2">
-          <p class="text-[10px] font-bold uppercase tracking-wider text-slate-500">{{ 'DASH_CHART.NET' | translate }}</p>
-          <p class="text-sm font-bold font-mono tabular-nums" [class.text-emerald-700]="txnTotals().net >= 0" [class.text-red-600]="txnTotals().net < 0">
-            {{ txnTotals().net >= 0 ? '+' : '' }}{{ formatCurrency(txnTotals().net) }}
-          </p>
-          <p class="text-[10px] text-slate-500">{{ 'DASH_CHART.NET_SUB' | translate }}</p>
-        </div>
-      </div>
-      <app-txn-flow-chart [points]="chartData()?.txnVolume ?? []" [bucket]="chartData()?.period?.bucket ?? 'day'"
-                           [seriesNames]="[('DASH_CHART.DEPOSITS' | translate), ('DASH_CHART.WITHDRAWALS' | translate)]"
-                           [countNouns]="[('DASH_CHART.ENTRIES_NOUN' | translate), ('DASH_CHART.ENTRIES_NOUN' | translate)]"
-                           [loading]="chartLoading()" [height]="250"
-                           (pointClick)="onChartPointClick($event)"></app-txn-flow-chart>
-    </div>
-
-    <!-- Loan Pipeline status breakdown -->
-    <div class="card p-5 animate-fade-in-up">
-      <div class="flex items-center justify-between mb-5">
-        <div class="flex items-center gap-2">
-          <div class="w-8 h-8 rounded-xl bg-primary-50 dark:bg-primary-900/30 flex items-center justify-center">
-            <i class="pi pi-chart-bar text-primary-600 dark:text-primary-400 text-sm"></i>
-          </div>
-          <div>
-            <p class="text-sm font-semibold text-slate-900 dark:text-white">{{ 'DASHBOARD.CHARTS.LOAN_PIPELINE' | translate }}</p>
-            <p class="text-[11px] text-slate-400">{{ 'DASHBOARD.TXT.STATUS_BREAKDOWN' | translate: { period: period() } }}</p>
-          </div>
-        </div>
-        <div class="flex items-center gap-2">
-          <a *ngIf="authService.hasPermission('loans','read') && figuresAvailable()" [routerLink]="['/figures', 'LOAN_PIPELINE']" [queryParams]="flowQuery()"
-             class="text-xs font-semibold text-primary-600 hover:underline">{{ 'DASHBOARD.CHARTS.VIEW_LINK' | translate }}</a>
-          <a *ngIf="authService.hasPermission('loans','read') && !figuresAvailable()" routerLink="/loans"
-             class="text-xs font-semibold text-primary-600 hover:underline">{{ 'DASHBOARD.CHARTS.VIEW_LINK' | translate }}</a>
-          <app-button icon="pi-window-maximize" [iconOnly]="true" size="sm" variant="ghost" [ariaLabel]="'DASHBOARD.CHARTS.VIEW_LARGER_TOOLTIP' | translate"
-                      [pTooltip]="'DASHBOARD.CHARTS.VIEW_LARGER_TOOLTIP' | translate" tooltipPosition="top"
-                      (onClick)="expandChart('loanPipeline', 'DASHBOARD.CHARTS.LOAN_PIPELINE')"></app-button>
-        </div>
-      </div>
-      <app-donut-chart [slices]="loanChartData()" [centerLabel]="'DASHBOARD.CHARTS.LOANS_LABEL' | translate" [emptyLabel]="'DASHBOARD.CHARTS.NO_LOAN_APPS_PERIOD' | translate"
-                        [loading]="chartLoading()" [height]="230" (sliceClick)="onLoanSliceClick($event)"></app-donut-chart>
-    </div>
-
-  </div>
-
-  <div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-5">
-
-    <!-- Support Tickets -->
-    <div class="card p-5 animate-fade-in-up">
-      <div class="flex items-center justify-between mb-2">
-        <div class="flex items-center gap-2">
-          <div class="w-8 h-8 rounded-xl bg-amber-50 dark:bg-amber-900/30 flex items-center justify-center">
-            <i class="pi pi-ticket text-amber-600 dark:text-amber-400 text-sm"></i>
-          </div>
-          <div>
-            <p class="text-sm font-semibold text-slate-900 dark:text-white">{{ 'DASHBOARD.CHARTS.SUPPORT_TICKETS' | translate }}</p>
-            <p class="text-[11px] text-slate-400">{{ 'DASHBOARD.TXT.STATUS_PERIOD' | translate: { period: period() } }}</p>
-          </div>
-        </div>
-        <div class="flex items-center gap-2">
-          <a *ngIf="authService.hasPermission('tickets','read')" routerLink="/tickets"
-             class="text-xs font-semibold text-primary-600 hover:underline">{{ 'DASHBOARD.CHARTS.VIEW_LINK' | translate }}</a>
-          <app-button icon="pi-window-maximize" [iconOnly]="true" size="sm" variant="ghost" [ariaLabel]="'DASHBOARD.CHARTS.VIEW_LARGER_TOOLTIP' | translate"
-                      [pTooltip]="'DASHBOARD.CHARTS.VIEW_LARGER_TOOLTIP' | translate" tooltipPosition="top"
-                      (onClick)="expandChart('ticketBreakdown', 'DASHBOARD.CHARTS.SUPPORT_TICKETS')"></app-button>
-        </div>
-      </div>
-      <app-donut-chart [slices]="ticketChartData()" [centerLabel]="'DASHBOARD.CHARTS.TICKETS_LABEL' | translate" [emptyLabel]="'DASHBOARD.CHARTS.NO_TICKETS_PERIOD' | translate"
-                        [loading]="chartLoading()" [height]="210" (sliceClick)="onTicketSliceClick($event)"></app-donut-chart>
-    </div>
-
-    <!-- Account Mix -->
-    <div class="card p-5 animate-fade-in-up">
-      <div class="flex items-center gap-2 mb-2">
-        <div class="w-8 h-8 rounded-xl bg-blue-50 dark:bg-blue-900/30 flex items-center justify-center">
-          <i class="pi pi-wallet text-blue-600 dark:text-blue-400 text-sm"></i>
-        </div>
-        <div>
-          <p class="text-sm font-semibold text-slate-900 dark:text-white">{{ 'DASHBOARD.CHARTS.ACCOUNT_MIX' | translate }}</p>
-          <p class="text-[11px] text-slate-400">{{ 'DASHBOARD.CHARTS.BY_PRODUCT_TYPE' | translate }}</p>
-        </div>
-      </div>
-      <app-donut-chart [slices]="accountTypeChartData()" [centerLabel]="'DASHBOARD.CHARTS.ACCOUNTS_LABEL' | translate" [emptyLabel]="'DASHBOARD.CHARTS.NO_ACCOUNTS_YET' | translate"
-                        [height]="210" (sliceClick)="onAccountTypeSliceClick($event)"></app-donut-chart>
-    </div>
-
-    <!-- KYC Health -->
-    <div class="card p-5 animate-fade-in-up">
-      <div class="flex items-center gap-2 mb-2">
-        <div class="w-8 h-8 rounded-xl bg-violet-50 dark:bg-violet-900/30 flex items-center justify-center">
-          <i class="pi pi-id-card text-violet-600 dark:text-violet-400 text-sm"></i>
-        </div>
-        <div>
-          <p class="text-sm font-semibold text-slate-900 dark:text-white">{{ 'DASHBOARD.CHARTS.KYC_HEALTH' | translate }}</p>
-          <p class="text-[11px] text-slate-400">{{ 'DASHBOARD.TXT.VERIFICATION' | translate }}</p>
-        </div>
-      </div>
-      <app-donut-chart [slices]="kycChartData()" [centerLabel]="'DASHBOARD.CHARTS.TOTAL_LABEL' | translate" [emptyLabel]="'DASHBOARD.CHARTS.NO_KYC_DATA' | translate"
-                        [height]="210" (sliceClick)="onKycSliceClick($event)"></app-donut-chart>
-    </div>
-
-    <!-- Branch Activity — a per-branch breakdown within ONE bank, shown to
-         that bank's own Bank Admin (never Platform Owner — a platform owner
-         seeing a NAMED per-bank breakdown is exactly the cross-tenant
-         financial exposure this dashboard no longer shows; see
-         isPlatformScoped()'s revenue section below for their replacement).
-         At BRANCH scope you're already looking at one branch — nothing
-         further to break down, and getBranchStats() correctly doesn't
-         return this field, so hide the card rather than show a misleading
-         "no data" empty state. -->
-    <div *ngIf="data()?.scope === 'BANK_ADMIN'" class="card p-5 animate-fade-in-up">
+    <div *ngIf="data()?.scope === 'BANK_ADMIN'" class="card p-5 animate-fade-in-up" data-testid="dashboard-branch-compare">
       <div class="flex items-center justify-between mb-5">
         <div class="flex items-center gap-2">
           <div class="w-8 h-8 rounded-xl bg-indigo-50 dark:bg-indigo-900/30" style="display:flex;align-items:center;justify-content:center">
@@ -745,6 +463,33 @@
         </div>
       </ng-template>
     </div>
+  </ng-container>
 
+  <div *ngIf="!loading() && headOfficeBankId() as hb" class="animate-fade-in-up" data-testid="dashboard-branch-plans">
+    <app-branch-plans-overview [bankId]="hb" [canPay]="false"></app-branch-plans-overview>
   </div>
-</ng-template>
+
+  <!-- Quick Actions -->
+  <div *ngIf="!loading() && quickLinks().length > 0" class="animate-fade-in-up">
+    <p class="subsection-label">{{ 'DASHBOARD.CHARTS.QUICK_ACTIONS' | translate }}</p>
+    <div class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-6 gap-3">
+      <a *ngFor="let link of quickLinks(); let i = index"
+         [routerLink]="link.route"
+         class="card p-4 flex flex-col items-center gap-2.5 text-center cursor-pointer
+                hover:shadow-md hover:-translate-y-1 transition-all duration-300 group animate-fade-in-up"
+         [style.animation-delay]="(i * 50) + 'ms'">
+        <div class="w-11 h-11 rounded-2xl flex items-center justify-center transition-colors"
+             [class]="link.iconBg + ' group-hover:opacity-80'">
+          <i class="pi text-lg" [class]="link.icon + ' ' + link.iconColor"></i>
+        </div>
+        <span class="text-[11px] font-bold text-slate-600 dark:text-slate-400 leading-tight">{{ link.label }}</span>
+      </a>
+    </div>
+  </div>
+
+  <app-nav-confirm-dialog></app-nav-confirm-dialog>
+  <app-chart-expand-modal [visible]="expandedChart() !== null" [kind]="expandedChart()" [title]="expandedChartTitle"
+                           [scopeParams]="drillDownParams()" [initialPeriod]="period()"
+                           (visibleChange)="onExpandModalVisibleChange($event)"></app-chart-expand-modal>
+
+</div>

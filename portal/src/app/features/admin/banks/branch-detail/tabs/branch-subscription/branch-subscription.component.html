@@ -85,6 +85,37 @@
       </div>
     </div>
 
+    <!-- Offer on this branch's plan -->
+    <div class="card p-5 flex items-center justify-between gap-4 flex-wrap" data-testid="branch-offer-card">
+      <div class="flex items-center gap-3 min-w-0">
+        <div class="w-10 h-10 rounded-xl flex items-center justify-center shrink-0"
+             [class.bg-emerald-50]="d.subscription.promotionId" [class.text-emerald-600]="d.subscription.promotionId"
+             [class.bg-slate-100]="!d.subscription.promotionId" [class.text-slate-400]="!d.subscription.promotionId">
+          <i class="pi pi-tag"></i>
+        </div>
+        <div class="min-w-0">
+          <p class="text-[10px] font-bold text-slate-400 uppercase tracking-widest">{{ 'BRANCH_OFFER.TITLE' | translate }}</p>
+          <ng-container *ngIf="d.subscription.promotionId; else noOffer">
+            <p class="detail-value" data-testid="branch-offer-name">{{ d.subscription.promotionName || d.subscription.promotionCode }}
+              <span class="text-xs font-medium text-slate-400 ml-1">{{ d.subscription.promotionCode }}</span></p>
+            <p class="text-[11px] text-emerald-600 dark:text-emerald-400">
+              {{ 'BRANCH_OFFER.OFF_EACH_BILL' | translate: { amount: (d.subscription.promotionDiscountAmount | number:'1.2-2':'en-IN') } }}
+              · {{ d.subscription.promotionCyclesLeft ? ('BRANCH_OFFER.BILLS_LEFT' | translate: { n: d.subscription.promotionCyclesLeft }) : ('BRANCH_OFFER.WHOLE_PLAN' | translate) }}
+            </p>
+          </ng-container>
+          <ng-template #noOffer><p class="text-xs text-slate-500" data-testid="branch-offer-none">{{ 'BRANCH_OFFER.NONE' | translate }}</p></ng-template>
+        </div>
+      </div>
+      <div class="flex items-center gap-2">
+        <app-button *ngIf="canAddOffer()" size="sm" variant="secondary" icon="pi pi-plus"
+          [label]="(d.subscription.promotionId ? 'BRANCH_OFFER.REPLACE' : 'BRANCH_OFFER.ADD') | translate"
+          (onClick)="openOfferModal()" data-testid="branch-offer-add"></app-button>
+        <app-button *ngIf="isPlatform() && d.subscription.promotionId" size="sm" variant="danger-light" icon="pi pi-times"
+          [label]="'BRANCH_OFFER.REMOVE' | translate"
+          (onClick)="offerReason = ''; showRemoveOfferModal = true" data-testid="branch-offer-remove"></app-button>
+      </div>
+    </div>
+
     <!-- What this branch's plan includes -->
     <div *ngIf="planSummary as ps" class="card p-5 space-y-4" data-testid="branch-plan-card">
       <div class="flex items-center justify-between gap-3 flex-wrap">
@@ -305,6 +336,50 @@
       <label class="form-label">{{ 'BANK_DETAIL.SUBSCRIPTION.PAYMENT_NOTES' | translate }}</label>
       <textarea rows="2" [(ngModel)]="recordPaymentNotes" [ngModelOptions]="{standalone:true}"
                 [placeholder]="'BANK_DETAIL.SUBSCRIPTION.PAYMENT_NOTES_PLACEHOLDER' | translate"></textarea>
+    </div>
+  </div>
+</app-confirm-modal>
+
+<app-confirm-modal
+  [(visible)]="showOfferModal"
+  [isProcessing]="offerSaving"
+  [title]="'BRANCH_OFFER.ADD_TITLE' | translate"
+  [confirmText]="'BRANCH_OFFER.ADD_CONFIRM' | translate"
+  [confirmVariant]="'primary'"
+
+  [processingText]="'COMMON.SAVING' | translate"
+  (confirm)="confirmOffer()">
+  <div class="space-y-3 text-left" data-testid="branch-offer-modal">
+    <p class="text-xs text-slate-500">{{ (detail?.subscription?.promotionId ? 'BRANCH_OFFER.REPLACE_BODY' : 'BRANCH_OFFER.ADD_BODY') | translate }}</p>
+    <div class="form-group !mb-0">
+      <label>{{ 'BRANCH_OFFER.CODE' | translate }}</label>
+      <app-search-select [(ngModel)]="offerCode" [ngModelOptions]="{standalone:true}" [options]="offerOptions" [maxSuggestions]="10" [autoPickSingle]="false"
+                         [placeholder]="'PROMOTIONS.PICK.PLACEHOLDER' | translate" [emptyDataText]="'PROMOTIONS.PICK.NONE'" data-testid="branch-offer-code"></app-search-select>
+    </div>
+    <div class="form-group !mb-0" *ngIf="isPlatform()">
+      <label>{{ 'BRANCH_OFFER.REASON' | translate }} <span class="text-red-500">*</span></label>
+      <textarea rows="2" [(ngModel)]="offerReason" [ngModelOptions]="{standalone:true}" maxlength="300"
+                [placeholder]="'BRANCH_OFFER.REASON_PLACEHOLDER' | translate" data-testid="branch-offer-reason"></textarea>
+    </div>
+    <p class="text-[11px] text-slate-400">{{ 'BRANCH_OFFER.RULES' | translate }}</p>
+  </div>
+</app-confirm-modal>
+
+<app-confirm-modal
+  [(visible)]="showRemoveOfferModal"
+  [isProcessing]="offerSaving"
+  [title]="'BRANCH_OFFER.REMOVE_TITLE' | translate"
+  [confirmText]="'BRANCH_OFFER.REMOVE' | translate"
+  [confirmVariant]="'danger'"
+
+  [processingText]="'COMMON.SAVING' | translate"
+  (confirm)="confirmRemoveOffer()">
+  <div class="space-y-3 text-left">
+    <p class="text-xs text-slate-500">{{ 'BRANCH_OFFER.REMOVE_BODY' | translate: { name: (detail?.subscription?.promotionName || detail?.subscription?.promotionCode || '') } }}</p>
+    <div class="form-group !mb-0">
+      <label>{{ 'BRANCH_OFFER.REASON' | translate }} <span class="text-red-500">*</span></label>
+      <textarea rows="2" [(ngModel)]="offerReason" [ngModelOptions]="{standalone:true}" maxlength="300"
+                [placeholder]="'BRANCH_OFFER.REASON_PLACEHOLDER' | translate" data-testid="branch-offer-remove-reason"></textarea>
     </div>
   </div>
 </app-confirm-modal>

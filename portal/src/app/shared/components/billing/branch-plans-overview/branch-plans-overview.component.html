@@ -6,9 +6,11 @@
       </h3>
       <p class="text-[11px] text-slate-500 mt-1">{{ 'BRANCH_PLANS.SUBTITLE' | translate }}</p>
     </div>
-    <div *ngIf="rows.length" class="flex items-center gap-2 text-[11px]">
-      <span class="px-2 py-1 rounded-lg bg-slate-50 dark:bg-slate-800 text-slate-600 dark:text-slate-300">{{ 'BRANCH_PLANS.TOTAL_OWED' | translate }}: <b>{{ totalOwed | currency:'INR':'symbol':'1.0-2':'en-IN' }}</b></span>
-      <span *ngIf="count('SUSPENDED')" class="px-2 py-1 rounded-lg bg-red-50 text-red-700 dark:bg-red-900/20 dark:text-red-300">{{ 'BRANCH_PLANS.N_SUSPENDED' | translate: { n: count('SUSPENDED') } }}</span>
+    <!-- Mix of plans across the branches (fixed, pay as you go, tiered …). -->
+    <div *ngIf="models.length" class="flex flex-wrap items-center gap-1.5" data-testid="branch-plan-mix">
+      <span *ngFor="let m of models" class="text-[10px] font-semibold px-2 py-1 rounded-lg bg-slate-50 dark:bg-slate-800 text-slate-600 dark:text-slate-300">
+        {{ ('BRANCH_PLANS.MODEL.' + m.model) | translate }} · {{ m.n }}
+      </span>
     </div>
   </div>
 
@@ -16,14 +18,46 @@
   <p *ngIf="!loading && failed" class="text-xs text-red-500">{{ 'BRANCH_PLANS.LOAD_FAILED' | translate }}</p>
   <p *ngIf="!loading && !failed && !rows.length" class="text-xs text-slate-400">{{ 'BRANCH_PLANS.EMPTY' | translate }}</p>
 
+  <!-- Totals first: what has come in, what is owed, who is late. -->
+  <div *ngIf="!loading && rows.length" class="grid grid-cols-2 sm:grid-cols-5 gap-3" data-testid="branch-plans-kpis">
+    <div class="rounded-xl bg-slate-50 dark:bg-slate-800/50 px-3 py-2.5">
+      <p class="text-[10px] font-bold uppercase tracking-wider text-slate-500">{{ 'BRANCH_PLANS.KPI.BRANCHES' | translate }}</p>
+      <p class="text-lg font-bold tabular-nums text-slate-900 dark:text-white">{{ rows.length }}</p>
+      <p class="text-[10px] text-slate-400">{{ 'BRANCH_PLANS.KPI.WITH_PLAN' | translate: { n: withPlan } }}</p>
+    </div>
+    <div class="rounded-xl bg-emerald-50 dark:bg-emerald-900/20 px-3 py-2.5">
+      <p class="text-[10px] font-bold uppercase tracking-wider text-emerald-700">{{ 'BRANCH_PLANS.KPI.PAID' | translate }}</p>
+      <p class="text-lg font-bold font-mono tabular-nums text-emerald-700" data-testid="kpi-paid">{{ money(totalPaid) }}</p>
+      <p class="text-[10px] text-emerald-700/70">{{ 'BRANCH_PLANS.KPI.PAID_SUB' | translate }}</p>
+    </div>
+    <div class="rounded-xl px-3 py-2.5" [class.bg-amber-50]="totalOwed > 0" [class.dark:bg-amber-900/20]="totalOwed > 0" [class.bg-slate-50]="totalOwed <= 0" [class.dark:bg-slate-800/50]="totalOwed <= 0">
+      <p class="text-[10px] font-bold uppercase tracking-wider" [class.text-amber-700]="totalOwed > 0" [class.text-slate-500]="totalOwed <= 0">{{ 'BRANCH_PLANS.TOTAL_OWED' | translate }}</p>
+      <p class="text-lg font-bold font-mono tabular-nums" [class.text-amber-700]="totalOwed > 0" data-testid="kpi-owed">{{ money(totalOwed) }}</p>
+      <p class="text-[10px] text-slate-400">{{ 'BRANCH_PLANS.KPI.OWING' | translate: { n: owing } }}</p>
+    </div>
+    <div class="rounded-xl px-3 py-2.5" [class.bg-orange-50]="count('OVERDUE')" [class.dark:bg-orange-900/20]="count('OVERDUE')" [class.bg-slate-50]="!count('OVERDUE')" [class.dark:bg-slate-800/50]="!count('OVERDUE')">
+      <p class="text-[10px] font-bold uppercase tracking-wider" [class.text-orange-700]="count('OVERDUE')" [class.text-slate-500]="!count('OVERDUE')">{{ 'BRANCH_PLANS.KPI.OVERDUE' | translate }}</p>
+      <p class="text-lg font-bold tabular-nums" [class.text-orange-700]="count('OVERDUE')" data-testid="kpi-overdue">{{ count('OVERDUE') }}</p>
+      <p class="text-[10px] text-slate-400">{{ 'BRANCH_PLANS.KPI.OVERDUE_SUB' | translate }}</p>
+    </div>
+    <div class="rounded-xl px-3 py-2.5" [class.bg-red-50]="count('SUSPENDED')" [class.dark:bg-red-900/20]="count('SUSPENDED')" [class.bg-slate-50]="!count('SUSPENDED')" [class.dark:bg-slate-800/50]="!count('SUSPENDED')">
+      <p class="text-[10px] font-bold uppercase tracking-wider" [class.text-red-700]="count('SUSPENDED')" [class.text-slate-500]="!count('SUSPENDED')">{{ 'BRANCH_PLANS.KPI.STOPPED' | translate }}</p>
+      <p class="text-lg font-bold tabular-nums" [class.text-red-700]="count('SUSPENDED')" data-testid="kpi-stopped">{{ count('SUSPENDED') }}</p>
+      <p class="text-[10px] text-slate-400">{{ 'BRANCH_PLANS.KPI.STOPPED_SUB' | translate }}</p>
+    </div>
+  </div>
+
   <div *ngIf="!loading && rows.length" class="overflow-x-auto">
-    <table class="w-full text-xs border-separate border-spacing-0">
+    <table class="w-full text-xs border-separate border-spacing-0 min-w-[860px]">
       <thead>
         <tr class="text-left text-slate-400">
           <th class="py-2 pr-4 font-semibold">{{ 'BRANCH_PLANS.COL.BRANCH' | translate }}</th>
           <th class="py-2 pr-4 font-semibold">{{ 'BRANCH_PLANS.COL.PLAN' | translate }}</th>
-          <th class="py-2 pr-4 font-semibold whitespace-nowrap">{{ 'BRANCH_PLANS.COL.NEXT_BILL' | translate }}</th>
+          <th class="py-2 pr-4 font-semibold text-right">{{ 'BRANCH_PLANS.COL.PAID' | translate }}</th>
           <th class="py-2 pr-4 font-semibold text-right">{{ 'BRANCH_PLANS.COL.OWED' | translate }}</th>
+          <th class="py-2 pr-4 font-semibold whitespace-nowrap">{{ 'BRANCH_PLANS.COL.PAY_BY' | translate }}</th>
+          <th class="py-2 pr-4 font-semibold whitespace-nowrap">{{ 'BRANCH_PLANS.COL.LAST_PAYMENT' | translate }}</th>
+          <th class="py-2 pr-4 font-semibold">{{ 'BRANCH_OFFER.TITLE' | translate }}</th>
           <th class="py-2 pr-4 font-semibold">{{ 'BRANCH_PLANS.COL.STATE' | translate }}</th>
           <th class="py-2 font-semibold text-right"></th>
         </tr>
@@ -36,10 +70,38 @@
           </td>
           <td class="py-2 pr-4 text-slate-600 dark:text-slate-300">
             {{ r.planName || ('BRANCH_PLANS.NO_PLAN' | translate) }}
-            <span *ngIf="r.billingCycle" class="text-slate-400"> · {{ ('DROPDOWN_VALUES.BILLING_CYCLES.' + r.billingCycle) | translate }}</span>
+            <span *ngIf="r.billingModel" class="block text-[10px] text-slate-400">
+              {{ ('BRANCH_PLANS.MODEL.' + r.billingModel) | translate }}<ng-container *ngIf="r.billingCycle"> · {{ ('DROPDOWN_VALUES.BILLING_CYCLES.' + r.billingCycle) | translate }}</ng-container>
+            </span>
           </td>
-          <td class="py-2 pr-4 whitespace-nowrap text-slate-600 dark:text-slate-300">{{ r.nextBillingDate ? (r.nextBillingDate | date:'dd MMM yyyy') : '—' }}</td>
-          <td class="py-2 pr-4 text-right font-semibold whitespace-nowrap" [class.text-amber-600]="r.owed > 0">{{ r.owed | currency:'INR':'symbol':'1.0-2':'en-IN' }}</td>
+          <td class="py-2 pr-4 text-right font-mono tabular-nums text-emerald-700 whitespace-nowrap">{{ money(r.paid) }}</td>
+          <td class="py-2 pr-4 text-right font-mono tabular-nums font-semibold whitespace-nowrap" [class.text-amber-600]="r.owed > 0">{{ money(r.owed) }}</td>
+          <td class="py-2 pr-4 whitespace-nowrap" [class.text-red-600]="r.overdue" [class.text-slate-600]="!r.overdue">
+            {{ r.payBy ? (r.payBy | date:'dd MMM yyyy') : (r.nextBillingDate ? ('BRANCH_PLANS.NEXT_BILL_ON' | translate: { date: (r.nextBillingDate | date:'dd MMM yyyy') }) : '—') }}
+          </td>
+          <td class="py-2 pr-4 whitespace-nowrap text-slate-600 dark:text-slate-300">
+            <ng-container *ngIf="r.lastPayment; else none">
+              {{ r.lastPayment.date | date:'dd MMM yyyy' }}
+              <span class="block text-[10px] text-slate-400">{{ money(r.lastPayment.amount) }} · {{ ('PAYMENTS.METHOD.' + (r.lastPayment.method || (r.lastPayment.gateway ? 'GATEWAY' : 'OTHER'))) | translate }}</span>
+            </ng-container>
+            <ng-template #none><span class="text-slate-400">—</span></ng-template>
+          </td>
+          <td class="py-2 pr-4 whitespace-nowrap" [attr.data-testid]="'branch-plan-offer-' + r.branchCode">
+            <ng-container *ngIf="r.promotionId; else noOffer">
+              <span class="font-semibold text-emerald-700 dark:text-emerald-400">{{ r.promotionName || r.promotionCode }}</span>
+              <span class="block text-[10px] text-slate-400">
+                {{ 'BRANCH_OFFER.OFF_EACH_BILL' | translate: { amount: (r.promotionDiscountAmount | number:'1.2-2':'en-IN') } }}
+                · {{ r.promotionCyclesLeft ? ('BRANCH_OFFER.BILLS_LEFT' | translate: { n: r.promotionCyclesLeft }) : ('BRANCH_OFFER.WHOLE_PLAN' | translate) }}
+              </span>
+            </ng-container>
+            <ng-template #noOffer><span class="text-slate-400">—</span></ng-template>
+            <div *ngIf="canManageOffers && r.subId" class="flex gap-2 mt-0.5">
+              <button type="button" class="text-[10px] font-semibold text-primary-600 hover:underline" (click)="openOffer(r)" [attr.data-testid]="'branch-plan-offer-add-' + r.branchCode">
+                {{ (r.promotionId ? 'BRANCH_OFFER.REPLACE' : 'BRANCH_OFFER.ADD') | translate }}</button>
+              <button *ngIf="r.promotionId" type="button" class="text-[10px] font-semibold text-red-600 hover:underline" (click)="openRemove(r)" [attr.data-testid]="'branch-plan-offer-remove-' + r.branchCode">
+                {{ 'BRANCH_OFFER.REMOVE' | translate }}</button>
+            </div>
+          </td>
           <td class="py-2 pr-4">
             <span class="text-[10px] font-bold px-1.5 py-0.5 rounded-md whitespace-nowrap" [ngClass]="stateClass(r.state)">{{ ('BRANCH_PLANS.STATE.' + r.state) | translate }}</span>
             <p *ngIf="r.oldestUnpaid" class="text-[10px] text-slate-400 mt-0.5">{{ 'BRANCH_PLANS.SINCE' | translate: { date: (r.oldestUnpaid | date:'dd MMM yyyy') } }}</p>
@@ -55,3 +117,45 @@
     </table>
   </div>
 </div>
+
+<app-confirm-modal
+  [(visible)]="showOffer"
+  [isProcessing]="saving"
+  [title]="((offerRow?.promotionId ? 'BRANCH_OFFER.REPLACE' : 'BRANCH_OFFER.ADD_TITLE') | translate) + ' · ' + (offerRow?.name || '')"
+  [confirmText]="'BRANCH_OFFER.ADD_CONFIRM' | translate"
+  [confirmVariant]="'primary'"
+  [processingText]="'COMMON.SAVING' | translate"
+  (confirm)="saveOffer()">
+  <div class="space-y-3 text-left" data-testid="branch-plan-offer-modal">
+    <p class="text-xs text-slate-500">{{ (offerRow?.promotionId ? 'BRANCH_OFFER.REPLACE_BODY' : 'BRANCH_OFFER.ADD_BODY') | translate }}</p>
+    <div class="form-group !mb-0">
+      <label>{{ 'BRANCH_OFFER.CODE' | translate }}</label>
+      <app-search-select [(ngModel)]="code" [ngModelOptions]="{standalone:true}" [options]="offerOptions" [maxSuggestions]="10" [autoPickSingle]="false"
+                         [placeholder]="'PROMOTIONS.PICK.PLACEHOLDER' | translate" [emptyDataText]="'PROMOTIONS.PICK.NONE'" data-testid="branch-plan-offer-code"></app-search-select>
+    </div>
+    <div class="form-group !mb-0">
+      <label>{{ 'BRANCH_OFFER.REASON' | translate }} <span class="text-red-500">*</span></label>
+      <textarea rows="2" [(ngModel)]="reason" [ngModelOptions]="{standalone:true}" maxlength="300"
+                [placeholder]="'BRANCH_OFFER.REASON_PLACEHOLDER' | translate" data-testid="branch-plan-offer-reason"></textarea>
+    </div>
+    <p class="text-[11px] text-slate-400">{{ 'BRANCH_OFFER.RULES' | translate }}</p>
+  </div>
+</app-confirm-modal>
+
+<app-confirm-modal
+  [(visible)]="showRemove"
+  [isProcessing]="saving"
+  [title]="'BRANCH_OFFER.REMOVE_TITLE' | translate"
+  [confirmText]="'BRANCH_OFFER.REMOVE' | translate"
+  [confirmVariant]="'danger'"
+  [processingText]="'COMMON.SAVING' | translate"
+  (confirm)="removeOffer()">
+  <div class="space-y-3 text-left">
+    <p class="text-xs text-slate-500">{{ 'BRANCH_OFFER.REMOVE_BODY' | translate: { name: (offerRow?.promotionName || offerRow?.promotionCode || '') } }}</p>
+    <div class="form-group !mb-0">
+      <label>{{ 'BRANCH_OFFER.REASON' | translate }} <span class="text-red-500">*</span></label>
+      <textarea rows="2" [(ngModel)]="reason" [ngModelOptions]="{standalone:true}" maxlength="300"
+                [placeholder]="'BRANCH_OFFER.REASON_PLACEHOLDER' | translate" data-testid="branch-plan-offer-remove-reason"></textarea>
+    </div>
+  </div>
+</app-confirm-modal>

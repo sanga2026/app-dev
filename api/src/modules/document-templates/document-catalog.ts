@@ -231,6 +231,8 @@ const INVOICE_GROUPS: CatalogGroup[] = [
     label: 'Invoice',
     fields: [
       f('invoice.number', 'Invoice (bill) number', 'text', 'BILL-2026-000046'),
+      f('invoice.billedTo', 'Billed to (bank, and branch for a branch bill)', 'text', 'Kittur Souharda Bank — Mudalgi (BR001)'),
+      f('invoice.branch', 'Branch (or Head office)', 'text', 'Mudalgi (BR001)'),
       f('invoice.date', 'Invoice date', 'date', '2026-12-15'),
       f('invoice.periodFrom', 'Period from', 'date', '2026-09-15'),
       f('invoice.periodTo', 'Period to', 'date', '2026-12-15'),

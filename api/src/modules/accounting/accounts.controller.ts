@@ -32,6 +32,7 @@ import { InterestCreditingService } from './interest-crediting.service';
 import { DepositRenewalService } from './deposit-renewal.service';
 import { TenantScope } from '../../common/utils/tenant-scope.util';
 import { codedMessage } from '../../common/utils/coded-message.util';
+import { CodedForbiddenException } from '../../common/utils/coded-exception.util';
 import {
   transactionPdfColumns,
   renderAccountReportPdf,
@@ -48,6 +49,7 @@ import {
   UpdateLoanTermsDto,
 } from './dto/account.dto';
 import { UpdateAccountNomineesDto } from './dto/account-nominee.dto';
+import { SaveCustomValuesDto } from '../custom-fields/dto/save-custom-values.dto';
 import { TransferFundsDto } from './dto/transfer-funds.dto';
 import {
   SetInterestScheduleDto,
@@ -473,6 +475,22 @@ export class AccountsController {
     return this.svc.update(bankId, branchId, customerId, accountId, dto, user);
   }
 
+  // The bank's own extra fields on this account. 'update' like nominees:
+  // day-to-day branch staff keep these up to date.
+  @Patch(':accountId/custom-fields')
+  @RequirePermissions('accounting', 'update')
+  @ApiOperation({ summary: "Save this account's custom field values" })
+  updateCustomFields(
+    @Param('bankId', ParseUUIDPipe) bankId: string,
+    @Param('branchId', ParseUUIDPipe) branchId: string,
+    @Param('customerId', ParseUUIDPipe) customerId: string,
+    @Param('accountId', ParseUUIDPipe) accountId: string,
+    @Body() dto: SaveCustomValuesDto,
+    @CurrentUser() user: UserEntity,
+  ) {
+    return this.svc.updateCustomFields(bankId, branchId, customerId, accountId, dto.values, user);
+  }
+
   @Patch(':accountId/status')
   @RequirePermissions('accounting', 'update')
   @ApiOperation({
@@ -821,6 +839,17 @@ export class AccountsGlobalController {
   // a bank excluded from 'system-jobs' can still pause/cancel an existing
   // schedule (never blocked), just can't create a new one or resume a paused one.
 
+  /** Job changes belong to the branch itself: a bank-level user only views. */
+  private assertOwnBranchJob(user: UserEntity, bankId: string, branchId: string) {
+    TenantScope.assertBranchAccess(user, bankId, branchId, "this branch's job schedule");
+    if (!TenantScope.isPlatformUser(user) && user.branchId !== branchId) {
+      throw new CodedForbiddenException(
+        'SYSTEM_JOBS.BRANCH_ONLY',
+        "Only this branch's own staff can change or run its jobs. Head office can view them.",
+      );
+    }
+  }
+
   /**
    * Whether automatic interest posting is actually running for this bank.
    *
@@ -848,115 +877,96 @@ export class AccountsGlobalController {
     );
     return {
       success: true,
-      data: await this.interestCreditingSvc.getPostingHealth(bankId),
+      data: await this.interestCreditingSvc.getPostingHealth(bankId, user.branchId ?? null),
     };
   }
 
+  // Jobs run per branch (2026-12-23). Anyone in the bank may VIEW a branch's
+  // schedule; only that branch's own staff may change or run it.
   @Get('interest-crediting-schedule/bank/:bankId')
   @RequirePermissions('system-jobs', 'read')
-  @ApiOperation({
-    summary:
-      "This bank's interest-crediting schedule, or null if not scheduled (Bank Admin/Platform Owner)",
-  })
-  async getBankInterestCreditingSchedule(
+  @ApiOperation({ summary: "Every branch's interest-crediting schedule in this bank (read-only overview)" })
+  async listInterestSchedules(
     @Param('bankId', ParseUUIDPipe) bankId: string,
     @CurrentUser() user: UserEntity,
   ) {
-    TenantScope.assertBankAccess(user, bankId, "this bank's job schedule");
-    const schedule = await this.interestCreditingSvc.getBankSchedule(bankId);
-    return { success: true, data: schedule };
+    TenantScope.assertBankAccess(user, bankId, "this bank's job schedules");
+    return { success: true, data: await this.interestCreditingSvc.listBankSchedules(bankId) };
   }
 
-  @Patch('interest-crediting-schedule/bank/:bankId')
-  @RequirePermissions('system-jobs', 'update')
-  @ApiOperation({
-    summary:
-      "Schedule (or reschedule) this bank's own job, covering every branch under it (Bank Admin/Platform Owner)",
-  })
-  async setBankInterestCreditingSchedule(
+  @Get('interest-crediting-schedule/bank/:bankId/branch/:branchId')
+  @RequirePermissions('system-jobs', 'read')
+  @ApiOperation({ summary: "This branch's interest-crediting schedule, or null if not scheduled" })
+  async getInterestSchedule(
     @Param('bankId', ParseUUIDPipe) bankId: string,
+    @Param('branchId', ParseUUIDPipe) branchId: string,
+    @CurrentUser() user: UserEntity,
+  ) {
+    TenantScope.assertBranchAccess(user, bankId, branchId, "this branch's job schedule");
+    return { success: true, data: await this.interestCreditingSvc.getBranchSchedule(branchId) };
+  }
+
+  @Patch('interest-crediting-schedule/bank/:bankId/branch/:branchId')
+  @RequirePermissions('system-jobs', 'update')
+  @ApiOperation({ summary: "Schedule (or reschedule) this branch's interest-crediting job (branch staff)" })
+  async setInterestSchedule(
+    @Param('bankId', ParseUUIDPipe) bankId: string,
+    @Param('branchId', ParseUUIDPipe) branchId: string,
     @Body() body: SetInterestScheduleDto,
     @CurrentUser() user: UserEntity,
   ) {
-    TenantScope.assertBankAccess(user, bankId, "this bank's job schedule");
-    const schedule = await this.interestCreditingSvc.setBankSchedule(
-      bankId,
-      Number(body.hour),
-      Number(body.minute),
-      user.id,
-      body as any,
-    );
+    this.assertOwnBranchJob(user, bankId, branchId);
+    const schedule = await this.interestCreditingSvc.setBranchSchedule(bankId, branchId, Number(body.hour), Number(body.minute), user.id, body as any);
     return { success: true, data: schedule };
   }
 
-  @Patch('interest-crediting-schedule/bank/:bankId/pause')
+  @Patch('interest-crediting-schedule/bank/:bankId/branch/:branchId/pause')
   @RequirePermissions('system-jobs', 'update')
-  @ApiOperation({
-    summary:
-      "Pause this bank's job — keeps the configured time (Bank Admin/Platform Owner)",
-  })
-  async pauseBankInterestCreditingSchedule(
+  @ApiOperation({ summary: "Pause this branch's interest-crediting job (keeps the time)" })
+  async pauseInterestSchedule(
     @Param('bankId', ParseUUIDPipe) bankId: string,
+    @Param('branchId', ParseUUIDPipe) branchId: string,
     @CurrentUser() user: UserEntity,
   ) {
-    TenantScope.assertBankAccess(user, bankId, "this bank's job schedule");
-    const schedule = await this.interestCreditingSvc.setBankPaused(
-      bankId,
-      true,
-      user.id,
-    );
-    return { success: true, data: schedule };
+    this.assertOwnBranchJob(user, bankId, branchId);
+    return { success: true, data: await this.interestCreditingSvc.setBranchPaused(bankId, branchId, true, user.id) };
   }
 
-  @Patch('interest-crediting-schedule/bank/:bankId/resume')
+  @Patch('interest-crediting-schedule/bank/:bankId/branch/:branchId/resume')
   @RequirePermissions('system-jobs', 'update')
-  @ApiOperation({
-    summary:
-      "Resume this bank's previously paused job (Bank Admin/Platform Owner)",
-  })
-  async resumeBankInterestCreditingSchedule(
+  @ApiOperation({ summary: "Resume this branch's paused interest-crediting job" })
+  async resumeInterestSchedule(
     @Param('bankId', ParseUUIDPipe) bankId: string,
+    @Param('branchId', ParseUUIDPipe) branchId: string,
     @CurrentUser() user: UserEntity,
   ) {
-    TenantScope.assertBankAccess(user, bankId, "this bank's job schedule");
-    const schedule = await this.interestCreditingSvc.setBankPaused(
-      bankId,
-      false,
-      user.id,
-    );
-    return { success: true, data: schedule };
+    this.assertOwnBranchJob(user, bankId, branchId);
+    return { success: true, data: await this.interestCreditingSvc.setBranchPaused(bankId, branchId, false, user.id) };
   }
 
-  @Delete('interest-crediting-schedule/bank/:bankId')
+  @Delete('interest-crediting-schedule/bank/:bankId/branch/:branchId')
   @RequirePermissions('system-jobs', 'delete')
-  @ApiOperation({
-    summary: "Cancel this bank's schedule entirely (Bank Admin/Platform Owner)",
-  })
-  async cancelBankInterestCreditingSchedule(
+  @ApiOperation({ summary: "Cancel this branch's interest-crediting schedule" })
+  async cancelInterestSchedule(
     @Param('bankId', ParseUUIDPipe) bankId: string,
+    @Param('branchId', ParseUUIDPipe) branchId: string,
     @CurrentUser() user: UserEntity,
   ) {
-    TenantScope.assertBankAccess(user, bankId, "this bank's job schedule");
-    await this.interestCreditingSvc.cancelBankSchedule(bankId, user.id);
-    return { success: true, ...codedMessage('SYSTEM_JOBS.BANK_SCHEDULE_CANCELLED', 'Bank schedule cancelled.') };
+    this.assertOwnBranchJob(user, bankId, branchId);
+    await this.interestCreditingSvc.cancelBranchSchedule(branchId, user.id);
+    return { success: true, ...codedMessage('SYSTEM_JOBS.BANK_SCHEDULE_CANCELLED', 'Schedule cancelled.') };
   }
 
-  @Post('run-interest-crediting/bank/:bankId')
+  @Post('run-interest-crediting/bank/:bankId/branch/:branchId')
   @RequirePermissions('system-jobs', 'create')
-  @ApiOperation({
-    summary:
-      "Manually run this bank's job right now, scoped to just its own accounts/loans (Bank Admin/Platform Owner)",
-  })
-  async runBankInterestCrediting(
+  @ApiOperation({ summary: "Run this branch's interest-crediting job now, for its own accounts only" })
+  async runInterestNow(
     @Param('bankId', ParseUUIDPipe) bankId: string,
+    @Param('branchId', ParseUUIDPipe) branchId: string,
     @CurrentUser() user: UserEntity,
   ) {
-    TenantScope.assertBankAccess(user, bankId, "this bank's job schedule");
-    const result = await this.interestCreditingSvc.run(
-      'MANUAL',
-      user.id,
-      bankId,
-    );
+    this.assertOwnBranchJob(user, bankId, branchId);
+    const result = await this.interestCreditingSvc.run('MANUAL', user.id, bankId, branchId);
     return { success: true, data: result };
   }
 
@@ -1011,7 +1021,9 @@ export class AccountsGlobalController {
     if (!run) throw new CodedNotFoundException('ACCOUNTS.RUN_NOT_FOUND', 'Run not found.');
     // A platform-total row (bankId null) mixes every bank's data together —
     // never shown to a non-platform caller, not just a different-bank one.
-    if (!TenantScope.isPlatformUser(user) && run.bankId !== user.bankId) {
+    // Branch staff see only their own branch's runs.
+    if (!TenantScope.isPlatformUser(user)
+      && (run.bankId !== user.bankId || (user.branchId && run.branchId !== user.branchId))) {
       throw new CodedNotFoundException('ACCOUNTS.RUN_NOT_FOUND', 'Run not found.');
     }
     return { success: true, data: run };
@@ -1021,107 +1033,92 @@ export class AccountsGlobalController {
   // Same removal as interest-crediting's platform-wide tier above — deposit
   // renewal is exclusively each bank's own concern now.
 
+  // Jobs run per branch (2026-12-23). Anyone in the bank may VIEW a branch's
+  // schedule; only that branch's own staff may change or run it.
   @Get('deposit-renewal-schedule/bank/:bankId')
   @RequirePermissions('system-jobs', 'read')
-  @ApiOperation({
-    summary:
-      "This bank's deposit-renewal schedule, or null if not scheduled (Bank Admin/Platform Owner)",
-  })
-  async getBankDepositRenewalSchedule(
+  @ApiOperation({ summary: "Every branch's deposit-renewal schedule in this bank (read-only overview)" })
+  async listRenewalSchedules(
     @Param('bankId', ParseUUIDPipe) bankId: string,
     @CurrentUser() user: UserEntity,
   ) {
-    TenantScope.assertBankAccess(user, bankId, "this bank's job schedule");
-    const schedule = await this.depositRenewalSvc.getBankSchedule(bankId);
-    return { success: true, data: schedule };
+    TenantScope.assertBankAccess(user, bankId, "this bank's job schedules");
+    return { success: true, data: await this.depositRenewalSvc.listBankSchedules(bankId) };
   }
 
-  @Patch('deposit-renewal-schedule/bank/:bankId')
-  @RequirePermissions('system-jobs', 'update')
-  @ApiOperation({
-    summary:
-      "Schedule (or reschedule) this bank's own job, covering every branch under it (Bank Admin/Platform Owner)",
-  })
-  async setBankDepositRenewalSchedule(
+  @Get('deposit-renewal-schedule/bank/:bankId/branch/:branchId')
+  @RequirePermissions('system-jobs', 'read')
+  @ApiOperation({ summary: "This branch's deposit-renewal schedule, or null if not scheduled" })
+  async getRenewalSchedule(
     @Param('bankId', ParseUUIDPipe) bankId: string,
+    @Param('branchId', ParseUUIDPipe) branchId: string,
+    @CurrentUser() user: UserEntity,
+  ) {
+    TenantScope.assertBranchAccess(user, bankId, branchId, "this branch's job schedule");
+    return { success: true, data: await this.depositRenewalSvc.getBranchSchedule(branchId) };
+  }
+
+  @Patch('deposit-renewal-schedule/bank/:bankId/branch/:branchId')
+  @RequirePermissions('system-jobs', 'update')
+  @ApiOperation({ summary: "Schedule (or reschedule) this branch's deposit-renewal job (branch staff)" })
+  async setRenewalSchedule(
+    @Param('bankId', ParseUUIDPipe) bankId: string,
+    @Param('branchId', ParseUUIDPipe) branchId: string,
     @Body() body: SetRenewalScheduleDto,
     @CurrentUser() user: UserEntity,
   ) {
-    TenantScope.assertBankAccess(user, bankId, "this bank's job schedule");
-    const schedule = await this.depositRenewalSvc.setBankSchedule(
-      bankId,
-      Number(body.hour),
-      Number(body.minute),
-      user.id,
-      body as any,
-    );
+    this.assertOwnBranchJob(user, bankId, branchId);
+    const schedule = await this.depositRenewalSvc.setBranchSchedule(bankId, branchId, Number(body.hour), Number(body.minute), user.id, body as any);
     return { success: true, data: schedule };
   }
 
-  @Patch('deposit-renewal-schedule/bank/:bankId/pause')
+  @Patch('deposit-renewal-schedule/bank/:bankId/branch/:branchId/pause')
   @RequirePermissions('system-jobs', 'update')
-  @ApiOperation({
-    summary:
-      "Pause this bank's job — keeps the configured time (Bank Admin/Platform Owner)",
-  })
-  async pauseBankDepositRenewalSchedule(
+  @ApiOperation({ summary: "Pause this branch's deposit-renewal job (keeps the time)" })
+  async pauseRenewalSchedule(
     @Param('bankId', ParseUUIDPipe) bankId: string,
+    @Param('branchId', ParseUUIDPipe) branchId: string,
     @CurrentUser() user: UserEntity,
   ) {
-    TenantScope.assertBankAccess(user, bankId, "this bank's job schedule");
-    const schedule = await this.depositRenewalSvc.setBankPaused(
-      bankId,
-      true,
-      user.id,
-    );
-    return { success: true, data: schedule };
+    this.assertOwnBranchJob(user, bankId, branchId);
+    return { success: true, data: await this.depositRenewalSvc.setBranchPaused(bankId, branchId, true, user.id) };
   }
 
-  @Patch('deposit-renewal-schedule/bank/:bankId/resume')
+  @Patch('deposit-renewal-schedule/bank/:bankId/branch/:branchId/resume')
   @RequirePermissions('system-jobs', 'update')
-  @ApiOperation({
-    summary:
-      "Resume this bank's previously paused job (Bank Admin/Platform Owner)",
-  })
-  async resumeBankDepositRenewalSchedule(
+  @ApiOperation({ summary: "Resume this branch's paused deposit-renewal job" })
+  async resumeRenewalSchedule(
     @Param('bankId', ParseUUIDPipe) bankId: string,
+    @Param('branchId', ParseUUIDPipe) branchId: string,
     @CurrentUser() user: UserEntity,
   ) {
-    TenantScope.assertBankAccess(user, bankId, "this bank's job schedule");
-    const schedule = await this.depositRenewalSvc.setBankPaused(
-      bankId,
-      false,
-      user.id,
-    );
-    return { success: true, data: schedule };
+    this.assertOwnBranchJob(user, bankId, branchId);
+    return { success: true, data: await this.depositRenewalSvc.setBranchPaused(bankId, branchId, false, user.id) };
   }
 
-  @Delete('deposit-renewal-schedule/bank/:bankId')
+  @Delete('deposit-renewal-schedule/bank/:bankId/branch/:branchId')
   @RequirePermissions('system-jobs', 'delete')
-  @ApiOperation({
-    summary: "Cancel this bank's schedule entirely (Bank Admin/Platform Owner)",
-  })
-  async cancelBankDepositRenewalSchedule(
+  @ApiOperation({ summary: "Cancel this branch's deposit-renewal schedule" })
+  async cancelRenewalSchedule(
     @Param('bankId', ParseUUIDPipe) bankId: string,
+    @Param('branchId', ParseUUIDPipe) branchId: string,
     @CurrentUser() user: UserEntity,
   ) {
-    TenantScope.assertBankAccess(user, bankId, "this bank's job schedule");
-    await this.depositRenewalSvc.cancelBankSchedule(bankId, user.id);
-    return { success: true, ...codedMessage('SYSTEM_JOBS.BANK_SCHEDULE_CANCELLED', 'Bank schedule cancelled.') };
+    this.assertOwnBranchJob(user, bankId, branchId);
+    await this.depositRenewalSvc.cancelBranchSchedule(branchId, user.id);
+    return { success: true, ...codedMessage('SYSTEM_JOBS.BANK_SCHEDULE_CANCELLED', 'Schedule cancelled.') };
   }
 
-  @Post('run-deposit-renewal/bank/:bankId')
+  @Post('run-deposit-renewal/bank/:bankId/branch/:branchId')
   @RequirePermissions('system-jobs', 'create')
-  @ApiOperation({
-    summary:
-      "Manually run this bank's job right now, scoped to just its own accounts (Bank Admin/Platform Owner)",
-  })
-  async runBankDepositRenewal(
+  @ApiOperation({ summary: "Run this branch's deposit-renewal job now, for its own accounts only" })
+  async runRenewalNow(
     @Param('bankId', ParseUUIDPipe) bankId: string,
+    @Param('branchId', ParseUUIDPipe) branchId: string,
     @CurrentUser() user: UserEntity,
   ) {
-    TenantScope.assertBankAccess(user, bankId, "this bank's job schedule");
-    const result = await this.depositRenewalSvc.run('MANUAL', user.id, bankId);
+    this.assertOwnBranchJob(user, bankId, branchId);
+    const result = await this.depositRenewalSvc.run('MANUAL', user.id, bankId, branchId);
     return { success: true, data: result };
   }
 
@@ -1167,7 +1164,9 @@ export class AccountsGlobalController {
   ) {
     const run = await this.depositRenewalSvc.getRun(id);
     if (!run) throw new CodedNotFoundException('ACCOUNTS.RUN_NOT_FOUND', 'Run not found.');
-    if (!TenantScope.isPlatformUser(user) && run.bankId !== user.bankId) {
+    // Branch staff see only their own branch's runs.
+    if (!TenantScope.isPlatformUser(user)
+      && (run.bankId !== user.bankId || (user.branchId && run.branchId !== user.branchId))) {
       throw new CodedNotFoundException('ACCOUNTS.RUN_NOT_FOUND', 'Run not found.');
     }
     return { success: true, data: run };

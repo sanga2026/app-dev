@@ -256,16 +256,12 @@ export class CustomersService {
       // configured approvers, plus bank-level staff (no branch of their own)
       // as a safety net so a branch whose approvers are later deactivated
       // doesn't strand it with nobody told.
-      const bankWideFallback = autoVerify
+      // Only the approvers in the branch's KYC table are told (2026-12-23).
+      // Head office is told only when none of those approvers is an active
+      // user any more, so a pending customer is never left with nobody told.
+      const kycApprovers = autoVerify
         ? []
-        : await this.userRepository.find({
-            where: { bankId: bank.id, branchId: IsNull(), isActive: true },
-            select: ['id'],
-          });
-      const kycApprovers = [
-        ...branchKycApprovers.map((a) => ({ id: a.approverId })),
-        ...bankWideFallback,
-      ];
+        : await this.kycAlertRecipients(bank.id, branchKycApprovers.map((a) => a.approverId));
 
       // 🛡️ 9. PERSISTENCE (Fully aligned with schema columns)
       const customer = this.customerRepository.create({
@@ -622,8 +618,15 @@ export class CustomersService {
           dto.fatcaCrsStatus !== customer.fatcaCrsStatus
             ? new Date()
             : customer.fatcaCrsDeclaredAt,
+        // Custom fields: only the sent keys are checked, switched-off fields
+        // keep their old value, '' / null clears one (mergeAndValidate).
         metadata: dto.metadata
-          ? { ...customer.metadata, ...dto.metadata }
+          ? await this.customFieldsService.mergeAndValidate(
+              customer.bankId,
+              CustomFieldEntityType.CUSTOMER,
+              customer.metadata,
+              dto.metadata,
+            )
           : customer.metadata,
         // Replaced wholesale per submission rather than merged: the form sends
         // every localizable field it holds, so merging would strand a name the
@@ -639,15 +642,6 @@ export class CustomersService {
 
       // Strip keys just in case
       lockedFields.forEach((field) => delete updatedData[field]);
-
-      // 🛡️ 4. CUSTOM FIELDS: validate the merged bag against this bank's registered definitions
-      if (dto.metadata) {
-        await this.customFieldsService.validateSubmittedValues(
-          customer.bankId,
-          CustomFieldEntityType.CUSTOMER,
-          updatedData.metadata,
-        );
-      }
 
       const trackedFields = Object.keys(dto).filter((f) => !lockedFields.includes(f) && (dto as any)[f] !== undefined);
       const beforeSnapshot: Record<string, unknown> = {};
@@ -943,6 +937,28 @@ export class CustomersService {
    * to be either a Bank Admin (blanket authority over their whole bank) or a
    * configured KYC approver for that specific branch.
    */
+  /**
+   * Who is told about a customer waiting for KYC: the branch's listed KYC
+   * approvers who are still active users. Only if none is left does it fall
+   * back to the bank's KYC escalation point (bank-wide KYC approvers), the
+   * same people who then see it in My Tasks as an escalation.
+   */
+  private async kycAlertRecipients(bankId: string, approverIds: string[]): Promise<{ id: string }[]> {
+    const ids = [...new Set(approverIds.filter(Boolean))];
+    if (ids.length) {
+      const active = await this.userRepository.find({
+        where: { id: In(ids), bankId, isActive: true },
+        select: ['id'],
+      });
+      if (active.length) return active.map((u) => ({ id: u.id }));
+    }
+    const staff = await this.userRepository.find({
+      where: { bankId, branchId: IsNull(), isActive: true },
+      select: ['id', 'bankId', 'branchId'],
+    });
+    return staff.filter((u) => TenantScope.isBankWideKycApprover(u)).map((u) => ({ id: u.id }));
+  }
+
   private async assertCanActOnKyc(customer: CustomerEntity, requester: UserEntity) {
     try {
       TenantScope.assertBranchAccess(
@@ -1249,16 +1265,9 @@ export class CustomersService {
         select: ['approverId'],
       });
       const autoVerify = branchKycApprovers.length === 0;
-      const bankWideFallback = autoVerify
+      const kycApprovers = autoVerify
         ? []
-        : await this.userRepository.find({
-            where: { bankId: customer.bankId, branchId: IsNull(), isActive: true },
-            select: ['id'],
-          });
-      const kycApprovers = [
-        ...branchKycApprovers.map((a) => ({ id: a.approverId })),
-        ...bankWideFallback,
-      ];
+        : await this.kycAlertRecipients(customer.bankId, branchKycApprovers.map((a) => a.approverId));
 
       customer.kycStatus = autoVerify ? KycStatus.VERIFIED : KycStatus.PENDING;
       customer.kycVerifiedAt = autoVerify ? new Date() : (null as any);
@@ -1411,10 +1420,17 @@ export class CustomersService {
 
     if (status === 'PENDING') {
       if (isBankWideEscalationPoint && user.bankId) {
+        // Escalations, plus anything in a branch where they are listed as an
+        // approver themselves (a head-office person can be on a branch's list).
         query.where(
-          `customer.bankId = :bankId AND customer.kycStatus = :status AND ${CustomersService.KYC_ESCALATION_SQL}`,
-          { bankId: user.bankId, status: 'PENDING' },
-        );
+          new Brackets((qb) => {
+            qb.where(
+              `customer.bankId = :bankId AND ${CustomersService.KYC_ESCALATION_SQL}`,
+              { bankId: user.bankId },
+            );
+            if (branchIds.length) qb.orWhere('customer.branchId IN (:...branchIds)', { branchIds });
+          }),
+        ).andWhere('customer.kycStatus = :status', { status: 'PENDING' });
       } else if (branchIds.length > 0) {
         query
           .where('customer.branchId IN (:...branchIds)', { branchIds })
@@ -1438,8 +1454,9 @@ export class CustomersService {
               `customer.bankId = :bankId AND customer.kycStatus = :pending AND ${CustomersService.KYC_ESCALATION_SQL}`,
               { bankId: user.bankId, pending: 'PENDING' },
             );
-          } else if (branchIds.length > 0) {
-            qb.where(
+          }
+          if (branchIds.length > 0) {
+            qb.orWhere(
               'customer.branchId IN (:...branchIds) AND customer.kycStatus = :pending',
               { branchIds, pending: 'PENDING' },
             );

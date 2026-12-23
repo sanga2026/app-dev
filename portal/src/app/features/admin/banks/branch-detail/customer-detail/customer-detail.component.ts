@@ -1,3 +1,4 @@
+import { CustomFieldsPanelComponent } from '../../../../../shared/components/custom-fields/custom-fields-panel/custom-fields-panel.component';
 import { scrollToFirstInvalidField } from '../../../../../core/utils/form-scroll.util';
 import { writeListFilters } from '../../../../../core/utils/list-filter-sync.util';
 import {
@@ -39,8 +40,6 @@ import { getFieldErrorMessage } from '../../../../../shared/utils/validation.uti
 import { RecordLockService } from '../../../../../shared/services/record-lock.service';
 import { CopyButtonComponent } from '../../../../../shared/components/ui/copy-button/copy-button.component';
 import { SearchSelectComponent, SearchSelectOption } from '../../../../../shared/components/ui/search-select/search-select.component';
-import { CustomFieldsService } from '../../../../../shared/services/custom-fields.service';
-import { CustomFieldDefinition } from '../../../../../shared/models/custom-field.model';
 import { AuditTrailComponent } from '../../../../../shared/components/ui/audit-trail/audit-trail.component';
 import { ButtonComponent } from '../../../../../shared/components/ui/button/button.component';
 import { ModalShellComponent } from '../../../../../shared/components/ui/modal-shell/modal-shell.component';
@@ -58,7 +57,8 @@ import { SecureDocOpenDirective, SecureDocSrcDirective } from '../../../../../sh
 @Component({
   selector: 'app-customer-detail',
   standalone: true,
-  imports: [SecureDocOpenDirective, SecureDocSrcDirective, 
+  imports: [
+    CustomFieldsPanelComponent, SecureDocOpenDirective, SecureDocSrcDirective, 
     CommonModule, ReactiveFormsModule, FormsModule, TranslateModule,
     DialogModule, InputSwitchModule, HasPermissionDirective,
     CustomerAccountsComponent, CustomerTransactionsComponent, BackButtonComponent, AttachmentPickerComponent,
@@ -102,7 +102,6 @@ export class CustomerDetailComponent implements OnInit, OnDestroy {
   public  translit = inject(TransliterationService);
   private recordLockService = inject(RecordLockService);
   private referenceListSvc = inject(ReferenceListService);
-  private customFieldsSvc = inject(CustomFieldsService);
   private destroy$ = new Subject<void>();
 
   public bankId!: string;
@@ -186,8 +185,6 @@ export class CustomerDetailComponent implements OnInit, OnDestroy {
   // Definitions only drive VIEW-mode labels/value formatting here — editing
   // custom fields still requires re-onboarding or a dedicated editor; the
   // onboard modal is the only place that currently builds the dynamic form.
-  public customFieldDefs: CustomFieldDefinition[] = [];
-  public get hasCustomFields(): boolean { return this.customFieldDefs.length > 0; }
 
   // ── Dynamic from API ─────────────────────────────────────────────────────
   public documentTypes: any[]  = [];
@@ -236,7 +233,6 @@ export class CustomerDetailComponent implements OnInit, OnDestroy {
     this.referenceListSvc.options('GENDER').pipe(takeUntil(this.destroy$)).subscribe((o) => { this.genders = o; this.cdr.markForCheck(); });
     this.referenceListSvc.options('MARITAL_STATUS').pipe(takeUntil(this.destroy$)).subscribe((o) => { this.maritalStatuses = o; this.cdr.markForCheck(); });
     this.referenceListSvc.options('CUSTOMER_CATEGORY').pipe(takeUntil(this.destroy$)).subscribe((o) => { this.categories = o; this.cdr.markForCheck(); });
-    this.customFieldsSvc.getAll('CUSTOMER').pipe(takeUntil(this.destroy$)).subscribe((defs) => { this.customFieldDefs = defs; this.cdr.markForCheck(); });
 
     const viewerProfile = this.authService.getUserProfile();
     this.viewerIsBranchScoped = !!viewerProfile?.branchId;
@@ -852,16 +848,5 @@ export class CustomerDetailComponent implements OnInit, OnDestroy {
   public docTypeLabel(code: string | null | undefined): string {
     if (!code) return '';
     return this.documentTypes.find((d) => d.id === code)?.name ?? code;
-  }
-
-  // Renders a stored metadata value against its own field definition — SELECT
-  // options resolve to their label, BOOLEAN to Yes/No, everything else as-is.
-  public customFieldValue(def: CustomFieldDefinition): string {
-    const raw = this.customer?.metadata?.[def.fieldKey];
-    if (raw === undefined || raw === null || raw === '') return '—';
-    if (def.dataType === 'BOOLEAN') return raw ? 'Yes' : 'No';
-    if (def.dataType === 'SELECT') return def.options?.find((o) => o.value === raw)?.label ?? raw;
-    if (def.dataType === 'DATE') return new Date(raw).toLocaleDateString();
-    return String(raw);
   }
 }

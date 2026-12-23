@@ -48,7 +48,7 @@ const DEFAULT_BILLING_REMINDER_LEAD_DAYS = 7;
 // from day 1 overdue regardless; this only delays the automatic
 // consequence (suspension) so a same-day payment-processing lag never
 // triggers it.
-const DEFAULT_BILLING_GRACE_PERIOD_DAYS = 5;
+const DEFAULT_BILLING_GRACE_PERIOD_DAYS = 0;
 
 // Stored as one JSON value (not separate keys) so hour/minute/isPaused/
 // frequency always read/write atomically together — mirrors
@@ -824,7 +824,7 @@ export class BillingReminderService implements OnModuleInit {
           if (now >= new Date(sub.nextBillingDate)) {
             await runAsPlatform(this.dataSource, () => this.billing.settle(
               { kind: 'BANK', sub }, now, null,
-              async (s) => Object.assign(s, await this.bankSubscriptionService.resolvePromotionSnapshot(s, s.billingCycle)),
+              undefined,
             ), sub.bankId);
           }
 
@@ -945,7 +945,7 @@ export class BillingReminderService implements OnModuleInit {
           if (now >= new Date(sub.nextBillingDate)) {
             await runAsPlatform(this.dataSource, () => this.billing.settle(
               { kind: 'BRANCH', sub }, now, null,
-              async (s) => Object.assign(s, await this.bankSubscriptionService.resolvePromotionSnapshot(s, s.billingCycle)),
+              undefined,
             ), sub.bankId);
           }
 

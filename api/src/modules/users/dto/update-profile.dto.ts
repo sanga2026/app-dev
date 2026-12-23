@@ -135,5 +135,4 @@ export class UpdateProfileDto {
   // by sanitizeLocalizedNames() against USER_LOCALIZABLE_NAME_FIELDS.
   @IsOptional()
   @IsObject()
-  localizedNames?: Record<string, Record<string, string>>;
-}
+  localizedNames?: Record<string, Record<string, string>>;}

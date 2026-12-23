@@ -265,13 +265,13 @@ export const routes: Routes = [
         path: 'platform-payments',
         loadComponent: () => import('./features/admin/payments/platform-payments.component').then(m => m.PlatformPaymentsComponent),
         canActivate: [permissionGuard, platformOnlyGuard],
-        data: { resource: 'banks' },
+        data: { resource: 'platform-billing' },
       },
       {
         path: 'billing-overview',
         loadComponent: () => import('./features/admin/billing-overview/billing-overview.component').then(m => m.BillingOverviewComponent),
         canActivate: [permissionGuard, platformOnlyGuard],
-        data: { resource: 'banks' },
+        data: { resource: 'platform-billing' },
       },
 
       // ─── BRANCHES ─────────────────────────────────────────────────────────
@@ -607,22 +607,15 @@ export const routes: Routes = [
         data: { resource: 'global-settings' },
       },
 
-      // ─── SUPPORT TEAM ─────────────────────────────────────────────────────
-      // Onboard/manage platform-wide Support agents. Gated on 'support-team',
-      // a permission only the PLATFORM_OWNER system role has — Support itself
-      // never sees this screen (it manages tickets, not its own roster).
       {
         path: 'office-servers',
         loadComponent: () => import('./features/admin/office-servers/office-servers.component').then(m => m.OfficeServersComponent),
         canActivate: [permissionGuard],
         data: { resource: 'platform-customers' },
       },
-      {
-        path: 'support-team',
-        loadComponent: () => import('./features/admin/support-team/support-team.component').then(m => m.SupportTeamComponent),
-        canActivate: [permissionGuard],
-        data: { resource: 'support-team' },
-      },
+      // The former Support Team page: support staff are platform users, so
+      // they live in Manage Users. Old links open it filtered to them.
+      { path: 'support-team', redirectTo: '/users?role=SUPPORT', pathMatch: 'full' },
 
       // ─── SUPPORT ACCESS (break-glass request/approve, replaces the old
       // bank-detail "Support Access" tab) ─────────────────────────────────

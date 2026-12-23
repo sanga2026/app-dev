@@ -7,7 +7,8 @@
       <p class="page-subtitle">{{ 'USER_DETAIL.GENERAL.SUBTITLE' | translate }}</p>
     </div>
 
-    <div class="flex items-center gap-2 shrink-0">
+    <!-- Hidden for users this person may only view (head office / other branches for branch staff). -->
+    <div *ngIf="canManage" class="flex items-center gap-2 shrink-0" data-testid="user-actions">
       <ng-container *appHasPermission="['users', 'changepassword']">
         <app-button *ngIf="!isEditing" variant="secondary" icon="pi-key" size="sm"
                     [label]="'USER_DETAIL.GENERAL.RESET_PASSWORD_BTN' | translate" (onClick)="openResetPasswordModal()"></app-button>

@@ -54,6 +54,10 @@ export class SystemJobsComponent implements OnInit {
   // ── Tier ─────────────────────────────────────────────────────────────────
   readonly ownBankId: string | null = this.authService.getUserProfile()?.bankId ?? null;
   readonly isPlatformTier = !this.ownBankId;
+  /** Interest crediting and deposit renewal run per branch (2026-12-23),
+   * scheduled by the branch manager. The bank has no System Jobs page. */
+  readonly ownBranchId: string | null = this.authService.getUserProfile()?.branchId ?? null;
+  readonly canSchedule = this.authService.hasPermission('system-jobs', 'update');
   // Distinct from the 'system-jobs' PBAC resource this whole page/its
   // routes are gated by — see controllable-features.constant.ts for why
   // reusing that key would have blocked read/pause/cancel too, not just
@@ -66,13 +70,14 @@ export class SystemJobsComponent implements OnInit {
     // platform-tier viewer, and unaffected by the bank-job-scheduling
     // Feature Access flag (that flag gates bank-SCOPED jobs specifically).
     if (this.isPlatformTier) { this.loadBillingReminderSchedule(); this.loadLoanReminderSchedule(); return; }
-    // Interest Crediting / Deposit Renewal are bank-tier only now — a
-    // platform-tier viewer never reaches this branch, so there's nothing
-    // else to load for them.
+    // Interest Crediting / Deposit Renewal belong to a branch: nothing to
+    // load for a head-office user (the bank menu has no System Jobs).
+    if (!this.ownBranchId) return;
     if (this.featureExcluded) return; // nothing else to load — the template shows the disabled-feature message instead
     this.loadSchedule();
     this.loadRenewalSchedule();
   }
+
 
   private formatTime(h: number, m: number): string {
     return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`;
@@ -87,10 +92,10 @@ export class SystemJobsComponent implements OnInit {
   // Bank-tier only now (see class doc comment) — no platform-wide variant
   // exists anymore, so this always targets the viewer's own bank.
   private get scheduleUrl(): string {
-    return `/accounts/interest-crediting-schedule/bank/${this.ownBankId}`;
+    return `/accounts/interest-crediting-schedule/bank/${this.ownBankId}/branch/${this.ownBranchId}`;
   }
   private get runNowUrl(): string {
-    return `/accounts/run-interest-crediting/bank/${this.ownBankId}`;
+    return `/accounts/run-interest-crediting/bank/${this.ownBankId}/branch/${this.ownBranchId}`;
   }
 
   schedule: { hour: number; minute: number; isPaused: boolean; frequency?: JobFrequency; includeDeposits?: boolean; includeLoans?: boolean; notifyOnCredit?: boolean } | null = null;
@@ -124,7 +129,7 @@ export class SystemJobsComponent implements OnInit {
    * confirmation toast naming that bank. */
   onInterestScheduled(result: { bankId: string | null; bankName: string | null; hour: number; minute: number; frequency: JobFrequency }) {
     const isOwnScope = result.bankId === this.ownBankId;
-    const scopeLabel = result.bankName ?? this.t('SYSTEM_JOBS.TOAST.YOUR_BANK');
+    const scopeLabel = result.bankName ?? this.t(this.ownBranchId ? 'SYSTEM_JOBS.TOAST.YOUR_BRANCH' : 'SYSTEM_JOBS.TOAST.YOUR_BANK');
     this.msg.add({ severity: 'success', summary: this.t('SYSTEM_JOBS.TOAST.SCHEDULED'), detail: this.t('SYSTEM_JOBS.TOAST.INTEREST_SCHEDULED', { scope: scopeLabel, freq: this.frequencyLabel(result.frequency).toLowerCase(), time: this.formatTime(result.hour, result.minute) }) });
     if (isOwnScope) this.loadSchedule();
   }
@@ -195,10 +200,10 @@ export class SystemJobsComponent implements OnInit {
 
   // Bank-tier only now — same reasoning as scheduleUrl/runNowUrl above.
   private get renewalScheduleUrl(): string {
-    return `/accounts/deposit-renewal-schedule/bank/${this.ownBankId}`;
+    return `/accounts/deposit-renewal-schedule/bank/${this.ownBankId}/branch/${this.ownBranchId}`;
   }
   private get renewalRunNowUrl(): string {
-    return `/accounts/run-deposit-renewal/bank/${this.ownBankId}`;
+    return `/accounts/run-deposit-renewal/bank/${this.ownBankId}/branch/${this.ownBranchId}`;
   }
 
   scheduleRenewal: { hour: number; minute: number; isPaused: boolean; frequency?: JobFrequency; notifyOnRenewal?: boolean } | null = null;
@@ -222,7 +227,7 @@ export class SystemJobsComponent implements OnInit {
 
   onRenewalScheduled(result: { bankId: string | null; bankName: string | null; hour: number; minute: number; frequency: JobFrequency }) {
     const isOwnScope = result.bankId === this.ownBankId;
-    const scopeLabel = result.bankName ?? this.t('SYSTEM_JOBS.TOAST.YOUR_BANK');
+    const scopeLabel = result.bankName ?? this.t(this.ownBranchId ? 'SYSTEM_JOBS.TOAST.YOUR_BRANCH' : 'SYSTEM_JOBS.TOAST.YOUR_BANK');
     this.msg.add({ severity: 'success', summary: this.t('SYSTEM_JOBS.TOAST.SCHEDULED'), detail: this.t('SYSTEM_JOBS.TOAST.RENEWAL_SCHEDULED', { scope: scopeLabel, freq: this.frequencyLabel(result.frequency).toLowerCase(), time: this.formatTime(result.hour, result.minute) }) });
     if (isOwnScope) this.loadRenewalSchedule();
   }

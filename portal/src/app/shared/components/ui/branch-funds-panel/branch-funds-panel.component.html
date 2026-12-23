@@ -13,27 +13,31 @@
     <i class="pi pi-wallet text-[10px]"></i> {{ 'LOAN_APPLICATION.FUNDS.TITLE' | translate }}
   </p>
 
-  <div class="grid grid-cols-2 md:grid-cols-4 gap-3 text-xs">
+  <div class="grid grid-cols-2 sm:grid-cols-4 gap-x-4 gap-y-3 text-xs">
     <div>
-      <p class="text-slate-400 font-medium">{{ 'LOAN_APPLICATION.FUNDS.CASH_IN_HAND' | translate }}</p>
-      <p class="font-semibold text-slate-800 dark:text-slate-200">₹{{ funds.cash | number:'1.2-2' }}</p>
+      <p class="text-slate-400 font-medium leading-tight">{{ 'LOAN_APPLICATION.FUNDS.CASH_IN_HAND' | translate }}</p>
+      <p class="font-semibold text-slate-800 dark:text-slate-200 whitespace-nowrap tabular-nums mt-0.5">₹{{ funds.cash | number:'1.2-2' }}</p>
     </div>
     <div>
-      <p class="text-slate-400 font-medium">{{ 'LOAN_APPLICATION.FUNDS.AT_BANK' | translate }}</p>
-      <p class="font-semibold text-slate-800 dark:text-slate-200">₹{{ funds.bank | number:'1.2-2' }}</p>
+      <p class="text-slate-400 font-medium leading-tight">{{ 'LOAN_APPLICATION.FUNDS.AT_BANK' | translate }}</p>
+      <p class="font-semibold text-slate-800 dark:text-slate-200 whitespace-nowrap tabular-nums mt-0.5">₹{{ funds.bank | number:'1.2-2' }}</p>
     </div>
     <div>
-      <p class="text-slate-400 font-medium">{{ 'LOAN_APPLICATION.FUNDS.AVAILABLE' | translate }}</p>
-      <p class="font-bold text-slate-900 dark:text-slate-100">₹{{ funds.total | number:'1.2-2' }}</p>
+      <p class="text-slate-400 font-medium leading-tight">{{ 'LOAN_APPLICATION.FUNDS.AVAILABLE' | translate }}</p>
+      <p class="font-bold text-slate-900 dark:text-slate-100 whitespace-nowrap tabular-nums mt-0.5">₹{{ (funds.free ?? funds.total) | number:'1.2-2' }}</p>
     </div>
     <div *ngIf="amount">
-      <p class="text-slate-400 font-medium">{{ 'LOAN_APPLICATION.FUNDS.REMAINING_AFTER' | translate }}</p>
-      <p class="font-bold" [class.text-emerald-600]="!short" [class.text-red-500]="short">
+      <p class="text-slate-400 font-medium leading-tight">{{ 'LOAN_APPLICATION.FUNDS.REMAINING_AFTER' | translate }}</p>
+      <p class="font-bold whitespace-nowrap tabular-nums mt-0.5" [class.text-emerald-600]="!short" [class.text-red-500]="short">
         ₹{{ remaining | number:'1.2-2' }}
       </p>
     </div>
   </div>
 
+  <p *ngIf="(funds.waiting ?? 0) > 0" class="text-[11px] text-slate-500 dark:text-slate-400 mt-3 flex items-start gap-1.5" data-testid="funds-waiting">
+    <i class="pi pi-info-circle text-[10px] mt-0.5"></i>
+    {{ 'LOAN_APPLICATION.FUNDS.WAITING_NOTE' | translate:{ amount: ('₹' + (funds.waiting | number:'1.2-2')), total: ('₹' + (funds.total | number:'1.2-2')) } }}
+  </p>
   <p *ngIf="short" class="text-[11px] text-red-600 dark:text-red-400 mt-3 flex items-start gap-1.5">
     <i class="pi pi-exclamation-triangle text-[10px] mt-0.5"></i>
     {{ 'LOAN_APPLICATION.FUNDS.SHORTFALL_NOTE' | translate }}

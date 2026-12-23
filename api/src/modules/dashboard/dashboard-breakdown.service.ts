@@ -9,6 +9,12 @@ import {
   DEPOSIT_TYPES_SQL,
   resolveRangeCfg,
   RangeCfg,
+  periodDays,
+  FLOW_IS_CHARGE,
+  FLOW_IS_DEPOSITED,
+  FLOW_IS_INTEREST,
+  FLOW_IS_LOAN_IN,
+  FLOW_IS_WITHDRAWN,
 } from './dashboard.service';
 
 /** How a column is shown on the breakdown page. */
@@ -129,6 +135,8 @@ export class DashboardBreakdownService {
       case 'FLOW_PAID_IN': return this.flow(bankId, branchId, cfg, q, pg, 'PAID_IN');
       case 'FLOW_INTEREST': return this.flow(bankId, branchId, cfg, q, pg, 'INTEREST');
       case 'FLOW_TAKEN_OUT': return this.flow(bankId, branchId, cfg, q, pg, 'TAKEN_OUT');
+      case 'FLOW_LOANS_IN': return this.flow(bankId, branchId, cfg, q, pg, 'LOANS_IN');
+      case 'FLOW_CHARGES': return this.flow(bankId, branchId, cfg, q, pg, 'CHARGES');
       case 'FLOW_START': return this.flowStart(bankId, branchId, cfg, q);
       case 'LOANS_GIVEN': return this.loansGiven(bankId, branchId, cfg, q, pg);
       case 'LOANS_RECOVERED': return this.loansRecovered(bankId, branchId, cfg, q, pg);
@@ -406,18 +414,20 @@ export class DashboardBreakdownService {
 
   private async flow(
     bankId: string, branchId: string | null, cfg: RangeCfg, q: any, pg: Paging,
-    which: 'PAID_IN' | 'INTEREST' | 'TAKEN_OUT',
+    which: 'PAID_IN' | 'LOANS_IN' | 'INTEREST' | 'TAKEN_OUT' | 'CHARGES',
   ): Promise<Breakdown> {
     const params: any[] = [...cfg.dateParams, bankId];
+    const days = periodDays(cfg);
     const where: string[] = [
-      cfg.dateWhere('t."valueDate"'), `t.deleted_at IS NULL`,
+      `t."valueDate" BETWEEN ${days.start} AND ${days.end}`, `t.deleted_at IS NULL`,
       `a."accountType" IN (${DEPOSIT_TYPES_SQL})`, `a."bankId" = $${params.length}`,
     ];
     if (branchId) { params.push(branchId); where.push(`a."branchId" = $${params.length}`); }
     // Exactly the three buckets DashboardService.balanceSummary() sums.
-    if (which === 'PAID_IN') where.push(`t.type = 'CREDIT' AND t."interestComponent" IS NULL`);
-    if (which === 'TAKEN_OUT') where.push(`t.type = 'DEBIT' AND t."interestComponent" IS NULL`);
-    if (which === 'INTEREST') where.push(`t."interestComponent" IS NOT NULL`);
+    where.push({
+      PAID_IN: FLOW_IS_DEPOSITED, LOANS_IN: FLOW_IS_LOAN_IN, INTEREST: FLOW_IS_INTEREST,
+      TAKEN_OUT: FLOW_IS_WITHDRAWN, CHARGES: FLOW_IS_CHARGE,
+    }[which]);
     const signed = which === 'INTEREST' ? `CASE WHEN t.type = 'CREDIT' THEN t.amount ELSE -t.amount END` : `t.amount`;
     const [agg] = await this.dataSource.query(
       `SELECT COUNT(*) AS n, COALESCE(SUM(${signed}), 0) AS s
@@ -434,7 +444,7 @@ export class DashboardBreakdownService {
       params, pg,
       { order: 'x."valueDate" DESC, x."enteredAt" DESC', searchCols: ['ref', 'accountNumber', 'member', 'note', 'channel'], sumCol: 'amount' },
     );
-    const title = { PAID_IN: 'FLOW_PAID_IN', INTEREST: 'FLOW_INTEREST', TAKEN_OUT: 'FLOW_TAKEN_OUT' }[which];
+    const title = `FLOW_${which}`;
     return {
       key: `FLOW_${which}`,
       title,
@@ -460,14 +470,16 @@ export class DashboardBreakdownService {
   /** Deposits at the start of the period: worked out from today's balance back. */
   private async flowStart(bankId: string, branchId: string | null, cfg: RangeCfg, q: any): Promise<Breakdown> {
     const b = await this.dashboard.balanceSummary(cfg, bankId, branchId);
-    const future = r2(b.closingBalance - b.openingBalance - b.netChange);
+    const future = b.afterPeriod;
     const formula: FormulaTerm[] = [
-      { label: 'DEPOSITS_NOW', sign: '=', amount: b.closingBalance, key: 'DEPOSITS' },
-      { label: 'LESS_PAID_IN', sign: '-', amount: b.creditInPeriod, key: 'FLOW_PAID_IN' },
+      { label: 'DEPOSITS_NOW', sign: '=', amount: r2(b.closingBalance + b.afterPeriod), key: 'DEPOSITS' },
+      { label: 'LESS_PAID_IN', sign: '-', amount: b.depositedInPeriod, key: 'FLOW_PAID_IN' },
+      { label: 'LESS_LOANS_IN', sign: '-', amount: b.loanProceedsInPeriod, key: 'FLOW_LOANS_IN' },
       { label: 'LESS_INTEREST', sign: '-', amount: b.interestInPeriod, key: 'FLOW_INTEREST' },
-      { label: 'ADD_TAKEN_OUT', sign: '+', amount: b.debitInPeriod, key: 'FLOW_TAKEN_OUT' },
+      { label: 'ADD_TAKEN_OUT', sign: '+', amount: b.withdrawnInPeriod, key: 'FLOW_TAKEN_OUT' },
+      { label: 'ADD_CHARGES', sign: '+', amount: b.chargesInPeriod, key: 'FLOW_CHARGES' },
     ];
-    if (Math.abs(future) >= 0.01) formula.push({ label: 'LESS_FUTURE_DATED', sign: '-', amount: future });
+    if (Math.abs(future) >= 0.01) formula.splice(1, 0, { label: 'LESS_FUTURE_DATED', sign: '-', amount: future });
     return {
       key: 'FLOW_START',
       title: 'FLOW_START',

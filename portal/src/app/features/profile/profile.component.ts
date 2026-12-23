@@ -18,7 +18,7 @@ import { DigitsOnlyDirective } from '../../shared/directives/digits-only.directi
 import { NOTIFICATION_SOUND_PRESETS, playNotificationTone } from '../../shared/utils/notification-sound.util';
 import { BackButtonComponent } from '../../shared/components/ui/back-button/back-button.component';
 import { readListFilters, writeListFilters } from '../../core/utils/list-filter-sync.util';
-import { PlatformLanguageService, PlatformLanguage } from '../../core/services/platform-language.service';
+import { roleTypeLabel } from '../../shared/utils/role-type-label.util';
 import { DROPDOWN_OPTIONS } from '../../shared/constants/dropdown-options.constant';
 import { ButtonComponent } from '../../shared/components/ui/button/button.component';
 import { ModalShellComponent } from '../../shared/components/ui/modal-shell/modal-shell.component';
@@ -77,7 +77,6 @@ export class ProfileComponent implements OnInit, OnDestroy {
   private readonly messageService = inject(MessageService);
   private readonly translate = inject(TranslateService);
   private readonly cdr = inject(ChangeDetectorRef);
-  private readonly languageSvc = inject(PlatformLanguageService);
   private readonly globalSettings = inject(GlobalSettingsService);
   private readonly destroy$ = new Subject<void>();
   private readonly logSearchSubject = new Subject<string>();
@@ -163,11 +162,7 @@ export class ProfileComponent implements OnInit, OnDestroy {
   };
 
   readonly soundPresets = NOTIFICATION_SOUND_PRESETS;
-  public languages: PlatformLanguage[] = [];
   public readonly countryCodes = DROPDOWN_OPTIONS.COUNTRY_CODES;
-  public get languageOptions(): SearchSelectOption[] {
-    return this.languages.map((l) => ({ value: l.code, label: l.nativeName }));
-  }
   public get dashboardLayoutOptions(): SearchSelectOption[] {
     return enumSelectOptions(this.translate, 'PROFILE.LAYOUT_OPTIONS', ['standard', 'compact'], (v) => v.toUpperCase());
   }
@@ -182,9 +177,6 @@ export class ProfileComponent implements OnInit, OnDestroy {
     this.initializeProfile();
     this.logLimit = this.globalSettings.getPageSize('accessLogs');
     this.sessionsLimit = this.globalSettings.getPageSize('sessions');
-
-    this.languageSvc.getAll().pipe(takeUntil(this.destroy$))
-      .subscribe({ next: (langs) => { this.languages = langs; this.cdr.markForCheck(); } });
 
     const savedTab = readListFilters(this.route)['tab'] as ProfileTab | undefined;
     if (savedTab && ['profile', 'security', 'notifications', 'logs', 'sessions'].includes(savedTab)) {
@@ -276,9 +268,6 @@ export class ProfileComponent implements OnInit, OnDestroy {
   /* =========================================================================
    * 5. PREFERENCE SYNCHRONIZATION
    * ========================================================================= */
-  public onThemeChange(isDark: boolean): void { this.authService.setThemeState(isDark); }
-  public onSidebarChange(isCollapsed: boolean): void { this.authService.setSidebarState(isCollapsed); }
-  public onLanguageChange(lang: string): void { this.authService.setLanguageState(lang); }
   public onLayoutChange(layout: string): void { this.authService.setDashboardLayoutState(layout); }
   public onNavLayoutChange(layout: string): void { this.authService.setNavLayoutState(layout); }
   public onEmailAlertsChange(enabled: boolean): void { this.authService.setEmailAlertsState(enabled); }
@@ -310,12 +299,12 @@ export class ProfileComponent implements OnInit, OnDestroy {
       lastName: this.user.lastName.trim(),
       // No phone on file → leave it out; a bare country code ("+91") is refused by the server.
       ...(this.user.phoneNumber?.trim() ? { phoneNumber: `${this.user.countryCode}${this.user.phoneNumber.trim()}` } : {}),
+      // Theme, language and the sidebar save themselves the moment they are
+      // switched (header icons / sidebar arrow), so they are not sent here:
+      // a stale copy from when this page opened would undo the latest click.
       preferences: {
-        theme: this.user.isDarkMode ? 'dark' : 'light',
-        language: this.user.language,
         dashboard_layout: this.user.dashboardLayout,
         nav_layout: this.user.navLayout,
-        is_sidebar_collapsed: this.user.isSidebarCollapsed,
         notification_toggles: {
           email_alerts: this.user.emailAlerts, sms_alerts: this.user.smsAlerts, in_app_alerts: this.user.inAppAlerts,
           sound_enabled: this.user.soundEnabled, sound_preset: this.user.soundPreset,
@@ -385,6 +374,15 @@ export class ProfileComponent implements OnInit, OnDestroy {
     L3: 'PROFILE.HIERARCHY.LEVELS.L3',
     L4: 'PROFILE.HIERARCHY.LEVELS.L4',
   };
+
+  /** May this viewer open other people's user pages from the chart? */
+  public get canOpenPeople(): boolean { return this.authService.hasPermission('users', 'read'); }
+
+  /** The person's role as people know it (Branch Manager, KYC Officer ...),
+   *  falling back to the hierarchy level. */
+  public personRole(u: any): string {
+    return (u?.roleType && roleTypeLabel(u.roleType)) || this.hierarchyLevelLabels[u?.hierarchyLevel] || 'PROFILE.HIERARCHY.NOT_SET';
+  }
 
   /** Ascending chain reversed so the topmost authority renders first — top-down, MS Teams-style. */
   public get orgChartAncestors(): Array<{ level: string; user: any }> {

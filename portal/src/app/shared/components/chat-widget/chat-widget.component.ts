@@ -1,15 +1,24 @@
 import { Component, OnInit, OnDestroy, ViewChild, ElementRef, inject, ChangeDetectorRef } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { TranslateModule } from '@ngx-translate/core';
-import { Subject, takeUntil } from 'rxjs';
+import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { Observable, Subject, takeUntil } from 'rxjs';
 import { AuthService } from '../../../features/auth/auth.service';
 import { GlobalSettingsService } from '../../../core/services/global-settings.service';
-import { RealtimeService, ChatReadReceipt, ChatMessageDeletedEvent } from '../../../core/services/realtime.service';
+import { RealtimeService, ChatReadReceipt, ChatMessageDeletedEvent, ChatConversationEvent } from '../../../core/services/realtime.service';
 import { ChatService } from '../../services/chat.service';
-import { ChatContact, ChatMessage, ChatPreferences, CHAT_BACKGROUND_PRESETS, CHAT_SOUND_PRESETS } from '../../models/chat.model';
+import {
+  ChatConversation,
+  ChatMember,
+  ChatMessage,
+  ChatPerson,
+  ChatPreferences,
+  CHAT_BACKGROUND_PRESETS,
+  CHAT_SOUND_PRESETS,
+} from '../../models/chat.model';
 import { UploadedAttachment } from '../../models/attachment.model';
 import { AttachmentPickerComponent } from '../attachment-picker/attachment-picker.component';
+import { SecureDocOpenDirective, SecureDocSrcDirective } from '../../directives/secure-doc.directive';
 
 const SOUND_FREQUENCIES: Record<string, number[]> = {
   chime: [880, 660],
@@ -17,23 +26,27 @@ const SOUND_FREQUENCIES: Record<string, number[]> = {
   ding: [1046, 1318],
 };
 
-const CONTACTS_PAGE_SIZE = 30;
+const PAGE_SIZE = 30;
 const MESSAGES_PAGE_SIZE = 30;
-const CONTACTS_SCROLL_THRESHOLD_PX = 80;
+const LIST_SCROLL_THRESHOLD_PX = 80;
 const MESSAGES_SCROLL_TOP_THRESHOLD_PX = 60;
 const SEARCH_DEBOUNCE_MS = 300;
+const FORWARD_MAX = 10;
+
+type ChatTab = 'CHATS' | 'TEAMS' | 'PEOPLE';
+type ChatView = 'list' | 'thread' | 'teamForm' | 'teamInfo' | 'addMembers' | 'forward';
 
 /**
- * Floating direct-message widget, mounted once in the main layout. Entirely
- * gated behind the platform-level CHAT_ENABLED global setting plus the
- * caller's own 'chat' permission (bank/branch staff only — platform/Super
- * Admin accounts have no bankId and are excluded by design, same as the
- * backend's tenant check). Contacts are always same-bank colleagues; the
- * backend independently re-verifies this on every request, so this
- * component never has to be the only line of defense for the isolation rule.
+ * Floating chat panel, mounted once in the main layout (docs/chat.md).
+ *
+ * Tabs: Chats (one-to-one), Teams, People (my bank's staff and platform
+ * support). Teams have an organiser who renames, adds and removes people.
+ * Inside a chat: reply, forward, edit and delete my own messages.
+ *
+ * Shown when the platform's CHAT_ENABLED setting is on, the user has the
+ * 'chat' permission, and (for bank staff) chat is not switched off for the
+ * bank. The API re-checks who may talk to whom on every call.
  */
-import { SecureDocOpenDirective, SecureDocSrcDirective } from '../../directives/secure-doc.directive';
-
 @Component({
   selector: 'app-chat-widget',
   standalone: true,
@@ -45,6 +58,7 @@ export class ChatWidgetComponent implements OnInit, OnDestroy {
   private readonly globalSettings = inject(GlobalSettingsService);
   private readonly realtimeService = inject(RealtimeService);
   private readonly chatService = inject(ChatService);
+  private readonly translate = inject(TranslateService);
   private readonly cdr = inject(ChangeDetectorRef);
   private readonly destroy$ = new Subject<void>();
 
@@ -52,80 +66,130 @@ export class ChatWidgetComponent implements OnInit, OnDestroy {
 
   readonly backgroundPresets = CHAT_BACKGROUND_PRESETS;
   readonly soundPresets = CHAT_SOUND_PRESETS;
+  readonly forwardMax = FORWARD_MAX;
 
   visible = false;
   open = false;
-  view: 'list' | 'thread' = 'list';
+  view: ChatView = 'list';
+  tab: ChatTab = 'CHATS';
   showCustomize = false;
   showAttachmentPicker = false;
+  errorText = '';
+  private errorTimer: ReturnType<typeof setTimeout> | null = null;
 
   currentUserId = '';
-  contacts: ChatContact[] = [];
-  activeContact: ChatContact | null = null;
-  messages: ChatMessage[] = [];
-  searchQuery = '';
-  draft = '';
-  pendingAttachments: UploadedAttachment[] = [];
-  totalUnread = 0;
+  isPlatformUser = false;
 
-  isLoadingContacts = false;
-  isLoadingMoreContacts = false;
-  contactsHasMore = false;
-  private contactsOffset = 0;
+  // ── lists ──
+  searchQuery = '';
+  chats: ChatConversation[] = [];
+  teams: ChatConversation[] = [];
+  people: ChatPerson[] = [];
+  listLoading = false;
+  listLoadingMore = false;
+  listHasMore = false;
+  private listOffset = 0;
+  private listLoadedFor: ChatTab | null = null;
   private searchDebounceTimer: ReturnType<typeof setTimeout> | null = null;
 
+  // ── thread ──
+  activeConv: ChatConversation | null = null;
+  messages: ChatMessage[] = [];
+  draft = '';
+  pendingAttachments: UploadedAttachment[] = [];
+  replyTo: ChatMessage | null = null;
+  totalUnread = 0;
   isLoadingMessages = false;
   isLoadingOlderMessages = false;
   messagesHasMoreOlder = false;
   isSending = false;
-
-  // Editing state — only ever set for one of MY OWN messages at a time.
   editingMessageId: string | null = null;
   editDraft = '';
+
+  // ── team form / info / add members ──
+  teamName = '';
+  teamDescription = '';
+  pickSearch = '';
+  pickResults: ChatPerson[] = [];
+  pickLoading = false;
+  picked: ChatPerson[] = [];
+  isSaving = false;
+  renaming = false;
+  renameDraft = '';
+  renameDescDraft = '';
+  confirmAction: { kind: 'LEAVE' | 'DELETE' | 'REMOVE' | 'OWNER'; member?: ChatMember } | null = null;
+  private pickDebounceTimer: ReturnType<typeof setTimeout> | null = null;
+
+  // ── forward ──
+  forwardMessage: ChatMessage | null = null;
+  forwardTargets: ChatConversation[] = [];
+  forwardPeople: ChatPerson[] = [];
+  forwardSelected = new Set<string>();
+  forwardSearch = '';
 
   prefs: ChatPreferences = { sound_enabled: true, sound_preset: 'chime', background: 'default' };
   favoriteIds = new Set<string>();
   favoritesExpanded = true;
   chatsExpanded = true;
 
-  /** Read from the platform-wide CHAT_HISTORY_RETENTION_DAYS setting — null/0 = disabled ("kept forever"). */
+  /** Platform CHAT_HISTORY_RETENTION_DAYS — null/0 = kept forever. */
   retentionDays: number | null = null;
 
-  // Unsent-message drafts, keyed by contact id — kept in memory for instant
-  // switch-back-and-forth between threads, and mirrored to localStorage
-  // (debounced) so a reload/accidental tab close doesn't lose one either.
-  // Deliberately NOT sent to the backend on every keystroke — this is a
-  // purely local convenience, not data the recipient or server ever needs.
+  /** Unsent drafts per chat, kept in memory and in localStorage. */
   private drafts = new Map<string, string>();
   private draftSaveTimer: ReturnType<typeof setTimeout> | null = null;
-  private readonly DRAFTS_STORAGE_KEY = 'chat_drafts';
+  private readonly DRAFTS_STORAGE_KEY = 'chat_drafts_v2';
 
   private audioCtx: AudioContext | null = null;
 
-  get favoriteContacts(): ChatContact[] {
-    return this.contacts.filter((c) => this.favoriteIds.has(c.id));
+  // ─── getters ─────────────────────────────────────────────────────
+
+  get favoriteChats(): ChatConversation[] {
+    return this.chats.filter((c) => c.other && this.favoriteIds.has(c.other.id));
   }
 
-  get otherContacts(): ChatContact[] {
-    return this.contacts.filter((c) => !this.favoriteIds.has(c.id));
+  get otherChats(): ChatConversation[] {
+    return this.chats.filter((c) => !c.other || !this.favoriteIds.has(c.other.id));
+  }
+
+  get bankPeople(): ChatPerson[] {
+    return this.people.filter((p) => p.group === 'BANK');
+  }
+
+  get platformPeople(): ChatPerson[] {
+    return this.people.filter((p) => p.group === 'PLATFORM');
   }
 
   get activeBackgroundCss(): string {
-    const preset = this.backgroundPresets.find((p) => p.key === this.prefs.background);
-    return preset?.css || '';
+    return this.backgroundPresets.find((p) => p.key === this.prefs.background)?.css || '';
   }
+
+  get isTeam(): boolean {
+    return this.activeConv?.kind === 'TEAM';
+  }
+
+  get isOrganiser(): boolean {
+    return this.activeConv?.myRole === 'OWNER';
+  }
+
+  get pickedIds(): Set<string> {
+    return new Set(this.picked.map((p) => p.id));
+  }
+
+  get memberIds(): Set<string> {
+    return new Set((this.activeConv?.members ?? []).map((m) => m.id));
+  }
+
+  // ─── lifecycle ───────────────────────────────────────────────────
 
   ngOnInit() {
     const user = this.authService.getUserProfile();
     const chatEnabled = this.globalSettings.getSetting('CHAT_ENABLED') === true;
     const hasChatAccess = this.authService.hasPermission('chat', 'read');
-    // Platform-level per-bank exclusion (Platform Settings > Feature
-    // Access) — a separate, narrower gate than the global CHAT_ENABLED
-    // toggle above: that one is all-or-nothing for the whole platform,
-    // this one lets a Platform Owner switch chat off for one specific tenant
-    // (e.g. a budget/legacy-fixed-plan bank) without affecting anyone else.
-    const bankExcluded = this.authService.isFeatureExcluded('chat');
-    this.visible = chatEnabled && !!user?.bankId && hasChatAccess && !bankExcluded;
+    this.isPlatformUser = !user?.bankId;
+    // Per-bank switch (Platform Settings > Feature Access) only applies to banks.
+    const bankExcluded = !this.isPlatformUser && this.authService.isFeatureExcluded('chat');
+    this.visible = chatEnabled && !!user && hasChatAccess && !bankExcluded;
     if (!this.visible) return;
 
     this.currentUserId = user.id;
@@ -145,50 +209,111 @@ export class ChatWidgetComponent implements OnInit, OnDestroy {
     this.refreshUnreadCount();
 
     this.realtimeService.onChatMessage().pipe(takeUntil(this.destroy$)).subscribe((msg) => this.handleIncomingMessage(msg));
-    this.realtimeService.onChatRead().pipe(takeUntil(this.destroy$)).subscribe((receipt) => this.handleReadReceipt(receipt));
+    this.realtimeService.onChatRead().pipe(takeUntil(this.destroy$)).subscribe((r) => this.handleReadReceipt(r));
     this.realtimeService.onChatMessageUpdated().pipe(takeUntil(this.destroy$)).subscribe((msg) => this.handleMessageUpdated(msg));
-    this.realtimeService.onChatMessageDeleted().pipe(takeUntil(this.destroy$)).subscribe((payload) => this.handleMessageDeleted(payload));
+    this.realtimeService.onChatMessageDeleted().pipe(takeUntil(this.destroy$)).subscribe((p) => this.handleMessageDeleted(p));
+    this.realtimeService.onChatConversation().pipe(takeUntil(this.destroy$)).subscribe((e) => this.handleConversationEvent(e));
   }
 
   ngOnDestroy() {
-    this.saveDraftForActiveContact();
-    if (this.draftSaveTimer) clearTimeout(this.draftSaveTimer);
-    if (this.searchDebounceTimer) clearTimeout(this.searchDebounceTimer);
+    this.saveDraftForActive();
+    for (const t of [this.draftSaveTimer, this.searchDebounceTimer, this.pickDebounceTimer, this.errorTimer]) if (t) clearTimeout(t);
     this.destroy$.next();
     this.destroy$.complete();
   }
 
-  contactName(contact: ChatContact | null): string {
-    if (!contact) return '';
-    return [contact.firstName, contact.lastName].filter(Boolean).join(' ');
+  // ─── display helpers ─────────────────────────────────────────────
+
+  personName(p: { firstName?: string | null; lastName?: string | null } | null | undefined): string {
+    if (!p) return '';
+    return [p.firstName, p.lastName].filter(Boolean).join(' ');
   }
 
-  initials(contact: ChatContact | null): string {
-    if (!contact) return '';
-    const first = contact.firstName?.charAt(0) ?? '';
-    const last = contact.lastName?.charAt(0) ?? '';
-    return (first + last).toUpperCase() || '?';
+  initialsOf(name: string): string {
+    const parts = (name || '').trim().split(/\s+/);
+    return ((parts[0]?.charAt(0) ?? '') + (parts.length > 1 ? parts[parts.length - 1].charAt(0) : '')).toUpperCase() || '?';
   }
 
-  formatTime(iso: string): string {
+  personInitials(p: ChatPerson | null | undefined): string {
+    return this.initialsOf(this.personName(p));
+  }
+
+  convTitle(c: ChatConversation | null): string {
+    if (!c) return '';
+    return c.kind === 'TEAM' ? c.name ?? '' : this.personName(c.other);
+  }
+
+  convInitials(c: ChatConversation): string {
+    return this.initialsOf(this.convTitle(c));
+  }
+
+  personSubtitle(p: ChatPerson | null | undefined): string {
+    if (!p) return '';
+    if (p.group === 'PLATFORM') return this.translate.instant('CHAT.PLATFORM_SUPPORT');
+    return [p.roleName, p.branchName].filter(Boolean).join(' · ');
+  }
+
+  /** Last-message line for a list row. */
+  preview(c: ChatConversation): string {
+    const draft = this.drafts.get(c.id);
+    if (draft) return draft;
+    const m = c.lastMessage;
+    if (!m) return this.translate.instant(c.kind === 'TEAM' ? 'CHAT.TEAM_NO_MESSAGES' : 'CHAT.SAY_HELLO');
+    if (m.eventType) return this.eventText(m);
+    if (m.isDeleted) return this.translate.instant('CHAT.MESSAGE_DELETED');
+    const text = m.message || this.translate.instant('CHAT.ATTACHMENT');
+    if (c.kind === 'TEAM') {
+      const who = m.senderId === this.currentUserId ? this.translate.instant('CHAT.YOU') : (m.senderName || '').split(' ')[0];
+      return `${who}: ${text}`;
+    }
+    return m.senderId === this.currentUserId ? `${this.translate.instant('CHAT.YOU')}: ${text}` : text;
+  }
+
+  hasDraft(c: ChatConversation): boolean {
+    return !!this.drafts.get(c.id);
+  }
+
+  /** Team notice text ("Meena added Tara"). */
+  eventText(m: ChatMessage): string {
+    const d = m.eventData ?? {};
+    const actor = m.senderId === this.currentUserId ? this.translate.instant('CHAT.YOU') : m.senderName;
+    const names = Array.isArray(d['names']) ? (d['names'] as string[]).join(', ') : '';
+    switch (m.eventType) {
+      case 'CREATED': return this.translate.instant('CHAT.EVENT.CREATED', { actor, name: d['name'] ?? '' });
+      case 'ADDED': return this.translate.instant('CHAT.EVENT.ADDED', { actor, names });
+      case 'REMOVED': return this.translate.instant('CHAT.EVENT.REMOVED', { actor, name: d['name'] ?? '' });
+      case 'LEFT': return this.translate.instant(d['newOwner'] ? 'CHAT.EVENT.LEFT_NEW_OWNER' : 'CHAT.EVENT.LEFT', { name: d['name'] ?? '', owner: d['newOwner'] ?? '' });
+      case 'RENAMED': return this.translate.instant('CHAT.EVENT.RENAMED', { actor, name: d['to'] ?? '' });
+      case 'OWNER': return this.translate.instant('CHAT.EVENT.OWNER', { actor, name: d['name'] ?? '' });
+      default: return '';
+    }
+  }
+
+  formatTime(iso: string | null | undefined): string {
+    if (!iso) return '';
+    const d = new Date(iso);
+    const today = new Date();
+    if (this.isSameDay(d, today)) return d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+    return d.toLocaleDateString([], { day: 'numeric', month: 'short' });
+  }
+
+  formatClock(iso: string): string {
     return new Date(iso).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
   }
 
-  trackByMessageId(_index: number, msg: ChatMessage): string {
-    return msg.id;
+  trackById(_i: number, x: { id: string }): string {
+    return x.id;
   }
 
   private isSameDay(a: Date, b: Date): boolean {
     return a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth() && a.getDate() === b.getDate();
   }
 
-  /** True for the first message of the page, or whenever the calendar day changes from the previous message. */
   isNewDay(index: number): boolean {
     if (index === 0) return true;
     return !this.isSameDay(new Date(this.messages[index - 1].createdAt), new Date(this.messages[index].createdAt));
   }
 
-  /** 'TODAY' | 'YESTERDAY' (translated in the template) or a plain localized date for anything older. */
   dateSeparatorLabel(iso: string): string {
     const d = new Date(iso);
     const today = new Date();
@@ -199,48 +324,44 @@ export class ChatWidgetComponent implements OnInit, OnDestroy {
     return d.toLocaleDateString([], { month: 'short', day: 'numeric', year: d.getFullYear() !== today.getFullYear() ? 'numeric' : undefined });
   }
 
-  // Consecutive messages from the same sender, sent within 5 minutes of each
-  // other on the same day, are visually grouped (tighter spacing, avatar/
-  // corner only on the last one) — the standard WhatsApp/Telegram/iMessage
-  // pattern, instead of every single message looking like its own thread.
-  private isGroupedWithPrevious(index: number): boolean {
-    if (index === 0) return false;
-    const prev = this.messages[index - 1];
-    const curr = this.messages[index];
-    if (prev.senderId !== curr.senderId) return false;
-    if (!this.isSameDay(new Date(prev.createdAt), new Date(curr.createdAt))) return false;
-    return new Date(curr.createdAt).getTime() - new Date(prev.createdAt).getTime() < 5 * 60 * 1000;
+  /** Messages from one sender within 5 minutes are grouped (team notices break groups). */
+  private grouped(a: ChatMessage | undefined, b: ChatMessage | undefined): boolean {
+    if (!a || !b || a.eventType || b.eventType || a.senderId !== b.senderId) return false;
+    if (!this.isSameDay(new Date(a.createdAt), new Date(b.createdAt))) return false;
+    return Math.abs(new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()) < 5 * 60 * 1000;
   }
 
-  private isGroupedWithNext(index: number): boolean {
-    if (index === this.messages.length - 1) return false;
-    const curr = this.messages[index];
-    const next = this.messages[index + 1];
-    if (curr.senderId !== next.senderId) return false;
-    if (!this.isSameDay(new Date(curr.createdAt), new Date(next.createdAt))) return false;
-    return new Date(next.createdAt).getTime() - new Date(curr.createdAt).getTime() < 5 * 60 * 1000;
+  isFirstInGroup(i: number): boolean {
+    return !this.grouped(this.messages[i - 1], this.messages[i]);
   }
 
-  isFirstInGroup(index: number): boolean {
-    return !this.isGroupedWithPrevious(index);
+  isLastInGroup(i: number): boolean {
+    return !this.grouped(this.messages[i], this.messages[i + 1]);
   }
 
-  isLastInGroup(index: number): boolean {
-    return !this.isGroupedWithNext(index);
-  }
-
-  /** Rounded on every corner except the "tail" corner, which only the last bubble in a run gets — same idea as every modern chat app. */
-  bubbleCornerClass(index: number, isMine: boolean): string {
-    const tail = this.isLastInGroup(index);
+  bubbleCornerClass(i: number, isMine: boolean): string {
+    const tail = this.isLastInGroup(i);
     if (isMine) return tail ? 'rounded-2xl rounded-br-md' : 'rounded-2xl';
     return tail ? 'rounded-2xl rounded-bl-md' : 'rounded-2xl';
   }
 
+  private showError(err: any) {
+    this.errorText = err?.error?.message || this.translate.instant('CHAT.ERROR_GENERIC');
+    if (Array.isArray(this.errorText)) this.errorText = (this.errorText as any)[0];
+    if (this.errorTimer) clearTimeout(this.errorTimer);
+    this.errorTimer = setTimeout(() => { this.errorText = ''; this.cdr.markForCheck(); }, 6000);
+    this.cdr.markForCheck();
+  }
+
+  clearError() {
+    this.errorText = '';
+  }
+
+  // ─── panel ───────────────────────────────────────────────────────
+
   toggleOpen() {
     this.open = !this.open;
-    if (this.open && this.view === 'list' && !this.contacts.length) {
-      this.loadContacts(true);
-    }
+    if (this.open && this.view === 'list' && this.listLoadedFor !== this.tab) this.loadList(true);
   }
 
   closeWidget() {
@@ -248,41 +369,59 @@ export class ChatWidgetComponent implements OnInit, OnDestroy {
     this.showCustomize = false;
   }
 
-  /* ── Contacts: paginated + server-searched ────────────────────────── */
+  setTab(tab: ChatTab) {
+    if (this.tab === tab) return;
+    this.tab = tab;
+    this.searchQuery = '';
+    this.loadList(true);
+  }
 
   onSearchInput() {
     if (this.searchDebounceTimer) clearTimeout(this.searchDebounceTimer);
-    this.searchDebounceTimer = setTimeout(() => this.loadContacts(true), SEARCH_DEBOUNCE_MS);
+    this.searchDebounceTimer = setTimeout(() => this.loadList(true), SEARCH_DEBOUNCE_MS);
   }
 
-  onContactsScroll(event: Event) {
+  onListScroll(event: Event) {
     const el = event.target as HTMLElement;
-    const nearBottom = el.scrollTop + el.clientHeight >= el.scrollHeight - CONTACTS_SCROLL_THRESHOLD_PX;
-    if (nearBottom && this.contactsHasMore && !this.isLoadingMoreContacts && !this.isLoadingContacts) {
-      this.loadContacts(false);
-    }
+    const nearBottom = el.scrollTop + el.clientHeight >= el.scrollHeight - LIST_SCROLL_THRESHOLD_PX;
+    if (nearBottom && this.listHasMore && !this.listLoadingMore && !this.listLoading) this.loadList(false);
   }
 
-  private loadContacts(reset: boolean) {
+  private loadList(reset: boolean) {
+    const tab = this.tab;
     if (reset) {
-      this.isLoadingContacts = true;
-      this.contactsOffset = 0;
+      this.listLoading = true;
+      this.listOffset = 0;
     } else {
-      this.isLoadingMoreContacts = true;
+      this.listLoadingMore = true;
     }
-    this.chatService.listContacts({ search: this.searchQuery.trim() || undefined, limit: CONTACTS_PAGE_SIZE, offset: this.contactsOffset })
-      .pipe(takeUntil(this.destroy$))
-      .subscribe({
-        next: (page) => {
-          this.contacts = reset ? page.data : [...this.contacts, ...page.data];
-          this.contactsOffset += page.data.length;
-          this.contactsHasMore = page.meta.hasMore;
-          this.isLoadingContacts = false;
-          this.isLoadingMoreContacts = false;
-          this.cdr.markForCheck();
-        },
-        error: () => { this.isLoadingContacts = false; this.isLoadingMoreContacts = false; this.cdr.markForCheck(); },
+    const search = this.searchQuery.trim() || undefined;
+    const done = (len: number, hasMore: boolean) => {
+      this.listOffset += len;
+      this.listHasMore = hasMore;
+      this.listLoading = false;
+      this.listLoadingMore = false;
+      this.listLoadedFor = tab;
+      this.cdr.markForCheck();
+    };
+    const fail = (e: any) => { this.listLoading = false; this.listLoadingMore = false; this.showError(e); };
+    if (tab === 'PEOPLE') {
+      this.chatService.listContacts({ search, limit: PAGE_SIZE, offset: this.listOffset }).pipe(takeUntil(this.destroy$)).subscribe({
+        next: (p) => { if (this.tab !== tab) return; this.people = reset ? p.data : [...this.people, ...p.data]; done(p.data.length, p.meta.hasMore); },
+        error: fail,
       });
+      return;
+    }
+    const kind = tab === 'TEAMS' ? 'TEAM' : 'DIRECT';
+    this.chatService.listConversations({ kind, search, limit: PAGE_SIZE, offset: this.listOffset }).pipe(takeUntil(this.destroy$)).subscribe({
+      next: (p) => {
+        if (this.tab !== tab) return;
+        if (kind === 'TEAM') this.teams = reset ? p.data : [...this.teams, ...p.data];
+        else this.chats = reset ? p.data : [...this.chats, ...p.data];
+        done(p.data.length, p.meta.hasMore);
+      },
+      error: fail,
+    });
   }
 
   private refreshUnreadCount() {
@@ -291,117 +430,130 @@ export class ChatWidgetComponent implements OnInit, OnDestroy {
     });
   }
 
-  /* ── Thread: paginated message history ────────────────────────────── */
+  // ─── opening chats ───────────────────────────────────────────────
 
-  openThread(contact: ChatContact) {
-    this.saveDraftForActiveContact();
+  openConversation(c: ChatConversation) {
+    this.saveDraftForActive();
     this.cancelEdit();
-    this.activeContact = contact;
+    this.replyTo = null;
+    this.confirmAction = null;
+    this.renaming = false;
+    this.activeConv = c;
     this.view = 'thread';
     this.showAttachmentPicker = false;
     this.pendingAttachments = [];
-    this.draft = this.drafts.get(contact.id) ?? '';
+    this.draft = this.drafts.get(c.id) ?? '';
     this.isLoadingMessages = true;
     this.messages = [];
     this.messagesHasMoreOlder = false;
-    this.chatService.getConversation(contact.id, { limit: MESSAGES_PAGE_SIZE }).pipe(takeUntil(this.destroy$)).subscribe({
+    const unreadBefore = c.unreadCount;
+    this.chatService.getMessages(c.id, { limit: MESSAGES_PAGE_SIZE }).pipe(takeUntil(this.destroy$)).subscribe({
       next: (page) => {
+        if (this.activeConv?.id !== c.id) return;
         this.messages = page.data;
         this.messagesHasMoreOlder = page.meta.hasMore;
         this.isLoadingMessages = false;
-        this.totalUnread = Math.max(0, this.totalUnread - contact.unreadCount);
-        contact.unreadCount = 0;
+        this.totalUnread = Math.max(0, this.totalUnread - unreadBefore);
+        c.unreadCount = 0;
         this.cdr.markForCheck();
         this.scrollToBottom();
       },
-      error: () => { this.isLoadingMessages = false; this.cdr.markForCheck(); },
+      error: (e) => { this.isLoadingMessages = false; this.showError(e); this.backToList(); },
+    });
+    // Team details (members) for the header and info panel.
+    if (c.kind === 'TEAM' || !c.members) {
+      this.chatService.getConversation(c.id).pipe(takeUntil(this.destroy$)).subscribe({
+        next: (full) => { if (this.activeConv?.id === c.id) { this.activeConv = { ...c, ...full, unreadCount: 0, lastMessage: c.lastMessage }; this.cdr.markForCheck(); } },
+      });
+    }
+  }
+
+  openPerson(p: ChatPerson) {
+    this.chatService.openDirect(p.id).pipe(takeUntil(this.destroy$)).subscribe({
+      next: (conv) => {
+        const existing = this.chats.find((c) => c.id === conv.id);
+        this.openConversation(existing ?? conv);
+      },
+      error: (e) => this.showError(e),
     });
   }
 
   onMessagesScroll(event: Event) {
     const el = event.target as HTMLElement;
-    if (el.scrollTop <= MESSAGES_SCROLL_TOP_THRESHOLD_PX && this.messagesHasMoreOlder && !this.isLoadingOlderMessages) {
-      this.loadOlderMessages();
-    }
+    if (el.scrollTop <= MESSAGES_SCROLL_TOP_THRESHOLD_PX && this.messagesHasMoreOlder && !this.isLoadingOlderMessages) this.loadOlderMessages();
   }
 
   private loadOlderMessages() {
-    if (!this.activeContact || !this.messages.length) return;
+    if (!this.activeConv || !this.messages.length) return;
     this.isLoadingOlderMessages = true;
     const before = this.messages[0].createdAt;
     const el = this.messagesContainer?.nativeElement;
     const prevScrollHeight = el?.scrollHeight ?? 0;
     const prevScrollTop = el?.scrollTop ?? 0;
-
-    this.chatService.getConversation(this.activeContact.id, { before, limit: MESSAGES_PAGE_SIZE }).pipe(takeUntil(this.destroy$)).subscribe({
+    const id = this.activeConv.id;
+    this.chatService.getMessages(id, { before, limit: MESSAGES_PAGE_SIZE }).pipe(takeUntil(this.destroy$)).subscribe({
       next: (page) => {
+        if (this.activeConv?.id !== id) return;
         this.messages = [...page.data, ...this.messages];
         this.messagesHasMoreOlder = page.meta.hasMore;
         this.isLoadingOlderMessages = false;
         this.cdr.markForCheck();
-        // Preserve the reader's scroll position — without this, prepending
-        // older messages above the viewport visually yanks the thread down.
-        setTimeout(() => {
-          if (!el) return;
-          el.scrollTop = el.scrollHeight - prevScrollHeight + prevScrollTop;
-        }, 0);
+        setTimeout(() => { if (el) el.scrollTop = el.scrollHeight - prevScrollHeight + prevScrollTop; }, 0);
       },
       error: () => { this.isLoadingOlderMessages = false; this.cdr.markForCheck(); },
     });
   }
 
   backToList() {
-    this.saveDraftForActiveContact();
+    this.saveDraftForActive();
     this.cancelEdit();
+    this.replyTo = null;
+    this.confirmAction = null;
     this.view = 'list';
-    this.activeContact = null;
+    this.activeConv = null;
     this.messages = [];
+    this.loadList(true);
   }
 
-  /* ── Drafts ────────────────────────────────────────────────────────── */
+  /** Back arrow: sub-views go back to the chat, the chat goes back to the list. */
+  goBack() {
+    if (this.showCustomize) { this.showCustomize = false; return; }
+    if (this.view === 'addMembers') { this.view = 'teamInfo'; return; }
+    if ((this.view === 'teamInfo' || this.view === 'forward') && this.activeConv) { this.view = 'thread'; this.forwardMessage = null; return; }
+    this.backToList();
+  }
+
+  // ─── drafts ──────────────────────────────────────────────────────
 
   onDraftInput() {
-    if (!this.activeContact) return;
-    const id = this.activeContact.id;
-    if (this.draft) this.drafts.set(id, this.draft);
-    else this.drafts.delete(id);
-    this.scheduleDraftPersist();
+    if (!this.activeConv) return;
+    if (this.draft) this.drafts.set(this.activeConv.id, this.draft);
+    else this.drafts.delete(this.activeConv.id);
+    if (this.draftSaveTimer) clearTimeout(this.draftSaveTimer);
+    this.draftSaveTimer = setTimeout(() => this.persistDrafts(), 400);
   }
 
-  /** Preview text for the contact-list row — a draft always wins over the last real message, matching WhatsApp/Teams. */
-  getDraftPreview(contact: ChatContact): string | null {
-    return this.drafts.get(contact.id) || null;
-  }
-
-  private saveDraftForActiveContact() {
-    if (!this.activeContact) return;
-    const id = this.activeContact.id;
-    if (this.draft) this.drafts.set(id, this.draft);
-    else this.drafts.delete(id);
+  private saveDraftForActive() {
+    if (!this.activeConv) return;
+    if (this.draft) this.drafts.set(this.activeConv.id, this.draft);
+    else this.drafts.delete(this.activeConv.id);
     this.persistDrafts();
   }
 
   private loadDraftsFromStorage() {
     try {
       const raw = localStorage.getItem(this.draftsStorageKey());
-      if (!raw) return;
-      const obj = JSON.parse(raw) as Record<string, string>;
-      this.drafts = new Map(Object.entries(obj));
+      if (raw) this.drafts = new Map(Object.entries(JSON.parse(raw) as Record<string, string>));
     } catch {
-      // Corrupt/unavailable storage — drafts just start empty, not fatal.
+      // Storage unavailable — drafts start empty.
     }
-  }
-
-  private scheduleDraftPersist() {
-    if (this.draftSaveTimer) clearTimeout(this.draftSaveTimer);
-    this.draftSaveTimer = setTimeout(() => this.persistDrafts(), 400);
   }
 
   private persistDrafts() {
     try {
       localStorage.setItem(this.draftsStorageKey(), JSON.stringify(Object.fromEntries(this.drafts)));
     } catch {
-      // Storage full/unavailable (private browsing etc.) — drafts still work in-memory for this session.
+      // Storage full/unavailable — drafts still work in memory.
     }
   }
 
@@ -409,44 +561,64 @@ export class ChatWidgetComponent implements OnInit, OnDestroy {
     return `${this.DRAFTS_STORAGE_KEY}_${this.currentUserId}`;
   }
 
-  /* ── Sending ───────────────────────────────────────────────────────── */
+  // ─── sending / reply ─────────────────────────────────────────────
+
+  startReply(msg: ChatMessage) {
+    if (msg.isDeleted || msg.eventType) return;
+    this.replyTo = msg;
+    setTimeout(() => (document.querySelector('[data-testid="chat-composer"]') as HTMLTextAreaElement | null)?.focus(), 0);
+  }
+
+  cancelReply() {
+    this.replyTo = null;
+  }
 
   send() {
-    if (!this.activeContact || this.isSending) return;
+    if (!this.activeConv || this.isSending) return;
     const message = this.draft.trim();
     if (!message && !this.pendingAttachments.length) return;
-
     this.isSending = true;
-    const recipientId = this.activeContact.id;
+    const conv = this.activeConv;
     this.chatService.sendMessage({
-      recipientId,
+      conversationId: conv.id,
       message: message || undefined,
       attachments: this.pendingAttachments.length ? this.pendingAttachments : undefined,
+      replyToId: this.replyTo?.id,
     }).pipe(takeUntil(this.destroy$)).subscribe({
       next: (saved) => {
-        // The socket echo of this same message (sent to my own `user:` room
-        // for multi-tab sync) can win the race and arrive before this HTTP
-        // response does — dedupe by id so it's never appended twice.
-        if (!this.messages.some((m) => m.id === saved.id)) {
-          this.messages = [...this.messages, saved];
-        }
+        if (!this.messages.some((m) => m.id === saved.id)) this.messages = [...this.messages, saved];
         this.draft = '';
-        this.drafts.delete(recipientId);
+        this.drafts.delete(conv.id);
         this.persistDrafts();
         this.pendingAttachments = [];
         this.showAttachmentPicker = false;
+        this.replyTo = null;
         this.isSending = false;
+        conv.lastMessage = saved;
         this.cdr.markForCheck();
         this.scrollToBottom();
       },
-      error: () => { this.isSending = false; this.cdr.markForCheck(); },
+      error: (e) => { this.isSending = false; this.showError(e); },
     });
   }
 
-  /* ── Edit / delete my own messages ────────────────────────────────── */
+  /** Click on a reply quote: scroll to the original if it is loaded. */
+  jumpTo(id: string) {
+    const el = document.getElementById('chat-msg-' + id);
+    if (!el) return;
+    el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    el.classList.add('ring-2', 'ring-amber-400');
+    setTimeout(() => el.classList.remove('ring-2', 'ring-amber-400'), 1500);
+  }
+
+  // ─── edit / delete ───────────────────────────────────────────────
+
+  isMine(msg: ChatMessage): boolean {
+    return msg.senderId === this.currentUserId;
+  }
 
   canModify(msg: ChatMessage): boolean {
-    return msg.senderId === this.currentUserId && !msg.isDeleted;
+    return this.isMine(msg) && !msg.isDeleted && !msg.eventType;
   }
 
   startEdit(msg: ChatMessage) {
@@ -463,128 +635,356 @@ export class ChatWidgetComponent implements OnInit, OnDestroy {
   saveEdit() {
     const text = this.editDraft.trim();
     if (!this.editingMessageId || !text) return;
-    const id = this.editingMessageId;
-    this.chatService.editMessage(id, text).pipe(takeUntil(this.destroy$)).subscribe({
-      next: (updated) => {
-        this.applyMessageUpdate(updated);
-        this.cancelEdit();
-        this.cdr.markForCheck();
-      },
+    this.chatService.editMessage(this.editingMessageId, text).pipe(takeUntil(this.destroy$)).subscribe({
+      next: (updated) => { this.applyMessageUpdate(updated); this.cancelEdit(); this.cdr.markForCheck(); },
+      error: (e) => this.showError(e),
     });
+  }
+
+  /** Message waiting for "Delete? Yes / No". */
+  deletingId: string | null = null;
+
+  askDelete(msg: ChatMessage) {
+    if (this.canModify(msg)) this.deletingId = msg.id;
   }
 
   deleteMessage(msg: ChatMessage) {
     if (!this.canModify(msg)) return;
+    this.deletingId = null;
     this.chatService.deleteMessage(msg.id).pipe(takeUntil(this.destroy$)).subscribe({
-      next: () => {
-        this.messages = this.messages.map((m) => (m.id === msg.id ? { ...m, isDeleted: true, message: null, attachments: [] } : m));
+      next: () => { this.markDeleted(msg.id); this.cdr.markForCheck(); },
+      error: (e) => this.showError(e),
+    });
+  }
+
+  private markDeleted(id: string) {
+    this.messages = this.messages.map((m) => (m.id === id ? { ...m, isDeleted: true, message: null, attachments: [] } : m));
+    if (this.replyTo?.id === id) this.replyTo = null;
+  }
+
+  private applyMessageUpdate(updated: ChatMessage) {
+    this.messages = this.messages.map((m) => (m.id === updated.id ? { ...updated, readAt: updated.readAt ?? m.readAt } : m));
+    for (const c of [...this.chats, ...this.teams]) if (c.lastMessage?.id === updated.id) c.lastMessage = updated;
+  }
+
+  // ─── forward ─────────────────────────────────────────────────────
+
+  startForward(msg: ChatMessage) {
+    if (msg.isDeleted || msg.eventType) return;
+    this.forwardMessage = msg;
+    this.forwardSelected = new Set();
+    this.forwardSearch = '';
+    this.view = 'forward';
+    this.loadForwardTargets();
+  }
+
+  onForwardSearch() {
+    if (this.searchDebounceTimer) clearTimeout(this.searchDebounceTimer);
+    this.searchDebounceTimer = setTimeout(() => this.loadForwardTargets(), SEARCH_DEBOUNCE_MS);
+  }
+
+  private loadForwardTargets() {
+    const bankId = this.activeConv?.bankId ?? null;
+    const search = this.forwardSearch.trim() || undefined;
+    this.chatService.listConversations({ search, limit: 50 }).pipe(takeUntil(this.destroy$)).subscribe({
+      next: (p) => {
+        // A bank's message stays inside that bank's chats.
+        this.forwardTargets = p.data.filter((c) => c.bankId === bankId && c.id !== this.activeConv?.id);
+        this.cdr.markForCheck();
+      },
+    });
+    this.chatService.listContacts({ search, limit: 30 }).pipe(takeUntil(this.destroy$)).subscribe({
+      next: (p) => {
+        const inChats = new Set(this.forwardTargets.map((c) => c.other?.id).filter(Boolean));
+        // Bank chats: own bank staff and support; platform chats: platform people.
+        this.forwardPeople = p.data.filter((x) => !inChats.has(x.id) && (bankId ? true : x.group === 'PLATFORM'));
         this.cdr.markForCheck();
       },
     });
   }
 
-  private applyMessageUpdate(updated: ChatMessage) {
-    this.messages = this.messages.map((m) => (m.id === updated.id ? updated : m));
-    const contact = this.contacts.find((c) => c.lastMessage?.id === updated.id);
-    if (contact) contact.lastMessage = updated;
+  toggleForward(key: string) {
+    if (this.forwardSelected.has(key)) this.forwardSelected.delete(key);
+    else if (this.forwardSelected.size < FORWARD_MAX) this.forwardSelected.add(key);
+    this.forwardSelected = new Set(this.forwardSelected);
   }
 
-  private handleMessageUpdated(updated: ChatMessage) {
-    if (this.view === 'thread' && this.messages.some((m) => m.id === updated.id)) {
-      this.applyMessageUpdate(updated);
-    } else {
-      const contact = this.contacts.find((c) => c.lastMessage?.id === updated.id);
-      if (contact) contact.lastMessage = updated;
-    }
+  sendForward() {
+    if (!this.forwardMessage || !this.forwardSelected.size || this.isSaving) return;
+    const conversationIds = [...this.forwardSelected].filter((k) => k.startsWith('c:')).map((k) => k.slice(2));
+    const userIds = [...this.forwardSelected].filter((k) => k.startsWith('u:')).map((k) => k.slice(2));
+    this.isSaving = true;
+    this.chatService.forwardMessage(this.forwardMessage.id, { conversationIds, userIds }).pipe(takeUntil(this.destroy$)).subscribe({
+      next: (r) => {
+        this.isSaving = false;
+        this.forwardMessage = null;
+        this.view = 'thread';
+        this.errorText = '';
+        this.flash(this.translate.instant('CHAT.FORWARDED_TO', { count: r.forwarded }));
+      },
+      error: (e) => { this.isSaving = false; this.showError(e); },
+    });
+  }
+
+  infoText = '';
+  private flash(text: string) {
+    this.infoText = text;
+    setTimeout(() => { this.infoText = ''; this.cdr.markForCheck(); }, 3500);
     this.cdr.markForCheck();
   }
 
-  private handleMessageDeleted(payload: ChatMessageDeletedEvent) {
-    let touched = false;
-    if (this.messages.some((m) => m.id === payload.id)) {
-      this.messages = this.messages.map((m) => (m.id === payload.id ? { ...m, isDeleted: true, message: null, attachments: [] } : m));
-      touched = true;
-    }
-    const contact = this.contacts.find((c) => c.lastMessage?.id === payload.id);
-    if (contact && contact.lastMessage) {
-      contact.lastMessage = { ...contact.lastMessage, isDeleted: true, message: null, attachments: [] };
-      touched = true;
-    }
-    if (touched) this.cdr.markForCheck();
+  // ─── teams ───────────────────────────────────────────────────────
+
+  startNewTeam() {
+    this.teamName = '';
+    this.teamDescription = '';
+    this.picked = [];
+    this.pickSearch = '';
+    this.view = 'teamForm';
+    this.loadPick();
   }
 
-  /* ── Incoming messages / read receipts ────────────────────────────── */
+  onPickSearch() {
+    if (this.pickDebounceTimer) clearTimeout(this.pickDebounceTimer);
+    this.pickDebounceTimer = setTimeout(() => this.loadPick(), SEARCH_DEBOUNCE_MS);
+  }
+
+  private loadPick() {
+    this.pickLoading = true;
+    // Bank teams take own bank staff and platform support; platform teams platform people.
+    this.chatService.listContacts({ search: this.pickSearch.trim() || undefined, limit: 30, group: this.isPlatformUser ? 'PLATFORM' : undefined })
+      .pipe(takeUntil(this.destroy$))
+      .subscribe({
+        next: (p) => { this.pickResults = p.data; this.pickLoading = false; this.cdr.markForCheck(); },
+        error: () => { this.pickLoading = false; this.cdr.markForCheck(); },
+      });
+  }
+
+  togglePick(p: ChatPerson) {
+    this.picked = this.pickedIds.has(p.id) ? this.picked.filter((x) => x.id !== p.id) : [...this.picked, p];
+  }
+
+  createTeam() {
+    if (this.isSaving || this.teamName.trim().length < 2 || !this.picked.length) return;
+    this.isSaving = true;
+    this.chatService.createTeam({ name: this.teamName.trim(), description: this.teamDescription.trim() || undefined, memberIds: this.picked.map((p) => p.id) })
+      .pipe(takeUntil(this.destroy$))
+      .subscribe({
+        next: (team) => {
+          this.isSaving = false;
+          this.tab = 'TEAMS';
+          this.teams = [team, ...this.teams.filter((t) => t.id !== team.id)];
+          this.openConversation(team);
+        },
+        error: (e) => { this.isSaving = false; this.showError(e); },
+      });
+  }
+
+  openTeamInfo() {
+    if (!this.activeConv || !this.isTeam) return;
+    this.confirmAction = null;
+    this.renaming = false;
+    this.view = 'teamInfo';
+    this.reloadActive();
+  }
+
+  private reloadActive() {
+    const id = this.activeConv?.id;
+    if (!id) return;
+    this.chatService.getConversation(id).pipe(takeUntil(this.destroy$)).subscribe({
+      next: (full) => { if (this.activeConv?.id === id) { this.activeConv = { ...this.activeConv, ...full }; this.cdr.markForCheck(); } },
+      error: (e) => this.showError(e),
+    });
+  }
+
+  startRename() {
+    this.renameDraft = this.activeConv?.name ?? '';
+    this.renameDescDraft = this.activeConv?.description ?? '';
+    this.renaming = true;
+  }
+
+  saveRename() {
+    if (!this.activeConv || this.isSaving || this.renameDraft.trim().length < 2) return;
+    this.isSaving = true;
+    this.chatService.updateTeam(this.activeConv.id, { name: this.renameDraft.trim(), description: this.renameDescDraft.trim() })
+      .pipe(takeUntil(this.destroy$))
+      .subscribe({
+        next: (full) => { this.isSaving = false; this.renaming = false; this.activeConv = { ...this.activeConv!, ...full }; this.cdr.markForCheck(); },
+        error: (e) => { this.isSaving = false; this.showError(e); },
+      });
+  }
+
+  startAddMembers() {
+    this.picked = [];
+    this.pickSearch = '';
+    this.view = 'addMembers';
+    this.loadPick();
+  }
+
+  saveAddMembers() {
+    if (!this.activeConv || this.isSaving || !this.picked.length) return;
+    this.isSaving = true;
+    this.chatService.addMembers(this.activeConv.id, this.picked.map((p) => p.id)).pipe(takeUntil(this.destroy$)).subscribe({
+      next: (full) => { this.isSaving = false; this.activeConv = { ...this.activeConv!, ...full }; this.view = 'teamInfo'; this.cdr.markForCheck(); },
+      error: (e) => { this.isSaving = false; this.showError(e); },
+    });
+  }
+
+  askConfirm(kind: 'LEAVE' | 'DELETE' | 'REMOVE' | 'OWNER', member?: ChatMember) {
+    this.confirmAction = { kind, member };
+  }
+
+  cancelConfirm() {
+    this.confirmAction = null;
+  }
+
+  confirmText(): string {
+    const a = this.confirmAction;
+    if (!a) return '';
+    const name = this.personName(a.member);
+    switch (a.kind) {
+      case 'LEAVE': return this.translate.instant(this.isOrganiser ? 'CHAT.TEAM.LEAVE_CONFIRM_OWNER' : 'CHAT.TEAM.LEAVE_CONFIRM', { team: this.activeConv?.name });
+      case 'DELETE': return this.translate.instant('CHAT.TEAM.DELETE_CONFIRM', { team: this.activeConv?.name });
+      case 'REMOVE': return this.translate.instant('CHAT.TEAM.REMOVE_CONFIRM', { name });
+      case 'OWNER': return this.translate.instant('CHAT.TEAM.OWNER_CONFIRM', { name });
+    }
+  }
+
+  doConfirm() {
+    const a = this.confirmAction;
+    const conv = this.activeConv;
+    if (!a || !conv || this.isSaving) return;
+    this.isSaving = true;
+    const end = () => { this.isSaving = false; this.confirmAction = null; this.cdr.markForCheck(); };
+    if (a.kind === 'DELETE' || a.kind === 'LEAVE') {
+      const call: Observable<unknown> = a.kind === 'DELETE' ? this.chatService.deleteTeam(conv.id) : this.chatService.removeMember(conv.id, this.currentUserId);
+      call.pipe(takeUntil(this.destroy$)).subscribe({
+        next: () => {
+          end();
+          this.teams = this.teams.filter((t) => t.id !== conv.id);
+          this.drafts.delete(conv.id);
+          this.activeConv = null;
+          this.tab = 'TEAMS';
+          this.backToList();
+          this.flash(this.translate.instant(a.kind === 'DELETE' ? 'CHAT.TEAM.DELETED' : 'CHAT.TEAM.LEFT'));
+        },
+        error: (e) => { end(); this.showError(e); },
+      });
+      return;
+    }
+    if (!a.member) return end();
+    if (a.kind === 'REMOVE') {
+      this.chatService.removeMember(conv.id, a.member.id).pipe(takeUntil(this.destroy$)).subscribe({
+        next: () => { end(); this.reloadActive(); },
+        error: (e) => { end(); this.showError(e); },
+      });
+    } else {
+      this.chatService.makeOrganiser(conv.id, a.member.id).pipe(takeUntil(this.destroy$)).subscribe({
+        next: (full) => { end(); this.activeConv = { ...conv, ...full }; },
+        error: (e) => { end(); this.showError(e); },
+      });
+    }
+  }
+
+  // ─── realtime ────────────────────────────────────────────────────
 
   private handleIncomingMessage(msg: ChatMessage) {
     const isMine = msg.senderId === this.currentUserId;
-    const otherPartyId = isMine ? msg.recipientId : msg.senderId;
-    const threadOpenWithThem = this.open && this.view === 'thread' && this.activeContact?.id === otherPartyId;
+    const viewing = this.open && !!this.activeConv && this.activeConv.id === msg.conversationId && this.view !== 'list';
 
-    if (threadOpenWithThem) {
+    if (viewing) {
       if (!this.messages.some((m) => m.id === msg.id)) {
         this.messages = [...this.messages, msg];
         this.scrollToBottom();
       }
-      // I'm actively viewing this thread — flip it to read without
-      // re-fetching (that would reset whatever older-history page the
-      // reader has scrolled up to load, see markRead() on the backend).
-      if (!isMine) this.chatService.markRead(otherPartyId).pipe(takeUntil(this.destroy$)).subscribe();
+      if (!isMine) this.chatService.markRead(msg.conversationId).pipe(takeUntil(this.destroy$)).subscribe();
+      if (msg.eventType && this.isTeam) this.reloadActive();
       this.cdr.markForCheck();
       return;
     }
 
-    // Update the contact list in place so the bubble/list reflect the new
-    // message even if the panel is closed or showing a different thread.
-    const contact = this.contacts.find((c) => c.id === otherPartyId);
-    if (contact) {
-      contact.lastMessage = msg;
-      if (!isMine) contact.unreadCount += 1;
-      this.contacts = [...this.contacts].sort((a, b) => {
-        const at = a.lastMessage ? new Date(a.lastMessage.createdAt).getTime() : 0;
-        const bt = b.lastMessage ? new Date(b.lastMessage.createdAt).getTime() : 0;
-        return bt - at;
-      });
+    const lists = [this.chats, this.teams];
+    let found = false;
+    for (const list of lists) {
+      const c = list.find((x) => x.id === msg.conversationId);
+      if (c) {
+        found = true;
+        c.lastMessage = msg;
+        c.lastMessageAt = msg.createdAt;
+        if (!isMine && !msg.eventType) c.unreadCount += 1;
+      }
     }
+    this.chats = this.sortByRecent(this.chats);
+    this.teams = this.sortByRecent(this.teams);
+    // A chat I had not loaded yet (someone just wrote first): refresh the list.
+    if (!found && this.open && this.view === 'list' && this.tab !== 'PEOPLE') this.loadList(true);
 
-    if (!isMine) {
+    if (!isMine && !msg.eventType) {
       this.totalUnread += 1;
       this.playNotificationSound();
     }
     this.cdr.markForCheck();
   }
 
+  private sortByRecent(list: ChatConversation[]): ChatConversation[] {
+    return [...list].sort((a, b) => new Date(b.lastMessageAt ?? 0).getTime() - new Date(a.lastMessageAt ?? 0).getTime());
+  }
+
   private handleReadReceipt(receipt: ChatReadReceipt) {
-    if (!this.activeContact || receipt.readerId !== this.activeContact.id) return;
-    this.messages = this.messages.map((m) =>
-      receipt.messageIds.includes(m.id) ? { ...m, readAt: receipt.readAt } : m,
-    );
+    if (!this.activeConv || (receipt.conversationId && receipt.conversationId !== this.activeConv.id)) return;
+    this.messages = this.messages.map((m) => (receipt.messageIds.includes(m.id) ? { ...m, readAt: receipt.readAt } : m));
     this.cdr.markForCheck();
   }
+
+  private handleMessageUpdated(updated: ChatMessage) {
+    this.applyMessageUpdate(updated);
+    this.cdr.markForCheck();
+  }
+
+  private handleMessageDeleted(p: ChatMessageDeletedEvent) {
+    this.markDeleted(p.id);
+    for (const c of [...this.chats, ...this.teams]) {
+      if (c.lastMessage?.id === p.id) c.lastMessage = { ...c.lastMessage, isDeleted: true, message: null, attachments: [] };
+    }
+    this.cdr.markForCheck();
+  }
+
+  private handleConversationEvent(e: ChatConversationEvent) {
+    if (e.action === 'REMOVED') {
+      this.teams = this.teams.filter((t) => t.id !== e.id);
+      this.chats = this.chats.filter((t) => t.id !== e.id);
+      if (this.activeConv?.id === e.id) {
+        this.activeConv = null;
+        this.view = 'list';
+        this.messages = [];
+        this.flash(this.translate.instant('CHAT.TEAM.REMOVED_YOU'));
+      }
+      this.refreshUnreadCount();
+    } else if (this.activeConv?.id === e.id) {
+      this.reloadActive();
+    } else if (this.open && this.view === 'list' && this.tab === 'TEAMS') {
+      this.loadList(true);
+    }
+    this.cdr.markForCheck();
+  }
+
+  // ─── favourites, files, scrolling ────────────────────────────────
 
   onAttachmentsChange(attachments: UploadedAttachment[]) {
     this.pendingAttachments = attachments;
   }
 
-  isFavorite(contact: ChatContact): boolean {
-    return this.favoriteIds.has(contact.id);
+  isFavoritePerson(id: string | undefined): boolean {
+    return !!id && this.favoriteIds.has(id);
   }
 
-  toggleFavorite(contact: ChatContact, event: Event) {
+  toggleFavorite(personId: string | undefined, event: Event) {
     event.stopPropagation();
-    if (this.favoriteIds.has(contact.id)) {
-      this.favoriteIds.delete(contact.id);
-    } else {
-      this.favoriteIds.add(contact.id);
-    }
+    if (!personId) return;
+    if (this.favoriteIds.has(personId)) this.favoriteIds.delete(personId);
+    else this.favoriteIds.add(personId);
+    this.favoriteIds = new Set(this.favoriteIds);
     this.savePrefs({ favorite_contact_ids: Array.from(this.favoriteIds) });
-  }
-
-  toggleFavoritesSection() {
-    this.favoritesExpanded = !this.favoritesExpanded;
-  }
-
-  toggleChatsSection() {
-    this.chatsExpanded = !this.chatsExpanded;
   }
 
   private scrollToBottom() {
@@ -594,14 +994,10 @@ export class ChatWidgetComponent implements OnInit, OnDestroy {
     }, 0);
   }
 
-  /* ── Sound + background + composer customization ──────────────────── */
+  // ─── settings ────────────────────────────────────────────────────
 
   toggleCustomize() {
     this.showCustomize = !this.showCustomize;
-  }
-
-  closeCustomize() {
-    this.showCustomize = false;
   }
 
   toggleSoundEnabled() {
@@ -613,18 +1009,15 @@ export class ChatWidgetComponent implements OnInit, OnDestroy {
   }
 
   onComposerKeydown(event: KeyboardEvent) {
-    if (event.key !== 'Enter') return;
-    // Shift+Enter always inserts a newline regardless of the preference —
-    // only plain Enter's behavior is user-configurable.
-    if (event.shiftKey) return;
-    if (this.prefs.send_on_enter === false) return;
+    if (event.key === 'Escape' && this.replyTo) { this.replyTo = null; return; }
+    if (event.key !== 'Enter' || event.shiftKey || this.prefs.send_on_enter === false) return;
     event.preventDefault();
     this.send();
   }
 
   selectSoundPreset(key: string) {
     this.savePrefs({ sound_preset: key });
-    this.previewSound(key);
+    this.playTone(key);
   }
 
   selectBackground(key: string) {
@@ -637,18 +1030,6 @@ export class ChatWidgetComponent implements OnInit, OnDestroy {
     this.authService.updateCachedPreferences({ chat: this.prefs });
   }
 
-  private ensureAudioContext(): AudioContext {
-    if (!this.audioCtx) {
-      const Ctor = window.AudioContext || (window as any).webkitAudioContext;
-      this.audioCtx = new Ctor();
-    }
-    return this.audioCtx;
-  }
-
-  previewSound(preset: string) {
-    this.playTone(preset);
-  }
-
   private playNotificationSound() {
     if (!this.prefs.sound_enabled) return;
     this.playTone(this.prefs.sound_preset || 'chime');
@@ -656,11 +1037,14 @@ export class ChatWidgetComponent implements OnInit, OnDestroy {
 
   private playTone(preset: string) {
     try {
-      const ctx = this.ensureAudioContext();
+      if (!this.audioCtx) {
+        const Ctor = window.AudioContext || (window as any).webkitAudioContext;
+        this.audioCtx = new Ctor();
+      }
+      const ctx = this.audioCtx;
       if (ctx.state === 'suspended') ctx.resume();
       const now = ctx.currentTime;
-      const freqs = SOUND_FREQUENCIES[preset] || SOUND_FREQUENCIES['chime'];
-      freqs.forEach((freq, i) => {
+      (SOUND_FREQUENCIES[preset] || SOUND_FREQUENCIES['chime']).forEach((freq, i) => {
         const osc = ctx.createOscillator();
         const gain = ctx.createGain();
         osc.type = 'sine';
@@ -675,7 +1059,7 @@ export class ChatWidgetComponent implements OnInit, OnDestroy {
         osc.stop(start + 0.4);
       });
     } catch {
-      // Web Audio unsupported/blocked — silently skip, sound is a nicety not a requirement.
+      // Web Audio unsupported/blocked — sound is optional.
     }
   }
 }

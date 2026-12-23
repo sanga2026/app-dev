@@ -80,6 +80,9 @@ export class ScheduleJobModalComponent implements OnChanges {
   @Input() jobIconGradient = 'from-slate-500 to-slate-600';
   @Input() isPlatformTier = false;
   @Input() ownBankId: string | null = null;
+  /** Set for a branch user: interest crediting and deposit renewal are
+   * scheduled per branch (since 2026-12-23), so the URL carries the branch. */
+  @Input() ownBranchId: string | null = null;
   /** False for jobs with no per-bank concept at all (billing-reminder is
    * always one platform-wide sweep — see BillingReminderService's class
    * comment) — hides the Bank-scope form-group entirely and pins
@@ -117,7 +120,6 @@ export class ScheduleJobModalComponent implements OnChanges {
   };
 
   selectedBankId: string | null = null; // platform tier only; null = platform-wide
-  ownBankName: string | null = null;
 
   hour = 1;
   minute = 0;
@@ -167,7 +169,7 @@ export class ScheduleJobModalComponent implements OnChanges {
 
   get scopeLabel(): string {
     if (this.effectiveBankId === null) return this.translate.instant('SCHEDULE_JOB_MODAL.FORM.PLATFORM_WIDE_PLACEHOLDER');
-    return this.isPlatformTier ? (this.bankNameForSelected ?? '…') : (this.ownBankName ?? '…');
+    return this.bankNameForSelected ?? '…';
   }
 
   private bankNameForSelected: string | null = null;
@@ -177,17 +179,10 @@ export class ScheduleJobModalComponent implements OnChanges {
       this.error = null;
       this.selectedBankId = null;
       this.bankNameForSelected = null;
-      if (this.allowBankScope && !this.isPlatformTier && this.ownBankId) this.loadOwnBankName();
       this.loadCurrentSchedule();
     }
   }
 
-  private loadOwnBankName() {
-    this.http.get<any>(`/banks/${this.ownBankId}`).subscribe({
-      next: (r) => { this.ownBankName = (r.data ?? r)?.name ?? null; this.cdr.detectChanges(); },
-      error: () => {},
-    });
-  }
 
   onBankScopeChange(bankId: string | null) {
     this.selectedBankId = bankId;
@@ -210,6 +205,9 @@ export class ScheduleJobModalComponent implements OnChanges {
   private get scheduleUrl(): string {
     if (this.jobKey === 'billing-reminder') return '/banks/billing-reminder-schedule';
     if (this.jobKey === 'loan-reminder') return '/loan-reminders/schedule';
+    if (this.effectiveBankId && this.ownBranchId) {
+      return `/accounts/${this.jobKey}-schedule/bank/${this.effectiveBankId}/branch/${this.ownBranchId}`;
+    }
     return this.effectiveBankId
       ? `/accounts/${this.jobKey}-schedule/bank/${this.effectiveBankId}`
       : `/accounts/${this.jobKey}-schedule`;
@@ -263,7 +261,7 @@ export class ScheduleJobModalComponent implements OnChanges {
         this.saving = false;
         this.scheduled.emit({
           bankId: this.effectiveBankId,
-          bankName: this.effectiveBankId ? this.scopeLabel : null,
+          bankName: this.isPlatformTier && this.effectiveBankId ? this.scopeLabel : null,
           hour: this.hour, minute: this.minute, frequency: this.frequency,
         });
         this.close();

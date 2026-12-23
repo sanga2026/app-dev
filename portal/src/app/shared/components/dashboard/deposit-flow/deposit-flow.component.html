@@ -1,32 +1,74 @@
-<div *ngIf="flow as b" class="space-y-2" data-testid="deposit-flow">
-      <div class="grid grid-cols-2 md:grid-cols-5 gap-3">
-        <a [routerLink]="['/figures', 'FLOW_START']" [queryParams]="linkQuery" class="no-underline cursor-pointer hover:shadow-md hover:-translate-y-0.5 transition-all card p-4 flex flex-col gap-1">
-          <p class="field-label">{{ 'DEPOSIT_FLOW.START' | translate }}</p>
-          <p class="stat-value leading-none">{{ money(b.openingBalance) }}</p>
-          <p class="text-[11px] text-slate-400">{{ 'DEPOSIT_FLOW.START_SUB' | translate }}</p>
-        </a>
-        <a [routerLink]="['/figures', 'FLOW_PAID_IN']" [queryParams]="linkQuery" class="no-underline cursor-pointer hover:shadow-md hover:-translate-y-0.5 transition-all card p-4 flex flex-col gap-1">
-          <p class="field-label">{{ 'DEPOSIT_FLOW.PAID_IN' | translate }}</p>
-          <p class="stat-value text-emerald-600 dark:text-emerald-400 leading-none">+{{ money(b.creditInPeriod) }}</p>
-          <p class="text-[11px] text-slate-400">{{ ((b.loanProceedsInPeriod ?? 0) > 0 ? 'DEPOSIT_FLOW.PAID_IN_SUB_LOANS' : 'DEPOSIT_FLOW.PAID_IN_SUB') | translate:{ amount: money(b.loanProceedsInPeriod) } }}</p>
-        </a>
-        <a [routerLink]="['/figures', 'FLOW_INTEREST']" [queryParams]="linkQuery" class="no-underline cursor-pointer hover:shadow-md hover:-translate-y-0.5 transition-all card p-4 flex flex-col gap-1">
-          <p class="field-label">{{ 'DEPOSIT_FLOW.INTEREST' | translate }}</p>
-          <p class="stat-value text-emerald-600 dark:text-emerald-400 leading-none">+{{ money(b.interestInPeriod) }}</p>
-          <p class="text-[11px] text-slate-400">{{ 'DEPOSIT_FLOW.INTEREST_SUB' | translate }}</p>
-        </a>
-        <a [routerLink]="['/figures', 'FLOW_TAKEN_OUT']" [queryParams]="linkQuery" class="no-underline cursor-pointer hover:shadow-md hover:-translate-y-0.5 transition-all card p-4 flex flex-col gap-1">
-          <p class="field-label">{{ 'DEPOSIT_FLOW.TAKEN_OUT' | translate }}</p>
-          <p class="stat-value text-red-500 dark:text-red-400 leading-none">−{{ money(b.debitInPeriod) }}</p>
-          <p class="text-[11px] text-slate-400">{{ 'DEPOSIT_FLOW.TAKEN_OUT_SUB' | translate }}</p>
-        </a>
-        <a [routerLink]="['/figures', 'DEPOSITS']" [queryParams]="scopeOnly" class="no-underline cursor-pointer hover:shadow-md hover:-translate-y-0.5 transition-all card p-4 flex flex-col gap-1 border-2 border-primary-100 dark:border-primary-900/40">
-          <p class="field-label">{{ 'DEPOSIT_FLOW.END' | translate }}</p>
-          <p class="stat-value leading-none">{{ money(b.closingBalance) }}</p>
-          <p class="text-[11px]" [class.text-emerald-600]="b.netChange >= 0" [class.text-red-500]="b.netChange < 0">
-            {{ 'DEPOSIT_FLOW.CHANGE' | translate:{ amount: (b.netChange >= 0 ? '+' : '−') + money(abs(b.netChange)) } }}
-          </p>
-        </a>
+<div *ngIf="flow as b" class="card overflow-hidden animate-fade-in-up" data-testid="deposit-flow">
+  <!-- Header -->
+  <div class="px-5 py-3 border-b border-slate-100 dark:border-slate-800 flex items-start justify-between gap-3 flex-wrap">
+    <div class="flex items-center gap-2">
+      <div class="w-8 h-8 rounded-xl bg-primary-50 dark:bg-primary-900/30 flex items-center justify-center">
+        <i class="pi pi-users text-primary-600 dark:text-primary-300 text-sm"></i>
       </div>
-      <p class="text-[11px] text-slate-400">{{ 'DEPOSIT_FLOW.EQUATION' | translate:{ period: periodLabel } }}</p>
+      <div>
+        <p class="text-sm font-semibold text-slate-900 dark:text-white">{{ 'DEPOSIT_FLOW.TITLE' | translate }}</p>
+        <p class="text-[11px] text-slate-400">{{ 'DEPOSIT_FLOW.SUB' | translate:{ period: periodLabel } }}</p>
+      </div>
     </div>
+    <span class="text-[11px] font-semibold text-emerald-700 dark:text-emerald-300 flex items-center gap-1">
+      <i class="pi pi-check-circle text-[11px]"></i>{{ 'DEPOSIT_FLOW.ADDS_UP' | translate }}
+    </span>
+  </div>
+
+  <div class="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_minmax(0,2.2fr)_minmax(0,1fr)] gap-4 p-4">
+    <!-- Deposits at start -->
+    <a [routerLink]="['/figures', 'FLOW_START']" [queryParams]="linkQuery" data-testid="flow-start"
+       class="no-underline rounded-2xl border border-slate-200 dark:border-slate-700 p-4 flex flex-col justify-center gap-1 hover:shadow-md hover:-translate-y-0.5 transition-all">
+      <p class="field-label">{{ 'DEPOSIT_FLOW.START' | translate }}</p>
+      <p class="stat-value leading-none">{{ money(b.openingBalance) }}</p>
+      <p class="text-[11px] text-slate-400">{{ 'DEPOSIT_FLOW.START_SUB' | translate }}</p>
+    </a>
+
+    <!-- What moved: in, then out -->
+    <div class="space-y-1" data-testid="flow-lines">
+      <div class="flex items-center justify-between px-2 pb-1 text-[10px] font-bold uppercase tracking-wider text-slate-400">
+        <span>{{ 'DEPOSIT_FLOW.MONEY_IN' | translate }} <span class="font-mono tabular-nums text-emerald-600 dark:text-emerald-400 normal-case">+{{ money(moneyIn) }}</span></span>
+        <span>{{ 'DEPOSIT_FLOW.MONEY_OUT' | translate }} <span class="font-mono tabular-nums text-rose-600 dark:text-rose-400 normal-case">−{{ money(moneyOut) }}</span></span>
+      </div>
+      <a *ngFor="let l of lines; trackBy: trackLine" [routerLink]="['/figures', l.key]" [queryParams]="linkQuery"
+         [attr.data-testid]="'flow-' + l.key" [attr.data-nav-label]="l.label | translate"
+         class="no-underline group grid grid-cols-[auto_minmax(0,1fr)_8.5rem] items-center gap-3 rounded-xl px-2 py-2 hover:bg-slate-50 dark:hover:bg-slate-800/50 transition-colors"
+         [ngClass]="l.key === 'FLOW_TAKEN_OUT' ? 'mt-1 border-t border-slate-100 dark:border-slate-800 rounded-t-none pt-3' : ''">
+        <span class="w-8 h-8 rounded-lg flex items-center justify-center" [ngClass]="TONE[l.tone].chip">
+          <i class="pi text-xs" [ngClass]="l.icon"></i>
+        </span>
+        <span class="min-w-0">
+          <span class="flex items-baseline justify-between gap-2">
+            <span class="text-sm font-semibold text-slate-800 dark:text-slate-100 truncate group-hover:text-primary-600">{{ l.label | translate }}</span>
+          </span>
+          <span class="block text-[11px] text-slate-400 truncate">{{ l.sub | translate }}</span>
+          <span class="block h-1.5 mt-1 rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden">
+            <span class="block h-full rounded-full animate-grow-x" [ngClass]="TONE[l.tone].bar" [style.width.%]="l.pct"></span>
+          </span>
+        </span>
+        <span class="text-sm font-bold font-mono tabular-nums text-right" [ngClass]="l.amount === 0 ? 'text-slate-400' : TONE[l.tone].text">{{ signed(l) }}</span>
+      </a>
+    </div>
+
+    <!-- Deposits at end -->
+    <a [routerLink]="['/figures', 'DEPOSITS']" [queryParams]="scopeOnly" data-testid="flow-end"
+       class="no-underline rounded-2xl border-2 border-primary-200 dark:border-primary-800 bg-primary-50/50 dark:bg-primary-900/10 p-4 flex flex-col justify-center gap-1 hover:shadow-md hover:-translate-y-0.5 transition-all">
+      <p class="field-label">{{ 'DEPOSIT_FLOW.END' | translate }}</p>
+      <p class="stat-value leading-none">{{ money(b.closingBalance) }}</p>
+      <p class="text-[11px] font-semibold" [class.text-emerald-600]="b.netChange >= 0" [class.text-red-500]="b.netChange < 0">
+        {{ 'DEPOSIT_FLOW.CHANGE' | translate:{ amount: (b.netChange >= 0 ? '+' : '−') + money(abs(b.netChange)) } }}
+      </p>
+      <p *ngIf="(b.afterPeriod ?? 0) !== 0" class="text-[10px] text-slate-400">
+        {{ 'DEPOSIT_FLOW.TODAY' | translate:{ amount: money(b.closingBalance + (b.afterPeriod ?? 0)) } }}
+      </p>
+    </a>
+  </div>
+
+  <div class="px-5 py-2 border-t border-slate-100 dark:border-slate-800 space-y-1">
+    <p *ngIf="nonCash as n" class="text-[11px] text-slate-500 dark:text-slate-400 flex items-start gap-1.5" data-testid="flow-cash-note">
+      <i class="pi pi-info-circle text-[11px] mt-0.5 text-primary-500"></i>
+      <span>{{ (n.loans > 0 && n.fees > 0 ? 'DEPOSIT_FLOW.CASH_NOTE' : n.loans > 0 ? 'DEPOSIT_FLOW.CASH_NOTE_LOANS' : 'DEPOSIT_FLOW.CASH_NOTE_FEES') | translate:{ loans: money(n.loans), fees: money(n.fees) } }}</span>
+    </p>
+    <p class="text-[11px] text-slate-400">{{ 'DEPOSIT_FLOW.EQUATION' | translate }}</p>
+  </div>
+</div>

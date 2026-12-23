@@ -20,6 +20,8 @@ export interface SubscriptionBill {
   amountPaid: number;
   status: 'OPEN' | 'PARTIALLY_PAID' | 'PAID';
   paidAt: string | null;
+  /** Payments put against this bill (part of a payment when it covered several bills). */
+  payments?: { id: string; date: string; method: string; gateway: string | null; payMode: string | null; reference: string | null; amount: number }[];
 }
 
 /**
@@ -77,10 +79,20 @@ export class SubscriptionBillsComponent implements OnChanges, OnDestroy {
   due(b: SubscriptionBill): number { return Math.max(0, Number(b.totalAmount) - Number(b.amountPaid)); }
   toggle(id: string) { this.open = this.open === id ? null : id; }
 
-  /** Invoices are the bank's (head office) bills only, not a branch's own. */
+  /** Every bill has an invoice: head office's and each branch's own. */
   get invoiceBankId(): string | null {
-    const m = /^\/banks\/([0-9a-f-]{36})\/subscription$/i.exec(this.basePath);
+    const m = /^\/banks\/([0-9a-f-]{36})(\/branches\/[0-9a-f-]{36})?\/subscription$/i.exec(this.basePath);
     return m ? m[1] : null;
+  }
+
+  /** How it was paid, in words the screen can translate. */
+  modeKey(p: { method: string; payMode: string | null }): string {
+    if (p.method === 'GATEWAY') return p.payMode ? 'PAY_ONLINE.MODE.' + p.payMode : 'PAYMENTS.METHOD.GATEWAY';
+    return 'PAYMENTS.METHOD.' + (p.method || 'OTHER');
+  }
+  /** Distinct ways a bill was paid, for the row ("Cash, UPI"). */
+  modes(b: SubscriptionBill): string[] {
+    return [...new Set((b.payments ?? []).map((p) => this.modeKey(p)))];
   }
 
   invoice(b: SubscriptionBill, ev: Event) {

@@ -1,0 +1,36 @@
+<div *ngIf="visible" data-testid="custom-fields-panel" [attr.data-entity]="entityType"
+     [class.card]="!embedded" [class.p-5]="!embedded">
+  <div class="flex items-center gap-2 mb-4 pb-2 border-b border-slate-100 dark:border-slate-800">
+    <i class="pi pi-sliders-h text-primary-500 text-sm"></i>
+    <span class="text-xs font-bold text-slate-500 dark:text-slate-400 uppercase tracking-widest">{{ 'CUSTOM_FIELD_INPUTS.HEADING' | translate }}</span>
+    <span class="text-[11px] text-slate-400">{{ 'CUSTOM_FIELD_INPUTS.FILLED' | translate: { n: filledCount, total: defs.length } }}</span>
+    <span class="flex-1"></span>
+    <app-button *ngIf="saveUrl && canEdit && defs.length" [label]="'COMMON.ACTIONS.EDIT' | translate" icon="pi-pencil"
+                variant="secondary" size="sm" (onClick)="openEdit()" data-testid="custom-fields-edit"></app-button>
+  </div>
+
+  <div class="grid grid-cols-2 md:grid-cols-4 gap-5">
+    <div *ngFor="let def of defs; trackBy: trackByKey" [class.col-span-2]="def.dataType === 'LONG_TEXT'" [attr.data-field]="def.fieldKey">
+      <p class="field-label">{{ def.label }}</p>
+      <p class="detail-value whitespace-pre-line break-words">{{ show(def) }}</p>
+    </div>
+    <div *ngFor="let def of offDefs; trackBy: trackByKey" [attr.data-field]="def.fieldKey" class="opacity-70">
+      <p class="field-label">{{ def.label }} <span class="normal-case text-[10px] text-slate-400">({{ 'CUSTOM_FIELD_INPUTS.SWITCHED_OFF' | translate }})</span></p>
+      <p class="detail-value whitespace-pre-line break-words">{{ show(def) }}</p>
+    </div>
+  </div>
+</div>
+
+<app-modal-shell *ngIf="editOpen" [visible]="editOpen" (visibleChange)="editOpen = $event" size="lg" headerIcon="pi-sliders-h"
+                 [headerTitle]="'CUSTOM_FIELD_INPUTS.EDIT_TITLE' | translate" [headerSubtitle]="'CUSTOM_FIELD_INPUTS.EDIT_SUBTITLE' | translate"
+                 [dismissible]="!saving" [showFooter]="true">
+  <div data-testid="custom-fields-modal">
+    <app-custom-fields-inputs *ngIf="form" [group]="form" [defs]="defs" [showHeading]="false"></app-custom-fields-inputs>
+  </div>
+  <p modal-error *ngIf="error" class="text-sm text-red-600 dark:text-red-400 px-6 pb-2" data-testid="custom-fields-error">{{ error }}</p>
+  <div modal-footer class="flex items-center justify-end gap-3 w-full">
+    <app-button [label]="'COMMON.ACTIONS.CANCEL' | translate" variant="secondary" size="sm" [disabled]="saving" (onClick)="editOpen = false"></app-button>
+    <app-button [label]="(saving ? 'COMMON.ACTIONS.SAVING' : 'COMMON.ACTIONS.SAVE') | translate" icon="pi-check" size="sm"
+                [loading]="saving" [disabled]="saving" (onClick)="save()" data-testid="custom-fields-save"></app-button>
+  </div>
+</app-modal-shell>

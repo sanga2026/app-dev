@@ -20,6 +20,8 @@ import { ApiTags, ApiOperation, ApiBearerAuth } from '@nestjs/swagger';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { PermissionsGuard } from '../access-control/guards/permissions.guard';
 import { RequirePermissions } from '../../common/decorators/require-permissions.decorator';
+import { SkipPermissionCheck } from '../../common/decorators/skip-permission-check.decorator';
+import { PlatformMoney } from '../../common/decorators/platform-money.decorator';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
 import { TenantScope } from '../../common/utils/tenant-scope.util';
 import { UserEntity } from '../users/entities/user.entity';
@@ -63,6 +65,26 @@ export class PromotionsController {
   ) {
     this.assertPlatform(user);
     return await this.promotionsService.findAll(!!activeOnly);
+  }
+
+  @Get('stats')
+  @RequirePermissions('promotions', 'read')
+  @PlatformMoney('read')
+  @ApiOperation({ summary: 'Offers dashboard: uses, new customers, discount given, billed and collected' })
+  async stats(@CurrentUser() user: UserEntity) {
+    this.assertPlatform(user);
+    return await this.promotionsService.stats();
+  }
+
+  /** Offers this bank can use now (its own and those applying on their own). */
+  @Get('for-bank/:bankId')
+  @SkipPermissionCheck()
+  @ApiOperation({ summary: 'Offers a bank can use now' })
+  async forBank(@Param('bankId', ParseUUIDPipe) bankId: string, @CurrentUser() user: UserEntity) {
+    if (!TenantScope.isPlatformUser(user) && user.bankId !== bankId) {
+      throw new CodedForbiddenException('BANKS.NO_INSTITUTIONAL_LINK', 'Access Denied: No institutional link found.');
+    }
+    return await this.promotionsService.forBank(bankId);
   }
 
   @Get(':id')

@@ -451,4 +451,8 @@ export class AccountEntity extends BaseBankingEntity {
    * LOAN:            { sanctioned_amount, emi_amount, emi_due_date, tenure_months, collateral_type, npa_stage, days_past_due }
    * NRE/NRO:         { country_of_residence, passport_number, repatriation_allowed }
    */
+
+  /** Values for the bank's own custom fields (see CustomFieldsService). */
+  @Column({ type: 'jsonb', nullable: true })
+  customFields: Record<string, any> | null;
 }

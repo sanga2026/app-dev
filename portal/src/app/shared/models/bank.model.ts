@@ -331,6 +331,7 @@ export interface BranchSubscription {
   promotionCode: string | null;
   promotionName: string | null;
   promotionDiscountAmount: number;
+  promotionCyclesLeft?: number | null;
   subscribedAt: string;
   nextBillingDate: string;
   initialDepositCollectedAt: string | null;
@@ -381,9 +382,40 @@ export interface Promotion {
   discountValue: number;
   applicableBillingCycles: BillingCycle[] | null;
   autoApply: boolean;
+  forExisting?: boolean;
   validFrom: string | null;
   validUntil: string | null;
   isActive: boolean;
+  /** ALL = any bank; SELECTED = only the banks listed. */
+  audience?: 'ALL' | 'SELECTED';
+  bankIds?: string[] | null;
+  banks?: { id: string; name: string }[];
+  /** Total uses allowed; null = no limit. */
+  maxRedemptions?: number | null;
+  /** Bills that get the discount; null = while the plan lasts. */
+  durationCycles?: number | null;
+}
+
+/** One row of the Offers dashboard (GET /promotions/stats). */
+export interface OfferStat {
+  id: string; code: string; name: string; audience: 'ALL' | 'SELECTED';
+  state: 'LIVE' | 'UPCOMING' | 'ENDED' | 'USED_UP' | 'OFF';
+  uses: number; usesLeft: number | null; banks: number; newBranches: number; banksWon: number;
+  onOfferNow: number; lastUsedAt: string | null; bills: number;
+  discountGiven: number; billed: number; collected: number;
+}
+export interface OfferStats {
+  totals: { offers: number; live: number; uses: number; newBranches: number; onOfferNow: number; banksReached: number;
+    discountGiven: number; billed: number; collected: number };
+  offers: OfferStat[];
+  trend: { month: string; uses: number; newCustomers: number }[];
+}
+
+/** An offer a bank can use now (GET /promotions/for-bank/:bankId). */
+export interface BankOffer {
+  id: string; code: string; name: string; description: string | null;
+  discountType: PromotionDiscountType; discountValue: number; applicableBillingCycles: BillingCycle[] | null;
+  durationCycles: number | null; validUntil: string | null; forYou: boolean; appliesOnItsOwn: boolean;
 }
 
 export interface BankSubscriptionUsage {
@@ -494,6 +526,10 @@ export interface PlatformBankBillingRow {
   bankId: string;
   bankName: string;
   isActive: boolean;
+  branchPlans?: number;
+  branchMrr?: number;
+  branchesOverdue?: number;
+  branchesStopped?: number;
   hasSubscription: boolean;
   planName: string | null;
   planCode: string | null;
@@ -514,6 +550,11 @@ export interface PlatformBillingOverview {
   totalBanks: number;
   banksWithSubscription: number;
   totalChargedSoFar: number;
+  totalOutstanding?: number;
+  branchPlans?: number;
+  branchesOverdue?: number;
+  branchesStopped?: number;
+  byMethod?: { method: string; total: number; count: number }[];
   totalProjectedRevenue: number;
   // REAL money collected platform-wide, all banks, all-time.
   totalCollected: number;

@@ -403,6 +403,8 @@
       </div>
 
     </form>
+    <app-custom-fields-inputs *ngIf="userCustomGroup" class="block mt-5"
+                              [group]="userCustomGroup" [defs]="userCustomDefs"></app-custom-fields-inputs>
   </ng-container>
 
   <ng-container modal-footer *ngIf="visible">

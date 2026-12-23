@@ -14,9 +14,29 @@ import { UploadedAttachment } from '../../../common/uploads/uploads.util';
 export class ChatMessageEntity extends BaseBankingEntity {
   // Both participants must share this bankId — enforced in ChatService, never
   // trusted from the client. Also lets a bank's data be wiped/exported as a unit.
+  // The conversation's bank; NULL only for platform-only conversations.
   @Index()
-  @Column({ type: 'uuid' })
-  bankId: string;
+  @Column({ type: 'uuid', nullable: true })
+  bankId: string | null;
+
+  @Index()
+  @Column({ type: 'uuid', nullable: true })
+  conversationId: string | null;
+
+  /** The message this one replies to (same conversation). */
+  @Column({ type: 'uuid', nullable: true })
+  replyToId: string | null;
+
+  /** The message this one was forwarded from. */
+  @Column({ type: 'uuid', nullable: true })
+  forwardedFromId: string | null;
+
+  /** Team events ("X added Y"): CREATED, ADDED, REMOVED, LEFT, RENAMED. */
+  @Column({ type: 'varchar', length: 20, nullable: true })
+  eventType: string | null;
+
+  @Column({ type: 'jsonb', nullable: true })
+  eventData: Record<string, unknown> | null;
 
   @Index()
   @Column({ type: 'uuid' })
@@ -26,9 +46,10 @@ export class ChatMessageEntity extends BaseBankingEntity {
   @JoinColumn({ name: 'senderId' })
   sender: UserEntity;
 
+  // DIRECT conversations only (kept for read ticks); NULL in teams.
   @Index()
-  @Column({ type: 'uuid' })
-  recipientId: string;
+  @Column({ type: 'uuid', nullable: true })
+  recipientId: string | null;
 
   @ManyToOne(() => UserEntity, { onDelete: 'CASCADE' })
   @JoinColumn({ name: 'recipientId' })

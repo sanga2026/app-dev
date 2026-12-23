@@ -41,65 +41,139 @@ export class PlatformPaymentsService {
     return r2(Math.max(0, Number(p.amount) - (p.paymentType === 'RECURRING' ? used : 0) - Number(p.refundedAmount)));
   }
 
-  async payments(o: { bankId?: string; method?: string; type?: string; search?: string; from?: string; to?: string; page?: any; limit?: any }) {
-    const { limit, offset, page } = this.page(o);
-    const where: string[] = [`p.deleted_at IS NULL`, `p."branchId" IS NULL`];
+  /** Common filters: bank, branch or head office, dates and a free-text search. */
+  private filters(alias: string, o: any, dateCol: string, searchCols: string[]) {
+    const where: string[] = [];
     const args: any[] = [];
-    const add = (sql: string, v: any) => { args.push(v); where.push(sql.replace('?', `$${args.length}`)); };
-    if (o.bankId) add(`p."bankId" = ?::uuid`, o.bankId);
-    if (o.method) add(`p.method = ?`, o.method);
-    if (o.type) add(`p."paymentType"::text = ?`, o.type);
-    if (o.from) add(`p."paymentDate" >= ?::date`, o.from);
-    if (o.to) add(`p."paymentDate" < (?::date + 1)`, o.to);
-    if (o.search) { args.push(`%${o.search}%`); const n = args.length; where.push(`(b.name ILIKE $${n} OR p."referenceNumber" ILIKE $${n} OR p.notes ILIKE $${n})`); }
+    const add = (sql: string, v: any) => { args.push(v); where.push(sql.split('?').join(`$${args.length}`)); };
+    if (o.bankId) add(`${alias}."bankId" = ?::uuid`, o.bankId);
+    if (o.level === 'BANK') where.push(`${alias}."branchId" IS NULL`);
+    if (o.level === 'BRANCH') where.push(`${alias}."branchId" IS NOT NULL`);
+    if (o.from) add(`${dateCol} >= ?::date`, o.from);
+    if (o.to) add(`${dateCol} < (?::date + 1)`, o.to);
+    if (o.search && String(o.search).trim()) add(`(${searchCols.map((c) => `${c} ILIKE ?`).join(' OR ')})`, `%${String(o.search).trim()}%`);
+    return { where, args };
+  }
+
+  async payments(o: { bankId?: string; level?: string; method?: string; type?: string; search?: string; from?: string; to?: string; page?: any; limit?: any }) {
+    const { limit, offset, page } = this.page(o);
+    const f = this.filters('p', o, 'p."paymentDate"', ['b.name', 'br.name', 'p."referenceNumber"', 'p.notes', 'p."gatewayPaymentId"']);
+    const where = ['p.deleted_at IS NULL', ...f.where];
+    const args = f.args;
+    if (o.method) { args.push(o.method); where.push(`p.method = $${args.length}`); }
+    if (o.type) { args.push(o.type); where.push(`p."paymentType"::text = $${args.length}`); }
+    const from = `subscription_payments p JOIN banks b ON b.id = p."bankId" LEFT JOIN branches br ON br.id = p."branchId"`;
     return runAsPlatform(this.dataSource, async () => {
       const rows = await this.dataSource.query(`
-        SELECT p.id, p."bankId", b.name AS "bankName", p."paymentType", p.amount::float, p."refundedAmount"::float AS "refundedAmount",
-               p."paymentDate", p.method, p.gateway, p."referenceNumber", p.notes, p.allocations, COUNT(*) OVER()::int AS total
-          FROM subscription_payments p JOIN banks b ON b.id = p."bankId"
-         WHERE ${where.join(' AND ')}
+        SELECT p.id, p."bankId", b.name AS "bankName", p."branchId", br.name AS "branchName", p."paymentType", p.amount::float,
+               p."refundedAmount"::float AS "refundedAmount", p."paymentDate", p.method, p.gateway, p."referenceNumber", p.notes,
+               p.allocations, p.created_at AS "createdAt", COUNT(*) OVER()::int AS total
+          FROM ${from} WHERE ${where.join(' AND ')}
          ORDER BY p."paymentDate" DESC, p.created_at DESC LIMIT ${limit} OFFSET ${offset}`, args);
       const [sum] = await this.dataSource.query(`
-        SELECT COALESCE(SUM(p.amount),0)::float AS received, COALESCE(SUM(p."refundedAmount"),0)::float AS refunded
-          FROM subscription_payments p JOIN banks b ON b.id = p."bankId" WHERE ${where.join(' AND ')}`, args);
+        SELECT COALESCE(SUM(p.amount),0)::float AS received, COALESCE(SUM(p."refundedAmount"),0)::float AS refunded, COUNT(*)::int AS count
+          FROM ${from} WHERE ${where.join(' AND ')}`, args);
+      const byMethod = await this.dataSource.query(`
+        SELECT COALESCE(p.method,'OTHER') AS method, COALESCE(SUM(p.amount),0)::float AS amount, COUNT(*)::int AS count
+          FROM ${from} WHERE ${where.join(' AND ')} GROUP BY 1 ORDER BY 2 DESC`, args);
       return {
         items: rows.map(({ total, allocations, ...r }: any) => ({
           ...r, paidBills: (allocations ?? []).map((a: any) => a.billNumber), refundable: this.refundable({ ...r, allocations }),
         })),
         total: rows[0]?.total ?? 0, page, limit,
-        summary: { received: r2(sum.received), refunded: r2(sum.refunded), net: r2(sum.received - sum.refunded) },
+        summary: { received: r2(sum.received), refunded: r2(sum.refunded), net: r2(sum.received - sum.refunded), count: sum.count,
+          byMethod: byMethod.map((m: any) => ({ method: m.method, amount: r2(m.amount), count: m.count })) },
       };
     }, null);
   }
 
-  async orders(o: { bankId?: string; status?: string; page?: any; limit?: any }) {
+  async orders(o: { bankId?: string; level?: string; status?: string; payMode?: string; search?: string; from?: string; to?: string; page?: any; limit?: any }) {
     const { limit, offset, page } = this.page(o);
-    const where: string[] = ['TRUE'];
-    const args: any[] = [];
-    if (o.bankId) { args.push(o.bankId); where.push(`o."bankId" = $${args.length}::uuid`); }
-    if (o.status) { args.push(o.status); where.push(`o.status = $${args.length}`); }
+    const f = this.filters('o', o, 'o.created_at', ['b.name', 'br.name', 'o."providerOrderId"', 'o."providerPaymentId"', 'o."failureReason"']);
+    const base = ['TRUE', ...f.where];
+    const args = f.args;
+    if (o.payMode) { args.push(o.payMode); base.push(`o."payMode" = $${args.length}`); }
+    const where = [...base];
+    const listArgs = [...args];
+    if (o.status) { listArgs.push(o.status); where.push(`o.status = $${listArgs.length}`); }
+    const from = `payment_orders o JOIN banks b ON b.id = o."bankId" LEFT JOIN branches br ON br.id = COALESCE(o."branchId", o."payerBranchId")`;
     return runAsPlatform(this.dataSource, async () => {
       const rows = await this.dataSource.query(`
-        SELECT o.id, o."bankId", b.name AS "bankName", o."paymentType", o.amount::float, o.provider, o.status, o."failureReason",
-               o."providerPaymentId", o.created_at AS "createdAt", o."paidAt", COUNT(*) OVER()::int AS total
-          FROM payment_orders o JOIN banks b ON b.id = o."bankId" WHERE ${where.join(' AND ')}
-         ORDER BY o.created_at DESC LIMIT ${limit} OFFSET ${offset}`, args);
-      return { items: rows.map(({ total, ...r }: any) => r), total: rows[0]?.total ?? 0, page, limit };
+        SELECT o.id, o."bankId", b.name AS "bankName", COALESCE(o."branchId", o."payerBranchId") AS "branchId", br.name AS "branchName",
+               o."paymentType", o.amount::float, o.provider, o.status, o."failureReason", o."payMode", o."providerPaymentId",
+               o.created_at AS "createdAt", o."paidAt", COUNT(*) OVER()::int AS total
+          FROM ${from} WHERE ${where.join(' AND ')}
+         ORDER BY o.created_at DESC LIMIT ${limit} OFFSET ${offset}`, listArgs);
+      // Counts by status ignore the status filter, so the chips always show every state.
+      const st = await this.dataSource.query(`
+        SELECT o.status, COUNT(*)::int AS count, COALESCE(SUM(o.amount),0)::float AS amount
+          FROM ${from} WHERE ${base.join(' AND ')} GROUP BY 1`, args);
+      const by: Record<string, { count: number; amount: number }> = {};
+      for (const r of st) by[r.status] = { count: r.count, amount: r2(r.amount) };
+      const tried = Object.values(by).reduce((n, x) => n + x.count, 0);
+      const done = (by.PAID?.count ?? 0) + (by.FAILED?.count ?? 0);
+      return { items: rows.map(({ total, ...r }: any) => r), total: rows[0]?.total ?? 0, page, limit,
+        summary: { byStatus: by, tried, successRate: done ? Math.round(((by.PAID?.count ?? 0) / done) * 1000) / 10 : null } };
     }, null);
   }
 
-  async refunds(o: { bankId?: string; page?: any; limit?: any }) {
+  async refunds(o: { bankId?: string; level?: string; status?: string; search?: string; from?: string; to?: string; page?: any; limit?: any }) {
     const { limit, offset, page } = this.page(o);
-    const args: any[] = [];
-    let where = 'TRUE';
-    if (o.bankId) { args.push(o.bankId); where = `r."bankId" = $1::uuid`; }
+    const f = this.filters('p', o, 'r.created_at', ['b.name', 'br.name', 'r.reason', 'r.reference', 'p."referenceNumber"']);
+    const base = ['TRUE', ...f.where];
+    const args = f.args;
+    const where = [...base];
+    const listArgs = [...args];
+    if (o.status) { listArgs.push(o.status); where.push(`r.status = $${listArgs.length}`); }
+    const from = `subscription_refunds r JOIN banks b ON b.id = r."bankId" JOIN subscription_payments p ON p.id = r."paymentId" LEFT JOIN branches br ON br.id = p."branchId"`;
     return runAsPlatform(this.dataSource, async () => {
       const rows = await this.dataSource.query(`
-        SELECT r.id, r."bankId", b.name AS "bankName", r."paymentId", p."referenceNumber" AS "paymentReference", r.amount::float, r.reason, r.method,
-               r.reference, r.status, r."gatewayRefundId", r."failureReason", r.created_at AS "createdAt", COUNT(*) OVER()::int AS total
-          FROM subscription_refunds r JOIN banks b ON b.id = r."bankId" JOIN subscription_payments p ON p.id = r."paymentId"
-         WHERE ${where} ORDER BY r.created_at DESC LIMIT ${limit} OFFSET ${offset}`, args);
-      return { items: rows.map(({ total, ...r }: any) => r), total: rows[0]?.total ?? 0, page, limit };
+        SELECT r.id, r."bankId", b.name AS "bankName", p."branchId", br.name AS "branchName", r."paymentId", p."referenceNumber" AS "paymentReference",
+               r.amount::float, r.reason, r.method, r.reference, r.status, r."gatewayRefundId", r."failureReason", r.created_at AS "createdAt",
+               COUNT(*) OVER()::int AS total
+          FROM ${from} WHERE ${where.join(' AND ')} ORDER BY r.created_at DESC LIMIT ${limit} OFFSET ${offset}`, listArgs);
+      const st = await this.dataSource.query(`
+        SELECT r.status, COUNT(*)::int AS count, COALESCE(SUM(r.amount),0)::float AS amount FROM ${from} WHERE ${base.join(' AND ')} GROUP BY 1`, args);
+      const by: Record<string, { count: number; amount: number }> = {};
+      for (const r of st) by[r.status] = { count: r.count, amount: r2(r.amount) };
+      return { items: rows.map(({ total, ...r }: any) => r), total: rows[0]?.total ?? 0, page, limit, summary: { byStatus: by } };
+    }, null);
+  }
+
+  /** One payment in full: the bills it paid, its refunds and the online attempt behind it. */
+  async paymentDetail(id: string) {
+    return runAsPlatform(this.dataSource, async () => {
+      const [p] = await this.dataSource.query(`
+        SELECT p.*, p.amount::float AS amount, p."refundedAmount"::float AS "refundedAmount", b.name AS "bankName", br.name AS "branchName",
+               u.email AS "recordedBy"
+          FROM subscription_payments p JOIN banks b ON b.id = p."bankId" LEFT JOIN branches br ON br.id = p."branchId"
+          LEFT JOIN users u ON u.id = p.created_by
+         WHERE p.id = $1 AND p.deleted_at IS NULL`, [id]);
+      if (!p) throw new CodedNotFoundException('PAYMENTS.PAYMENT_NOT_FOUND', 'Payment not found.');
+      const refunds = await this.dataSource.query(`
+        SELECT id, amount::float, reason, method, reference, status, "gatewayRefundId", "failureReason", created_at AS "createdAt"
+          FROM subscription_refunds WHERE "paymentId" = $1 ORDER BY created_at DESC`, [id]);
+      const [order] = await this.dataSource.query(`
+        SELECT id, provider, status, "payMode", "providerOrderId", "providerPaymentId", "failureReason", created_at AS "createdAt", "paidAt"
+          FROM payment_orders WHERE "paymentId" = $1 ORDER BY created_at DESC LIMIT 1`, [id]);
+      const { allocations, ...rest } = p;
+      return { ...rest, bills: (allocations ?? []).map((a: any) => ({ billNumber: a.billNumber, amount: r2(Number(a.amount)) })),
+        refundable: this.refundable(p), refunds, order: order ?? null };
+    }, null);
+  }
+
+  /** One online attempt in full, with the payment it became (if it went through). */
+  async orderDetail(id: string) {
+    return runAsPlatform(this.dataSource, async () => {
+      const [o] = await this.dataSource.query(`
+        SELECT o.*, o.amount::float AS amount, b.name AS "bankName", br.name AS "branchName", pb.name AS "payerBranchName", u.email AS "startedBy"
+          FROM payment_orders o JOIN banks b ON b.id = o."bankId" LEFT JOIN branches br ON br.id = o."branchId"
+          LEFT JOIN branches pb ON pb.id = o."payerBranchId" LEFT JOIN users u ON u.id = o."createdBy"
+         WHERE o.id = $1`, [id]);
+      if (!o) throw new CodedNotFoundException('PAYMENTS.ORDER_NOT_FOUND', 'Online payment attempt not found.');
+      const [payment] = o.paymentId ? await this.dataSource.query(
+        `SELECT id, "referenceNumber", amount::float, "paymentDate" FROM subscription_payments WHERE id = $1`, [o.paymentId]) : [];
+      return { ...o, payment: payment ?? null };
     }, null);
   }
 
@@ -162,8 +236,18 @@ export class PlatformPaymentsService {
         await this.dataSource.query(`UPDATE subscription_refunds SET status=$2, "gatewayRefundId"=$3, "failureReason"=$4, updated_at=now() WHERE id=$1`,
           [refundId, status, gatewayRefundId, failure]);
       }
+      // A branch deposit refunded before the branch opens is no longer fully paid either.
+      if (p.paymentType === 'INITIAL_DEPOSIT' && status !== 'FAILED' && p.branchId) {
+        await this.dataSource.query(`
+          UPDATE branch_subscriptions s SET "initialDepositCollectedAt" = NULL
+            FROM branches br
+           WHERE s."branchId" = $1 AND br.id = s."branchId" AND br."isActive" = false AND s."onboardingFee" IS NOT NULL
+             AND (SELECT COALESCE(SUM(amount - "refundedAmount"),0) FROM subscription_payments
+                   WHERE "branchId" = $1 AND "paymentType" = 'INITIAL_DEPOSIT' AND deleted_at IS NULL) + 0.005 < s."onboardingFee"`,
+          [p.branchId]);
+      }
       // A deposit refunded before the bank went live means the deposit is no longer fully paid.
-      if (p.paymentType === 'INITIAL_DEPOSIT' && status !== 'FAILED') {
+      if (p.paymentType === 'INITIAL_DEPOSIT' && status !== 'FAILED' && !p.branchId) {
         await this.dataSource.query(`
           UPDATE bank_subscriptions s SET "initialDepositCollectedAt" = NULL
             FROM banks b
@@ -178,24 +262,27 @@ export class PlatformPaymentsService {
     this.logger.log(`[REFUND] ${msg}`);
     this.systemLogging.logError({
       message: msg, severity: status === 'FAILED' ? 'ERROR' : 'INFO', category: status === 'FAILED' ? 'EXTERNAL_SERVICE' : 'BUSINESS_LOGIC',
-      operation: 'PlatformPaymentsService.refund', bankId: p.bankId, branchId: null,
+      operation: 'PlatformPaymentsService.refund', bankId: p.bankId, branchId: p.branchId ?? null,
     } as any).catch(() => undefined);
     if (status === 'FAILED') {
       throw new CodedBadRequestException('PAYMENTS.REFUND_FAILED', 'The payment service refused the refund; nothing was refunded. Try again, or refund it in the gateway dashboard.');
     }
-    await this.tellBank(p.bankId, amount, reason);
+    await this.tellBank(p.bankId, amount, reason, p.branchId ?? null);
     return { success: true, ...codedMessage('PAYMENTS.REFUND_DONE', 'Refund recorded. The bank has been told.'), data: { refundId, status, amount } };
   }
 
-  private async tellBank(bankId: string, amount: number, reason: string) {
+  private async tellBank(bankId: string, amount: number, reason: string, branchId: string | null = null) {
     try {
+      // Head-office admins, and for a branch's payment also that branch's manager.
       const admins = await runAsPlatform(this.dataSource, () => this.dataSource.query(
-        `SELECT id FROM users WHERE "bankId" = $1 AND "branchId" IS NULL AND "isActive" = true AND deleted_at IS NULL`, [bankId]), bankId);
+        `SELECT id, "branchId" FROM users WHERE "bankId" = $1 AND "isActive" = true AND deleted_at IS NULL
+            AND (("branchId" IS NULL AND "roleType" = 'BANK_ADMIN') OR ($2::uuid IS NOT NULL AND "branchId" = $2::uuid AND "roleType" = 'BRANCH_MANAGER'))`,
+        [bankId, branchId]), bankId);
       for (const u of admins) {
         await this.notifications.notify(u.id, {
           type: 'BILLING_REMINDER', title: `Refund of ₹${amount.toFixed(2)}`,
           message: `The platform refunded ₹${amount.toFixed(2)} to your bank. Reason: ${reason}`,
-          link: `/banks/${bankId}?tab=subscription`,
+          link: u.branchId ? `/branch/subscription` : `/banks/${bankId}?tab=subscription`,
           alert: 'INAPP_REFUND_DONE', values: { 'alert.amount': alertMoney(amount), 'alert.reason': reason },
         });
       }

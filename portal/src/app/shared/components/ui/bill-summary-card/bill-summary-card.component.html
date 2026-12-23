@@ -78,6 +78,7 @@
     <i class="pi text-[11px] mt-0.5" [ngClass]="ps.state === 'OVERDUE' ? 'pi-exclamation-triangle' : 'pi-bell'"></i>
     <span *ngIf="ps.suspended">{{ 'BANK_DETAIL.SUBSCRIPTION.BILL.NEXT_SUSPENDED' | translate }}</span>
     <span *ngIf="!ps.suspended && ps.state === 'OVERDUE'">{{ 'BANK_DETAIL.SUBSCRIPTION.BILL.NEXT_OVERDUE' | translate: { date: (ps.suspendOn | date:'d MMM yyyy') } }}</span>
-    <span *ngIf="!ps.suspended && ps.state !== 'OVERDUE'">{{ 'BANK_DETAIL.SUBSCRIPTION.BILL.NEXT_NORMAL' | translate: { reminder: (ps.firstReminderOn | date:'d MMM yyyy'), due: (ps.dueDate | date:'d MMM yyyy'), grace: ps.graceDays } }}</span>
+    <span *ngIf="!ps.suspended && ps.state !== 'OVERDUE' && !ps.graceDays">{{ 'BANK_DETAIL.SUBSCRIPTION.BILL.NEXT_NO_GRACE' | translate: { reminder: (ps.firstReminderOn | date:'d MMM yyyy'), due: (ps.dueDate | date:'d MMM yyyy') } }}</span>
+    <span *ngIf="!ps.suspended && ps.state !== 'OVERDUE' && ps.graceDays">{{ 'BANK_DETAIL.SUBSCRIPTION.BILL.NEXT_NORMAL' | translate: { reminder: (ps.firstReminderOn | date:'d MMM yyyy'), due: (ps.dueDate | date:'d MMM yyyy'), grace: ps.graceDays } }}</span>
   </p>
 </div>

@@ -115,6 +115,8 @@ export class BranchSubscriptionService {
         plan,
         billingCycle,
         promoCode,
+        bankId,
+        { branchId },
       );
     const subscription = this.subscriptionRepo.create({
       branchId,
@@ -128,7 +130,9 @@ export class BranchSubscriptionService {
       createdBy: requesterId,
       updatedBy: requesterId,
     });
-    return this.subscriptionRepo.save(subscription);
+    const saved = await this.subscriptionRepo.save(subscription);
+    await this.bankSubscriptionService.noteOfferUse(promotionSnapshot, { bankId, branchId, kind: 'BRANCH', newCustomer: true, billingCycle, userId: requesterId });
+    return saved;
   }
 
   /**
@@ -140,6 +144,70 @@ export class BranchSubscriptionService {
    * doc comment — payment collection is always a separate, later, manual
    * action).
    */
+  /**
+   * Add an offer to a branch's plan between plan changes. It counts from the
+   * branch's next bill. The platform can replace an offer already there; the
+   * bank (head office or the branch manager) can only add one when the branch
+   * has none. One use per branch, and the offer's own rules (frequency, banks,
+   * uses allowed) still apply.
+   */
+  async applyOffer(branchId: string, bankId: string, code: string, reason: string | null, actor: { id: string; platform: boolean }) {
+    const sub = await this.subscriptionRepo.findOne({ where: { branchId, bankId } });
+    if (!sub) throw new CodedNotFoundException('BILLING.NO_SUBSCRIPTION_RECORD', 'This branch has no plan yet.');
+    const clean = (code ?? '').trim().toUpperCase();
+    if (!clean) throw new CodedBadRequestException('PROMOTIONS.CODE_REQUIRED', 'Type the offer code.');
+    if (sub.promotionId && !actor.platform) {
+      throw new CodedBadRequestException('PROMOTIONS.ALREADY_ON_OFFER',
+        `This branch already has the offer '${sub.promotionName ?? sub.promotionCode}'. Only the platform team can replace it.`,
+        { name: sub.promotionName ?? sub.promotionCode ?? '' });
+    }
+    if (actor.platform && (!reason || reason.trim().length < 5)) {
+      throw new CodedBadRequestException('PROMOTIONS.REASON_REQUIRED', 'Give a reason of at least 5 letters.');
+    }
+    if (sub.promotionCode && sub.promotionCode.toUpperCase() === clean) {
+      throw new CodedBadRequestException('PROMOTIONS.SAME_OFFER', 'This branch is already on that offer.');
+    }
+    const snap = await this.bankSubscriptionService.resolvePromotionSnapshot(
+      { basePriceMonthly: sub.basePriceMonthly, cyclePrice: (sub as any).cyclePrice ?? null }, sub.billingCycle, clean, bankId, { branchId });
+    const before = sub.promotionName ?? sub.promotionCode;
+    Object.assign(sub, snap, { updatedBy: actor.id });
+    delete (sub as any).updater; delete (sub as any).creator;
+    await this.subscriptionRepo.save(sub);
+    await this.bankSubscriptionService.promotionsServiceRef().recordRedemption({
+      promotionId: snap.promotionId, bankId, branchId, kind: 'BRANCH', newCustomer: false,
+      discountPerBill: Number(snap.promotionDiscountAmount) || 0, billingCycle: sub.billingCycle,
+      userId: actor.id, source: 'APPLIED', reason: reason?.trim() || null,
+    });
+    const branch = await this.branchRepo.findOne({ where: { id: branchId } });
+    const amount = Number(snap.promotionDiscountAmount).toFixed(2);
+    const bills = snap.promotionCyclesLeft ? ` for ${snap.promotionCyclesLeft} bill(s)` : '';
+    await this.bankSubscriptionService.tellOfferChange(bankId, branchId,
+      `Offer added: ${snap.promotionName} for ${branch?.name ?? 'the branch'}`,
+      `₹${amount} off each bill${bills}, from the next bill.${before ? ` It replaces '${before}'.` : ''}${reason ? ` Reason: ${reason.trim()}` : ''}`, actor.id);
+    return {
+      success: true,
+      ...codedMessage('PROMOTIONS.APPLIED', `Offer '${snap.promotionName}' added. It counts from the next bill.`, { name: snap.promotionName ?? '' }),
+      data: { promotionCode: snap.promotionCode, promotionName: snap.promotionName, promotionDiscountAmount: snap.promotionDiscountAmount, promotionCyclesLeft: snap.promotionCyclesLeft },
+    };
+  }
+
+  /** Take the offer off a branch's plan from its next bill (platform team only). Bills already raised keep their discount. */
+  async removeOffer(branchId: string, bankId: string, reason: string, actorId: string) {
+    const sub = await this.subscriptionRepo.findOne({ where: { branchId, bankId } });
+    if (!sub) throw new CodedNotFoundException('BILLING.NO_SUBSCRIPTION_RECORD', 'This branch has no plan yet.');
+    if (!sub.promotionId) throw new CodedBadRequestException('PROMOTIONS.NO_OFFER', 'This branch has no offer to remove.');
+    if (!reason || reason.trim().length < 5) throw new CodedBadRequestException('PROMOTIONS.REASON_REQUIRED', 'Give a reason of at least 5 letters.');
+    const name = sub.promotionName ?? sub.promotionCode;
+    Object.assign(sub, { promotionId: null, promotionCode: null, promotionName: null, promotionDiscountAmount: 0, promotionCyclesLeft: null, updatedBy: actorId });
+    delete (sub as any).updater; delete (sub as any).creator;
+    await this.subscriptionRepo.save(sub);
+    const branch = await this.branchRepo.findOne({ where: { id: branchId } });
+    await this.bankSubscriptionService.tellOfferChange(bankId, branchId,
+      `Offer removed: ${name} for ${branch?.name ?? 'the branch'}`,
+      `From the next bill the branch pays its plan's full price. Bills already raised keep their discount. Reason: ${reason.trim()}`, actorId);
+    return { success: true, ...codedMessage('PROMOTIONS.REMOVED', `Offer '${name}' removed. The next bill is at full price.`, { name: name ?? '' }) };
+  }
+
   async deleteForBranch(branchId: string): Promise<void> {
     await this.subscriptionRepo.delete({ branchId });
   }
@@ -206,7 +274,7 @@ export class BranchSubscriptionService {
           { kind: 'BRANCH', sub: subscription },
           new Date(),
           requesterId,
-          async (sub) => Object.assign(sub, await this.bankSubscriptionService.resolvePromotionSnapshot(sub, sub.billingCycle)),
+          undefined,
         );
         if (settlement.reactivated) {
           this.logger.log(`[BRANCH_REACTIVATED_ON_PAYMENT]: branch ${branchId} reactivated — its overdue bills are paid.`);
@@ -365,8 +433,14 @@ export class BranchSubscriptionService {
   async listForBank(bankId: string) {
     const rows: any[] = await this.paymentRepo.manager.query(
       `SELECT b.id AS "branchId", b.name, b."branchCode", b."isActive", b."suspendedForNonPaymentAt",
-              s.id AS "subId", p.name AS "planName", s."billingCycle", s."nextBillingDate", s."initialDepositCollectedAt",
-              s."onboardingFee"::float AS "depositAmount",
+              s.id AS "subId", p.name AS "planName", p."billingModel", s."billingCycle", s."nextBillingDate", s."initialDepositCollectedAt",
+              s."onboardingFee"::float AS "depositAmount", s."paymentTermsDays", s."paymentExtendedUntil",
+              s."promotionId", s."promotionCode", s."promotionName", s."promotionDiscountAmount"::float AS "promotionDiscountAmount", s."promotionCyclesLeft",
+              (SELECT COALESCE(SUM(y.amount - COALESCE(y."refundedAmount", 0)), 0)::float FROM subscription_payments y
+                WHERE y."branchId" = b.id AND y.deleted_at IS NULL) AS paid,
+              (SELECT row_to_json(z) FROM (SELECT y."paymentDate" AS date, y.amount::float AS amount, y.method, y.gateway
+                 FROM subscription_payments y WHERE y."branchId" = b.id AND y.deleted_at IS NULL
+                 ORDER BY y."paymentDate" DESC, y.created_at DESC LIMIT 1) z) AS "lastPayment",
               (SELECT COALESCE(SUM(x."totalAmount" - x."amountPaid"), 0)::float FROM subscription_bills x
                 WHERE x."branchId" = b.id AND x.deleted_at IS NULL AND x.status <> 'PAID') AS owed,
               (SELECT MIN(x."periodEnd") FROM subscription_bills x
@@ -376,12 +450,41 @@ export class BranchSubscriptionService {
          LEFT JOIN subscription_plans p ON p.id = s."planId"
         WHERE b."bankId" = $1 AND b.deleted_at IS NULL
         ORDER BY b.name`, [bankId]);
-    return rows.map((r) => ({
-      ...r,
-      owed: Math.round(Number(r.owed ?? 0) * 100) / 100,
-      state: !r.subId ? 'NO_PLAN' : r.suspendedForNonPaymentAt ? 'SUSPENDED'
-        : !r.initialDepositCollectedAt ? 'DEPOSIT_DUE' : Number(r.owed) > 0 ? 'OWES' : 'PAID_UP',
-    }));
+    const today = new Date(); today.setHours(0, 0, 0, 0);
+    return rows.map((r) => {
+      const owed = Math.round(Number(r.owed ?? 0) * 100) / 100;
+      // Pay by: the oldest unpaid bill's period end plus the branch's payment
+      // terms, or a later date the platform granted (same rule as reminders).
+      let payBy: Date | null = null;
+      if (owed > 0 && r.oldestUnpaid) {
+        payBy = new Date(new Date(r.oldestUnpaid).getTime() + Number(r.paymentTermsDays ?? 0) * 86400000);
+        if (r.paymentExtendedUntil && new Date(r.paymentExtendedUntil) > payBy) payBy = new Date(r.paymentExtendedUntil);
+      }
+      const overdue = !!payBy && payBy.getTime() < today.getTime();
+      return {
+        ...r,
+        owed,
+        paid: Math.round(Number(r.paid ?? 0) * 100) / 100,
+        payBy,
+        overdue,
+        state: !r.subId ? 'NO_PLAN' : r.suspendedForNonPaymentAt ? 'SUSPENDED'
+          : !r.initialDepositCollectedAt ? 'DEPOSIT_DUE' : overdue ? 'OVERDUE' : owed > 0 ? 'OWES' : 'PAID_UP',
+      };
+    });
+  }
+
+  /**
+   * The billing notice at the top of every screen (docs/plans.md): for branch
+   * staff, their own branch when it is stopped, overdue or due within 7 days;
+   * for head office, every branch that is stopped or overdue.
+   */
+  async alertFor(bankId: string, branchId: string | null) {
+    const rows = (await this.listForBank(bankId)).filter((r) => !branchId || r.branchId === branchId);
+    const soon = new Date(); soon.setHours(0, 0, 0, 0); soon.setDate(soon.getDate() + 7);
+    return rows
+      .filter((r) => r.state === 'SUSPENDED' || r.state === 'OVERDUE' || (branchId && r.owed > 0 && r.payBy && new Date(r.payBy) <= soon))
+      .map((r) => ({ branchId: r.branchId, name: r.name, branchCode: r.branchCode, state: r.state, owed: r.owed, payBy: r.payBy,
+        suspendedAt: r.suspendedForNonPaymentAt }));
   }
 
   /** Upgrades/downgrades a branch onto a different plan — mirrors
@@ -401,6 +504,7 @@ export class BranchSubscriptionService {
         where: { branchId },
         relations: ['creator', 'updater'],
       });
+      const previousPromotionId = existing?.promotionId ?? null;
       const subscription =
         existing ??
         this.subscriptionRepo.create({
@@ -416,6 +520,8 @@ export class BranchSubscriptionService {
           plan,
           effectiveCycle,
           promoCode,
+          bankId,
+          { branchId, current: existing ?? null },
         );
 
       // The deposit stays what the branch agreed when it opened.
@@ -435,6 +541,9 @@ export class BranchSubscriptionService {
       // guard against elsewhere — see BankSubscriptionService.changePlan().
       delete (subscription as any).updater;
       const saved = await this.subscriptionRepo.save(subscription);
+      await this.bankSubscriptionService.noteOfferUse(promotionSnapshot, {
+        bankId, branchId, kind: 'BRANCH', newCustomer: !existing, billingCycle: effectiveCycle, userId: requesterId, previousPromotionId,
+      });
 
       this.logger.log(
         `[BRANCH_SUBSCRIPTION_PLAN_CHANGED]: branch ${branchId} moved to plan ${plan.code} by ${requesterId}`,
