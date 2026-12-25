@@ -81,6 +81,36 @@ export class SupportAccessQueueComponent implements OnInit, OnDestroy {
 
   public get filteredGrants(): SupportAccessGrant[] { return this.grants; }
 
+  /** The three-step explainer at the top of the page. */
+  readonly howSteps = [
+    { icon: 'pi-send', title: 'SUPPORT_ACCESS.HOW.ASK_TITLE', body: 'SUPPORT_ACCESS.HOW.ASK_BODY' },
+    { icon: 'pi-check-circle', title: 'SUPPORT_ACCESS.HOW.DECIDE_TITLE', body: 'SUPPORT_ACCESS.HOW.DECIDE_BODY' },
+    { icon: 'pi-eye', title: 'SUPPORT_ACCESS.HOW.TRACK_TITLE', body: 'SUPPORT_ACCESS.HOW.TRACK_BODY' },
+  ];
+  readonly statusTabs = [
+    { value: '', label: 'COMMON.FILTERS.ALL', icon: 'pi-list' },
+    { value: 'PENDING', label: 'SUPPORT_ACCESS.STATUS_PENDING', icon: 'pi-hourglass' },
+    { value: 'ACTIVE', label: 'SUPPORT_ACCESS.STATUS_ACTIVE', icon: 'pi-unlock' },
+    { value: 'DENIED', label: 'SUPPORT_ACCESS.STATUS_DENIED', icon: 'pi-times-circle' },
+    { value: 'EXPIRED', label: 'SUPPORT_ACCESS.STATUS_EXPIRED', icon: 'pi-history' },
+    { value: 'REVOKED', label: 'SUPPORT_ACCESS.STATUS_REVOKED', icon: 'pi-ban' },
+  ];
+  readonly borderOf: Record<string, string> = {
+    PENDING: 'border-l-amber-400', ACTIVE: 'border-l-emerald-500', DENIED: 'border-l-rose-400',
+    EXPIRED: 'border-l-slate-300', REVOKED: 'border-l-rose-400',
+  };
+  readonly iconBg: Record<string, string> = {
+    PENDING: 'bg-amber-50 text-amber-600 dark:bg-amber-900/30 dark:text-amber-300',
+    ACTIVE: 'bg-emerald-50 text-emerald-600 dark:bg-emerald-900/30 dark:text-emerald-300',
+    DENIED: 'bg-rose-50 text-rose-600 dark:bg-rose-900/30 dark:text-rose-300',
+    EXPIRED: 'bg-slate-100 text-slate-500 dark:bg-slate-800 dark:text-slate-300',
+    REVOKED: 'bg-rose-50 text-rose-600 dark:bg-rose-900/30 dark:text-rose-300',
+  };
+  readonly statusIcon: Record<string, string> = {
+    PENDING: 'pi-hourglass', ACTIVE: 'pi-unlock', DENIED: 'pi-times-circle', EXPIRED: 'pi-history', REVOKED: 'pi-ban',
+  };
+  trackGrant = (_: number, g: SupportAccessGrant) => g.id;
+
   public showDetailModal = false;
   public selectedGrant: SupportAccessGrant | null = null;
 

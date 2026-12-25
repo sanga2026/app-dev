@@ -186,6 +186,22 @@
           </div>
         </button>
 
+        <!-- How the borrower paid: picks Cash in Hand or the branch's bank account in the books. -->
+        <div data-testid="settle-channel">
+          <p class="text-[11px] font-bold text-slate-400 uppercase tracking-widest">{{ 'LOAN_SETTLE_MODAL.CHANNEL.LABEL' | translate }}</p>
+          <div class="mt-1.5 flex flex-wrap gap-1.5">
+            <button *ngFor="let c of channelOptions" type="button" (click)="channel = c.value"
+                    [attr.data-channel]="c.value" [attr.aria-pressed]="channel === c.value"
+                    class="px-3 py-1.5 rounded-full text-xs font-semibold border transition-colors"
+                    [class.bg-primary-600]="channel === c.value" [class.text-white]="channel === c.value" [class.border-primary-600]="channel === c.value"
+                    [class.border-slate-200]="channel !== c.value" [class.text-slate-600]="channel !== c.value"
+                    [class.dark:border-slate-700]="channel !== c.value" [class.dark:text-slate-300]="channel !== c.value">
+              {{ c.label | translate }}
+            </button>
+          </div>
+          <p class="text-[11px] text-slate-400 mt-1">{{ (channel === 'BRANCH' ? 'LOAN_SETTLE_MODAL.CHANNEL.HINT_CASH' : 'LOAN_SETTLE_MODAL.CHANNEL.HINT_BANK') | translate }}</p>
+        </div>
+
         <p *ngIf="willClose" class="text-[11px] text-red-500 flex items-center gap-1.5">
           <i class="pi pi-exclamation-triangle text-[10px]"></i> {{ 'LOAN_SETTLE_MODAL.WARNING' | translate }}
         </p>
@@ -219,6 +235,10 @@
               <p class="text-sm text-slate-700 dark:text-slate-300 text-right">{{ reviewReason }}</p>
             </div>
           </ng-container>
+          <div class="flex items-center justify-between" data-testid="settle-review-channel">
+            <p class="text-[11px] font-bold text-slate-400 uppercase tracking-widest">{{ 'LOAN_SETTLE_MODAL.CHANNEL.LABEL' | translate }}</p>
+            <p class="text-sm font-semibold text-slate-900 dark:text-white">{{ channelLabel | translate }}</p>
+          </div>
           <div class="flex items-center justify-between" *ngIf="mode === 'FULL' && repaymentNote">
             <p class="text-[11px] font-bold text-slate-400 uppercase tracking-widest">{{ 'LOAN_SETTLE_MODAL.OPTIONS.REPAYMENT_NOTE_LABEL' | translate }}</p>
             <p class="text-sm text-slate-700 dark:text-slate-300 text-right">{{ repaymentNote }}</p>

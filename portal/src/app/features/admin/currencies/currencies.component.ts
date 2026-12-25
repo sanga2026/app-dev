@@ -40,7 +40,6 @@ interface LanguageTextRow {
     HasPermissionDirective, LoadingSkeletonComponent, ConfirmModalComponent, RecordCountComponent,
     InfiniteScrollDirective, SearchSelectComponent, ButtonComponent, ModalShellComponent,
   ],
-  providers: [MessageService],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './currencies.component.html',
 })

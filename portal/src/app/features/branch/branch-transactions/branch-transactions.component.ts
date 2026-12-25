@@ -1,7 +1,7 @@
-import { Component, OnInit, OnDestroy, inject, ChangeDetectorRef, ChangeDetectionStrategy } from '@angular/core';
+import { Component, OnInit, OnDestroy, inject, ChangeDetectorRef, ChangeDetectionStrategy, Input } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { RouterLink, Router, ActivatedRoute } from '@angular/router';
+import { Router, ActivatedRoute } from '@angular/router';
 import { HttpClient, HttpParams } from '@angular/common/http';
 import { Subject } from 'rxjs';
 import { takeUntil, finalize, debounceTime } from 'rxjs/operators';
@@ -17,11 +17,13 @@ import { toExclusiveDateTo } from '../../../shared/utils/format.util';
 import { RecordCountComponent } from '../../../shared/components/ui/record-count/record-count.component';
 import { ReportDownloadMenuComponent } from '../../../shared/components/ui/report-download-menu/report-download-menu.component';
 import { SearchSelectComponent, SearchSelectOption } from '../../../shared/components/ui/search-select/search-select.component';
+import { ModalShellComponent } from '../../../shared/components/ui/modal-shell/modal-shell.component';
+import { CopyButtonComponent } from '../../../shared/components/ui/copy-button/copy-button.component';
 
 @Component({
   selector: 'app-branch-transactions',
   standalone: true,
-  imports: [CommonModule, FormsModule, RouterLink, TranslateModule, InfiniteScrollDirective, LoadingSkeletonComponent, DateRangeFilterComponent, RecordCountComponent, ReportDownloadMenuComponent, SearchSelectComponent],
+  imports: [ModalShellComponent, CopyButtonComponent, CommonModule, FormsModule, TranslateModule, InfiniteScrollDirective, LoadingSkeletonComponent, DateRangeFilterComponent, RecordCountComponent, ReportDownloadMenuComponent, SearchSelectComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './branch-transactions.component.html',
 })
@@ -38,6 +40,32 @@ export class BranchTransactionsComponent implements OnInit, OnDestroy {
   private searchTimer: any;
 
   bankId = ''; branchId = '';
+  /** Set when head office opens one branch (Branch → Transactions tab). */
+  @Input() lockedBankId: string | null = null;
+  @Input() lockedBranchId: string | null = null;
+
+  /** The transaction whose details window is open (from the clicked row). */
+  selectedTxn: any = null;
+  openTxn(t: any) { this.selectedTxn = t; this.cdr.markForCheck(); }
+  closeTxn() { this.selectedTxn = null; this.cdr.markForCheck(); }
+  openTxnAccount() {
+    const t = this.selectedTxn; if (!t) return;
+    this.selectedTxn = null;
+    if (this.lockedBranchId) { this.router.navigate(['/banks', this.bankId, 'branches', this.branchId, 'accounts', t.accountId]); return; }
+    this.router.navigate(['/branch/accounts', t.accountId], { queryParams: { from: '/branch/transactions' } });
+  }
+  openTxnCustomer() {
+    const c = this.selectedTxn?.account?.customer; if (!c?.id) return;
+    this.selectedTxn = null;
+    if (this.lockedBranchId) { this.router.navigate(['/banks', this.bankId, 'branches', this.branchId, 'customers', c.id]); return; }
+    this.router.navigate(['/branch/customers', c.id], { queryParams: { from: '/branch/transactions' } });
+  }
+  channelLabel(c: string | null | undefined): string {
+    if (!c) return '—';
+    const k = 'DROPDOWN_VALUES.TXN_CHANNELS.' + c;
+    const v = this.translate.instant(k);
+    return v === k ? c : v;
+  }
   transactions: any[] = []; isLoading = false; hasMore = false; offset = 0; total = 0;
   readonly limit = this.globalSettings.getDefaultPageSize();
   typeFilters = ['ALL', 'CREDIT', 'DEBIT'];
@@ -54,7 +82,7 @@ export class BranchTransactionsComponent implements OnInit, OnDestroy {
 
   ngOnInit() {
     const p = this.authService.getUserProfile();
-    this.bankId = p?.bankId || ''; this.branchId = p?.branchId || '';
+    this.bankId = this.lockedBankId || p?.bankId || ''; this.branchId = this.lockedBranchId || p?.branchId || '';
 
     // Restore filters from the URL — survives a detail-page-and-back trip
     // (BackButtonComponent's Location.back() lands on this exact URL) and a

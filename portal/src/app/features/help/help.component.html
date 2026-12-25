@@ -46,6 +46,8 @@
         <span class="origin-badge" [class.custom]="open.own">{{ (open.own ? 'COMMON.ORIGIN.CUSTOM' : 'COMMON.ORIGIN.STANDARD') | translate }}</span>
         <span *ngIf="!open.isPublished" class="help-badge draft">{{ 'HELP.DRAFT' | translate }}</span>
         <div class="flex-1"></div>
+        <app-button variant="secondary" size="sm" icon="pi-link" [label]="'HELP.COPY_LINK' | translate"
+                    data-testid="help-copy-link" (onClick)="copyLink()"></app-button>
         <app-button *ngIf="open.canEdit && canUpdate" variant="secondary" size="sm" icon="pi-pencil" [label]="'HELP.EDIT' | translate"
                     data-testid="help-edit" (onClick)="editOpen()"></app-button>
         <app-button *ngIf="!open.own && !isPlatform && canCreate" variant="secondary" size="sm" icon="pi-copy" [label]="'HELP.COPY' | translate"
@@ -62,6 +64,16 @@
         </p>
         <div class="help-body mt-5" data-testid="help-body" [innerHTML]="openHtml"></div>
         <p class="mt-8 text-[11px] text-slate-400">{{ 'HELP.UPDATED' | translate: { date: (open.updatedAt | date: 'd MMM y') } }}</p>
+        <!-- More from the same section, so a reader can keep going without the back button. -->
+        <div *ngIf="related.length" class="mt-8 pt-6 border-t border-slate-100 dark:border-slate-700/60" data-testid="help-related">
+          <p class="text-xs font-bold uppercase tracking-wider text-slate-500 mb-3">{{ 'HELP.RELATED' | translate }}</p>
+          <div class="grid grid-cols-1 md:grid-cols-3 gap-3">
+            <button *ngFor="let r of related" type="button" class="help-card text-left" (click)="show(r)" data-testid="help-related-card">
+              <p class="font-semibold text-sm text-slate-800 dark:text-slate-100">{{ pick(r.title) }}</p>
+              <p class="text-xs text-slate-500 dark:text-slate-400 line-clamp-2 mt-0.5">{{ pick(r.summary) }}</p>
+            </button>
+          </div>
+        </div>
       </div>
     </ng-container>
   </div>
@@ -73,6 +85,19 @@
       <p class="mt-3 font-semibold text-slate-700 dark:text-slate-200">{{ 'HELP.NONE' | translate }}</p>
       <p class="text-sm text-slate-500">{{ 'HELP.NONE_HINT' | translate }}</p>
     </div>
+
+    <!-- Recently opened by this user on this computer. -->
+    <section *ngIf="!query && !category && recent.length" class="space-y-3 animate-fade-in-up" data-testid="help-recent">
+      <h3 class="text-xs font-bold uppercase tracking-wider text-slate-500 flex items-center gap-2">
+        <i class="pi pi-history"></i>{{ 'HELP.RECENT' | translate }}
+      </h3>
+      <div class="flex flex-wrap gap-2">
+        <button *ngFor="let r of recent" type="button" (click)="show(r)" data-testid="help-recent-chip"
+                class="px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-sm font-semibold text-slate-700 dark:text-slate-200 hover:border-primary-400 hover:text-primary-600 transition-all">
+          <i class="pi {{ categoryIcon[r.category] }} text-xs mr-1.5 text-primary-500"></i>{{ pick(r.title) }}
+        </button>
+      </div>
+    </section>
 
     <p *ngIf="query && articles.length" class="text-sm text-slate-500" data-testid="help-result-count">
       {{ 'HELP.RESULTS' | translate: { n: articles.length, q: query } }}

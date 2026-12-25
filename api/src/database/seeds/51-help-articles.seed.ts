@@ -1,6 +1,7 @@
 import { AppDataSource } from '../../config/data-source';
 import { STANDARD_HELP_ARTICLES as BASE_ARTICLES } from './51-help-articles.data';
 import { LEDGER_TAB_ARTICLES } from './51-help-articles.ledger.data';
+import { HELP_BODY_I18N } from './51-help-articles.translations';
 
 const STANDARD_HELP_ARTICLES = [...BASE_ARTICLES, ...LEDGER_TAB_ARTICLES];
 
@@ -15,7 +16,7 @@ export async function seedHelpArticles(): Promise<void> {
   let added = 0;
   let refreshed = 0;
   for (const a of STANDARD_HELP_ARTICLES) {
-    const body = { en: a.body, ...(a.bodyI18n ?? {}) };
+    const body = { en: a.body, ...(HELP_BODY_I18N[a.slug] ?? {}), ...(a.bodyI18n ?? {}) };
     const [found] = await ds.query(
       `SELECT id, "updatedById" FROM help_articles WHERE slug = $1 AND "bankId" IS NULL`, [a.slug]);
     if (!found) {

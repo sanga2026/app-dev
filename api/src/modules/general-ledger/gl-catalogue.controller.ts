@@ -10,6 +10,7 @@ import { CODE_BANDS } from './chart-of-accounts.const';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
 import { UserEntity } from '../users/entities/user.entity';
 import { GlCatalogueService } from './gl-catalogue.service';
+import { CodedForbiddenException } from '../../common/utils/coded-exception.util';
 import {
   CreateGlCatalogueGroupDto, UpdateGlCatalogueGroupDto,
   CreateGlCatalogueHeadDto, UpdateGlCatalogueHeadDto,
@@ -38,6 +39,13 @@ import {
 @Controller('gl-catalogue')
 export class GlCatalogueController {
   constructor(private readonly service: GlCatalogueService) {}
+
+  /** The shared chart reaches every bank, so only platform users change it — whatever a role says. */
+  private assertPlatform(user: UserEntity): void {
+    if (user?.bankId) {
+      throw new CodedForbiddenException('GL_CATALOGUE.PLATFORM_ONLY', 'Only the platform can change the shared chart of accounts.');
+    }
+  }
 
   // ── Reading — bank admins browse this to adopt from it ────────────────
 
@@ -84,6 +92,7 @@ export class GlCatalogueController {
   @RequirePermissions('gl-catalogue', 'update')
   @ApiOperation({ summary: 'Move the boundary between platform and bank head numbers' })
   async setReservedMax(@Body() dto: SetReservedMaxDto, @CurrentUser() user: UserEntity) {
+    this.assertPlatform(user);
     return {
       success: true,
       data: { reservedMax: await this.service.setReservedMax(dto.reservedMax, user) },
@@ -94,6 +103,7 @@ export class GlCatalogueController {
   @RequirePermissions('gl-catalogue', 'create')
   @ApiOperation({ summary: 'Add a heading every bank can adopt' })
   async createGroup(@Body() dto: CreateGlCatalogueGroupDto, @CurrentUser() user: UserEntity) {
+    this.assertPlatform(user);
     return { success: true, data: await this.service.createGroup(dto, user) };
   }
 
@@ -104,6 +114,7 @@ export class GlCatalogueController {
     @Body() dto: UpdateGlCatalogueGroupDto,
     @CurrentUser() user: UserEntity,
   ) {
+    this.assertPlatform(user);
     return { success: true, data: await this.service.updateGroup(id, dto, user) };
   }
 
@@ -114,13 +125,15 @@ export class GlCatalogueController {
     @Body() dto: ToggleActiveDto,
     @CurrentUser() user: UserEntity,
   ) {
+    this.assertPlatform(user);
     return { success: true, data: await this.service.toggleGroup(id, dto.isActive, user) };
   }
 
   @Delete('groups/:id')
   @RequirePermissions('gl-catalogue', 'delete')
   @HttpCode(HttpStatus.OK)
-  async removeGroup(@Param('id', ParseUUIDPipe) id: string) {
+  async removeGroup(@Param('id', ParseUUIDPipe) id: string, @CurrentUser() user: UserEntity) {
+    this.assertPlatform(user);
     return this.service.removeGroup(id);
   }
 
@@ -128,6 +141,7 @@ export class GlCatalogueController {
   @RequirePermissions('gl-catalogue', 'create')
   @ApiOperation({ summary: 'Add a ledger head every bank can adopt' })
   async createHead(@Body() dto: CreateGlCatalogueHeadDto, @CurrentUser() user: UserEntity) {
+    this.assertPlatform(user);
     return { success: true, data: await this.service.createHead(dto, user) };
   }
 
@@ -138,6 +152,7 @@ export class GlCatalogueController {
     @Body() dto: UpdateGlCatalogueHeadDto,
     @CurrentUser() user: UserEntity,
   ) {
+    this.assertPlatform(user);
     return { success: true, data: await this.service.updateHead(id, dto, user) };
   }
 
@@ -148,13 +163,15 @@ export class GlCatalogueController {
     @Body() dto: ToggleActiveDto,
     @CurrentUser() user: UserEntity,
   ) {
+    this.assertPlatform(user);
     return { success: true, data: await this.service.toggleHead(id, dto.isActive, user) };
   }
 
   @Delete('heads/:id')
   @RequirePermissions('gl-catalogue', 'delete')
   @HttpCode(HttpStatus.OK)
-  async removeHead(@Param('id', ParseUUIDPipe) id: string) {
+  async removeHead(@Param('id', ParseUUIDPipe) id: string, @CurrentUser() user: UserEntity) {
+    this.assertPlatform(user);
     return this.service.removeHead(id);
   }
 

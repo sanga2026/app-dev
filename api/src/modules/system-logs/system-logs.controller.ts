@@ -75,8 +75,23 @@ export class SystemLogsController {
 
   @Get('summary')
   @RequirePermissions('system-logs', 'read')
-  summary(@CurrentUser() user: UserEntity) {
-    return this.svc.summary(user);
+  summary(
+    @Query('category') category: string,
+    @Query('bankId', new ScopeFilterPipe('platform')) bankId: string,
+    @Query('branchId', new ScopeFilterPipe('bank')) branchId: string,
+    @Query('dateFrom') dateFrom: string,
+    @Query('dateTo') dateTo: string,
+    @Query('search') search: string,
+    @CurrentUser() user: UserEntity,
+  ) {
+    return this.svc.summary(user, {
+      category: category || undefined,
+      bankId: bankId || undefined,
+      branchId: branchId || undefined,
+      dateFrom: dateFrom || undefined,
+      dateTo: dateTo || undefined,
+      search: search || undefined,
+    } as any);
   }
 
   @Get('assignees')

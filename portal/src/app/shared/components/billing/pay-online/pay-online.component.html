@@ -1,5 +1,10 @@
-<app-button *ngIf="options && (options.enabled || options.outstanding > 0 || options.depositDue > 0)" variant="primary" icon="pi-credit-card" data-testid="pay-online-open"
+<!-- Pay only when something is owed; otherwise say so plainly. -->
+<app-button *ngIf="options && (options.outstanding > 0 || options.depositDue > 0)" variant="primary" icon="pi-credit-card" data-testid="pay-online-open"
             [label]="'PAY_ONLINE.OPEN' | translate" (onClick)="show()"></app-button>
+<span *ngIf="options && !(options.outstanding > 0) && !(options.depositDue > 0)" data-testid="pay-online-no-dues"
+      class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold bg-emerald-50 text-emerald-700 ring-1 ring-emerald-200 dark:bg-emerald-900/20 dark:text-emerald-300 dark:ring-emerald-800/50">
+  <i class="pi pi-check-circle text-[11px]"></i>{{ 'PAY_ONLINE.NO_DUES' | translate }}
+</span>
 
 <app-modal-shell [visible]="open" (visibleChange)="open = $event" size="md" headerIcon="pi-credit-card"
                  [headerTitle]="(branchId ? 'PAY_ONLINE.TITLE_BRANCH' : 'PAY_ONLINE.TITLE') | translate" [headerSubtitle]="(options?.enabled ? (branchId ? 'PAY_ONLINE.SUBTITLE_BRANCH' : 'PAY_ONLINE.SUBTITLE') : 'PAY_ONLINE.SUBTITLE_OFF') | translate"

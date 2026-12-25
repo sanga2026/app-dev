@@ -535,8 +535,10 @@ export class InterestCreditingService implements OnModuleInit {
       const recordDetail = (
         bankId: string,
         branchId: string,
-        item: InterestCreditingRunDetailItem,
+        raw: InterestCreditingRunDetailItem,
       ) => {
+        // Bank and branch on each line, so Run details can open the account.
+        const item = { ...raw, bankId, branchId } as InterestCreditingRunDetailItem;
         platformDetails.push(item);
         if (!bankDetails.has(bankId)) bankDetails.set(bankId, []);
         bankDetails.get(bankId)!.push(item);
@@ -620,9 +622,13 @@ export class InterestCreditingService implements OnModuleInit {
               'totalDepositInterestCredited',
               credited,
             );
+            const txn: { reference: string | null }[] = await manager.query(
+              `SELECT reference FROM transactions WHERE "accountId" = $1 ORDER BY "createdAt" DESC LIMIT 1`, [account.id]).catch(() => []);
             recordDetail(account.bankId, account.branchId, {
               type: 'DEPOSIT',
               id: account.id,
+              accountId: account.id,
+              txnReference: txn?.[0]?.reference ?? null,
               reference: account.accountNumber,
               accountType: account.accountType,
               interestRate:
@@ -714,6 +720,8 @@ export class InterestCreditingService implements OnModuleInit {
             recordDetail(loan.bankId, loan.branchId, {
               type: 'LOAN',
               id: loan.id,
+              loanId: loan.id,
+              accountId: fresh.loanAccountId ?? null,
               reference: loan.loanNumber ?? loan.id,
               interestRate:
                 loan.interestRate != null ? Number(loan.interestRate) : null,

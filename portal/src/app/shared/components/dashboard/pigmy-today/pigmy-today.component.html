@@ -1,0 +1,55 @@
+<!-- Pigmy collections today: total and per agent, from the Pigmy Collect app. -->
+<section *ngIf="data && data.branch.accounts > 0"
+         class="rounded-3xl bg-white dark:bg-slate-900 ring-1 ring-slate-200/70 dark:ring-slate-800 shadow-sm p-5 animate-fade-in-up" data-testid="pigmy-today">
+  <header class="flex items-center justify-between gap-3 mb-4">
+    <div class="flex items-center gap-3">
+      <span class="w-10 h-10 rounded-2xl bg-emerald-50 dark:bg-emerald-900/30 text-emerald-600 dark:text-emerald-300 flex items-center justify-center">
+        <i class="pi pi-wallet"></i>
+      </span>
+      <div>
+        <h3 class="text-base font-bold text-slate-900 dark:text-white">{{ 'PIGMY_TODAY.TITLE' | translate }}</h3>
+        <p class="text-xs text-slate-500 dark:text-slate-400">{{ 'PIGMY_TODAY.SUBTITLE' | translate }}</p>
+      </div>
+    </div>
+    <button type="button" (click)="load()" [disabled]="loading" [attr.aria-label]="'COMMON.ACTIONS.REFRESH' | translate"
+            class="w-9 h-9 rounded-xl text-slate-400 hover:text-primary-600 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors">
+      <i class="pi pi-refresh text-sm" [class.pi-spin]="loading"></i>
+    </button>
+  </header>
+
+  <div class="grid gap-3 md:grid-cols-3 items-start">
+    <div class="rounded-2xl ring-1 ring-emerald-100 dark:ring-emerald-900/40 bg-emerald-50/40 dark:bg-emerald-900/10 p-4">
+      <p class="text-xs font-semibold uppercase tracking-wide text-emerald-700 dark:text-emerald-300">{{ 'PIGMY_TODAY.COLLECTED' | translate }}</p>
+      <p class="mt-1 text-2xl font-bold tabular-nums text-slate-900 dark:text-white" [appMoneyUp]="data.branch.amount" data-testid="pigmy-today-amount"></p>
+      <p class="text-xs text-slate-500 mt-1">
+        {{ 'PIGMY_TODAY.COUNT' | translate: { n: data.branch.count } }} · {{ 'PIGMY_TODAY.ACCOUNTS' | translate: { n: data.branch.accounts } }}
+      </p>
+    </div>
+
+    <div class="md:col-span-2 rounded-2xl ring-1 ring-slate-100 dark:ring-slate-800 p-4">
+      <div class="flex items-center justify-between gap-2 mb-3">
+        <p class="text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">{{ 'PIGMY_TODAY.AGENTS' | translate }}</p>
+        <p *ngIf="data.branch.monthAmount !== undefined" class="text-[11px] text-slate-400">{{ 'PIGMY_TODAY.MONTH_TOTAL' | translate: { amount: (data.branch.monthAmount | number:'1.2-2':'en-IN') } }}</p>
+      </div>
+      <p *ngIf="!(data.team?.length)" class="text-sm text-slate-500">{{ 'PIGMY_TODAY.NO_AGENTS' | translate }}</p>
+      <ul class="grid gap-x-6 gap-y-3 sm:grid-cols-2 max-h-80 overflow-y-auto pr-1">
+        <li *ngFor="let t of data.team; trackBy: trackTeam" class="flex items-center gap-3" data-testid="pigmy-today-agent">
+          <span class="w-9 h-9 shrink-0 rounded-full bg-primary-50 dark:bg-primary-900/30 text-primary-600 dark:text-primary-300 text-xs font-bold flex items-center justify-center">{{ initials(t.name) }}</span>
+          <div class="flex-1 min-w-0">
+            <div class="flex items-center justify-between gap-2">
+              <span class="text-sm font-semibold text-slate-800 dark:text-slate-100 truncate">{{ t.name || '—' }}</span>
+              <span class="shrink-0 text-sm font-bold tabular-nums text-slate-900 dark:text-white">₹{{ t.todayAmount | number:'1.2-2':'en-IN' }}</span>
+            </div>
+            <div class="mt-1.5 h-1.5 rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden">
+              <div class="h-full rounded-full bg-emerald-500 transition-all duration-700 ease-out" [style.width.%]="visitedPct(t)"></div>
+            </div>
+            <div class="mt-1 flex items-center justify-between gap-2 text-[11px] text-slate-500">
+              <span>{{ 'PIGMY_TODAY.VISITED' | translate: { visited: t.visited, total: t.customers } }}</span>
+              <span>{{ 'PIGMY_TODAY.MONTH' | translate: { amount: (t.monthAmount | number:'1.2-2':'en-IN') } }}</span>
+            </div>
+          </div>
+        </li>
+      </ul>
+    </div>
+  </div>
+</section>

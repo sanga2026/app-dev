@@ -47,7 +47,6 @@ import { PlanSubscribersComponent } from './plan-subscribers/plan-subscribers.co
     HasPermissionDirective, LoadingSkeletonComponent, ConfirmModalComponent,
     ButtonComponent, ModalShellComponent, SearchSelectComponent,
   ],
-  providers: [MessageService],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './subscription-plans.component.html',
 })

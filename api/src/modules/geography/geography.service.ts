@@ -208,6 +208,33 @@ export class GeographyService {
     return this.talukRepo.save(taluk);
   }
 
+  /**
+   * Records keep their place as a name (customers, branches and banks copy
+   * the district into `city`, then taluk, village, state, country). Deleting
+   * a place still written on any of them would leave addresses pointing at
+   * nothing in the pick lists, so it is refused with who uses it.
+   */
+  private async assertPlaceUnused(column: 'country' | 'state' | 'city' | 'taluk' | 'village', names: string[], label: string) {
+    const wanted = names.filter(Boolean).map((n) => n.trim().toLowerCase());
+    if (!wanted.length) return;
+    // Counted across every bank by a database function that returns
+    // numbers only (this request's own view sees just one bank's rows).
+    const [row] = await this.villageRepo.manager.query(
+      `SELECT customers, branches, banks FROM place_in_use_counts($1, $2)`,
+      [column, wanted],
+    );
+    const customers = Number(row?.customers ?? 0);
+    const branches = Number(row?.branches ?? 0);
+    const banks = Number(row?.banks ?? 0);
+    if (customers + branches + banks > 0) {
+      throw new CodedConflictException(
+        'GEOGRAPHY.IN_USE',
+        `Cannot delete '${label}': it is used by ${customers} customer(s), ${branches} branch(es) and ${banks} bank(s). Change their address first, or switch it off instead.`,
+        { name: label, customers, branches, banks },
+      );
+    }
+  }
+
   async removeTaluk(id: string) {
     const taluk = await this.findTaluk(id);
     const count = await this.villageRepo.count({ where: { talukId: taluk.id } });
@@ -218,6 +245,7 @@ export class GeographyService {
         { count },
       );
     }
+    await this.assertPlaceUnused('taluk', [taluk.name], taluk.name);
     await this.talukRepo.remove(taluk);
     return codedMessage('GEOGRAPHY.TALUK_DELETED', `Taluk '${taluk.name}' deleted.`, { name: taluk.name });
   }
@@ -299,6 +327,7 @@ export class GeographyService {
         { code, count: stateCount },
       );
     }
+    await this.assertPlaceUnused('country', [country.name, country.code], country.name);
     await this.countryRepo.remove(country);
     return codedMessage('GEOGRAPHY.COUNTRY_DELETED', `Country '${code}' deleted.`, { code });
   }
@@ -315,6 +344,7 @@ export class GeographyService {
         { count: townCount },
       );
     }
+    await this.assertPlaceUnused('state', [state.name, (state as any).code], state.name);
     await this.stateRepo.remove(state);
     return codedMessage('GEOGRAPHY.STATE_DELETED', `State '${id}' deleted.`, { id });
   }
@@ -339,12 +369,14 @@ export class GeographyService {
         { count: villageCount },
       );
     }
+    await this.assertPlaceUnused('city', [town.name], town.name);
     await this.townRepo.remove(town);
     return codedMessage('GEOGRAPHY.TOWN_DELETED', `Town '${id}' deleted.`, { id });
   }
 
   async removeVillage(id: string) {
     const village = await this.findVillage(id);
+    await this.assertPlaceUnused('village', [village.name], village.name);
     await this.villageRepo.remove(village);
     return codedMessage('GEOGRAPHY.VILLAGE_DELETED', `Village '${id}' deleted.`, { id });
   }

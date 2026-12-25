@@ -14,7 +14,7 @@
          BankSubscriptionService.recordPayment()), so it only appears once
          a plan is assigned. -->
     <!-- The bank's own users (head office or a branch) pay the bank's bills here. -->
-    <div class="flex items-center gap-2" *ngIf="!isPlatformScoped() && detail && bank?.id && isBankOwnUser()">
+    <div class="flex items-center gap-2" *ngIf="!isPlatformScoped() && detail && bank?.id && isBankOwnUser() && authService.hasPermission('billing', 'pay')">
       <app-pay-online [bankId]="bank.id" [refreshKey]="billsKey" (paid)="onPaidOnline()"></app-pay-online>
     </div>
     <div class="flex items-center gap-2" *ngIf="isPlatformScoped() && !isLoading">

@@ -105,3 +105,44 @@ Kittur Fort — waiting ₹0 after the member withdrew the test loan, API return
 `{cash 10,00,000, bank 5,00,000, waiting 0, free 15,00,000}`. The refusal itself
 was not run end to end: no test branch is both short of money and has a
 manager login we may use.
+
+## Home page by product type (23 Dec 2026)
+
+The platform delivers four product types (Products → New product): **Savings &
+Current**, **Fixed / Recurring Deposit**, **Share** and **Loan**. Every product
+a bank makes is one of them, so the home page now groups by them instead of
+lumping everything into "Members' deposits".
+
+- Account types per product type (`PRODUCT_FAMILIES` in dashboard.service.ts):
+  Savings & Current = SAVINGS, SAVINGS_BASIC, CURRENT, NRE_SAVINGS, NRO_SAVINGS;
+  Fixed / Recurring Deposit = FIXED_DEPOSIT, RECURRING_DEPOSIT, PIGMY;
+  Share = SHARE; Loan = every disbursed loan.
+- **Where the branch stands today**: one card per type with today's balance,
+  number of accounts and the bank's products under it (top three, with bars).
+  Clicking opens the list: `/figures/DEPOSITS?family=…`, Share capital, Loans
+  out. Then the cash tiles and loan book health.
+- **Money movement by product** (replaces the "Members' deposits" card): for
+  each deposit-side type, at start + money in − money out = at end, with the
+  split (deposited / loans paid in / interest; withdrawn / fees). Each line
+  opens its list filtered to that type (`family=` on the FLOW_* pages). Loans:
+  out today, given and recovered in the period.
+- Amounts count up when they appear and bars grow in; system "reduce motion"
+  turns this off.
+- The old deposit-flow component is removed.
+
+Checked: m48-home-products 146/146 (Main and Fort, 1M and 1Y): savings + FD/RD
+= members' deposits for every figure; share = share capital; loan card = loans
+out; each card's products add up to it; every list total = its card; each type
+adds up start → end; unknown type refused. Screen test s79 26/26 in en/kn/hi
+and dark mode. The bank (head office) dashboard uses the same cards but was not
+opened on screen.
+
+## Charts: Deposits / Withdrawals wording and one-line view (23 Dec 2026)
+
+- **Wording:** on the dashboard, members' own money is called **Deposits** and **Withdrawals** (was "Paid in" / "Taken out"). Other "paid out" meanings are unchanged: loans paid out, deposit closures paid out, bills paid in advance, the ledger's "Paid out today" for cash.
+- **What the chart counts:** only members' own deposits and withdrawals (the same FLOW_IS_DEPOSITED / FLOW_IS_WITHDRAWN rules as the product cards), over the same days (`periodDays`). Before, the 1-week chart started a day late and could disagree with the cards.
+- **Both / one line:** buttons above Deposits vs Withdrawals and Loans given & recovered show both lines or only one. The choice stays when the period changes.
+- **Clicking a point** opens the list for that line and that day (FLOW_PAID_IN or FLOW_TAKEN_OUT; LOANS_GIVEN or LOANS_RECOVERED). With both lines shown, the nearer line is picked. The Deposits and Withdrawals tiles open the whole period's list. The expanded chart window does the same.
+- **Removed as duplicates:** the "Cash & bank — opening and closing balance" table (the cash tiles at the top already show opening, closing and cash today, and the ledger's day book has the detail) and the Account Mix donut (the product cards show the same split with amounts).
+- **Periods** (1W, 1M, 1Y …) apply to Branch Financial Analytics and below. The top "Where the branch stands today" cards are always today's figures.
+- **Tests:** m49-graphs 38/38 (chart totals = card lines, a day's list = its point, Main and Fort, 1W/1M/1Y); s80-graphs 16/16 on screen in en/kn/hi.

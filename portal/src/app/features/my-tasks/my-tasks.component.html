@@ -37,6 +37,25 @@
     </div>
   </div>
 
+  <!-- Kind of request: All, or one kind, each with its count. -->
+  <div class="flex items-center gap-2 overflow-x-auto pb-1" data-testid="task-type-chips">
+    <button type="button" (click)="setTypeFilter('ALL')"
+            class="shrink-0 inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full text-xs font-bold border transition-all"
+            [ngClass]="typeFilter === 'ALL' ? 'bg-primary-600 border-primary-600 text-white shadow-sm' : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:border-primary-300'">
+      {{ 'MY_TASKS.TYPE_ALL' | translate }}
+      <span class="tabular-nums px-1.5 rounded-full text-[10px]" [ngClass]="typeFilter === 'ALL' ? 'bg-white/25' : 'bg-slate-100 dark:bg-slate-800'">{{ countOf('ALL') }}</span>
+    </button>
+    <ng-container *ngFor="let t of taskTypes">
+      <button *ngIf="canSeeType(t)" type="button" (click)="setTypeFilter(t)" [attr.data-testid]="'task-chip-' + t"
+              class="shrink-0 inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full text-xs font-bold border transition-all"
+              [ngClass]="typeFilter === t ? 'bg-primary-600 border-primary-600 text-white shadow-sm' : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:border-primary-300'">
+        <i class="pi text-[11px]" [ngClass]="typeIcon(t)"></i>
+        {{ ('MY_TASKS.TASK_TYPE_' + (t === 'CUSTOMER' ? 'KYC' : t)) | translate }}
+        <span class="tabular-nums px-1.5 rounded-full text-[10px]" [ngClass]="typeFilter === t ? 'bg-white/25' : 'bg-slate-100 dark:bg-slate-800'">{{ countOf(t) }}</span>
+      </button>
+    </ng-container>
+  </div>
+
   <!-- Loading -->
   <div *ngIf="isLoading && merged.length === 0">
     <app-loading-skeleton [lines]="6"></app-loading-skeleton>
@@ -59,33 +78,35 @@
         <app-record-count [loaded]="merged.length" [total]="combinedTotal" (refresh)="fetchTasks(false)" [refreshing]="isLoading"></app-record-count>
       </div>
 
-      <ng-container *ngIf="merged.length > 0; else listEmpty">
+      <ng-container *ngIf="shown.length > 0; else listEmpty">
         <div #tasksScrollBox class="divide-y divide-slate-100 dark:divide-slate-800 max-h-[65vh] overflow-y-auto">
-          <button *ngFor="let item of merged" type="button" (click)="selectItem(item)"
-                  class="w-full text-left p-4 transition-colors hover:bg-slate-50 dark:hover:bg-slate-800/50"
+          <button *ngFor="let item of shown; trackBy: trackByTask" type="button" (click)="selectItem(item)" data-testid="task-row"
+                  class="w-full text-left p-4 transition-colors hover:bg-slate-50 dark:hover:bg-slate-800/50 flex gap-3"
                   [class.bg-primary-50]="selected === item" [class.dark:bg-primary-900/10]="selected === item"
                   [class.border-l-4]="selected === item" [class.border-primary-500]="selected === item">
+            <span class="w-9 h-9 shrink-0 rounded-xl flex items-center justify-center" [ngClass]="typeTone(item.taskType)">
+              <i class="pi text-sm" [ngClass]="typeIcon(item.taskType)"></i>
+            </span>
+            <div class="min-w-0 flex-1">
             <div class="flex items-center justify-between gap-2">
-              <div class="flex items-center gap-1.5 min-w-0">
-                <span class="badge text-[9px] shrink-0" [class.badge-blue]="item.taskType === 'LOAN'" [class.badge-purple]="item.taskType === 'CUSTOMER'"
-                      [class.badge-amber]="item.taskType === 'VOUCHER'"
-                      [class.badge-teal]="item.taskType === 'HEAD_REQUEST'">
-                  {{ taskTypeLabel(item) }}
-                </span>
-                <p class="text-sm font-semibold text-slate-900 dark:text-white truncate">{{ subjectFor(item) }}</p>
-              </div>
-              <span class="badge text-[9px] shrink-0" [class.badge-amber]="statusOf(item) === 'PENDING'"
-                    [class.badge-green]="statusOf(item) === 'APPROVED' || statusOf(item) === 'VERIFIED'"
-                    [class.badge-red]="statusOf(item) === 'REJECTED'">
-                {{ taskStatusLabel(item) }}
+              <p class="text-sm font-semibold text-slate-900 dark:text-white truncate">{{ subjectFor(item) }}</p>
+              <span *ngIf="statusOf(item) === 'PENDING'; else decided" class="badge text-[9px] shrink-0" [ngClass]="ageTone(item)">
+                <i class="pi pi-clock text-[8px] mr-0.5"></i>{{ ageOf(item) }}
               </span>
+              <ng-template #decided>
+                <span class="badge text-[9px] shrink-0"
+                      [class.badge-green]="statusOf(item) === 'APPROVED' || statusOf(item) === 'VERIFIED' || statusOf(item) === 'DISBURSED'"
+                      [class.badge-red]="statusOf(item) === 'REJECTED'">{{ taskStatusLabel(item) }}</span>
+              </ng-template>
             </div>
-            <p class="text-xs text-slate-400 truncate mt-1">{{ snippetFor(item) }}</p>
+            <p class="text-xs text-slate-500 dark:text-slate-400 truncate mt-0.5">{{ snippetFor(item) }}</p>
             <div class="flex items-center gap-2 mt-1.5">
-              <p class="text-[10px] text-slate-400">{{ item.createdAt | date:'d MMM, h:mm a' }}</p>
+              <span class="text-[10px] font-bold uppercase tracking-wide text-slate-400">{{ taskTypeLabel(item) }}</span>
+              <p class="text-[10px] text-slate-400">· {{ item.createdAt | date:'d MMM, h:mm a' }}</p>
               <span *ngIf="item.isFromDirectReport" class="text-[9px] font-bold text-indigo-500 dark:text-indigo-400 flex items-center gap-1">
                 <i class="pi pi-user text-[8px]"></i> {{ 'MY_TASKS.YOUR_REPORT' | translate }}
               </span>
+            </div>
             </div>
           </button>
           <div *ngIf="hasMore" appInfiniteScroll [appInfiniteScrollRoot]="tasksScrollBox" [scrollDisabled]="isLoading" (scrolled)="fetchTasks(true)"
@@ -119,9 +140,8 @@
       <!-- Message header -->
       <div class="px-6 py-4 border-b border-slate-100 dark:border-slate-800 flex items-start justify-between gap-3">
         <div class="flex items-center gap-3 min-w-0">
-          <div class="w-11 h-11 rounded-full bg-primary-600
-                      text-white text-sm font-bold flex items-center justify-center shrink-0 uppercase">
-            {{ avatarInitials(item) }}
+          <div class="w-11 h-11 rounded-2xl flex items-center justify-center shrink-0" [ngClass]="typeTone(item.taskType)">
+            <i class="pi text-base" [ngClass]="typeIcon(item.taskType)"></i>
           </div>
           <div class="min-w-0">
             <h2 class="section-title truncate">{{ subjectFor(item) }}</h2>
@@ -148,16 +168,21 @@
         <p class="text-sm text-slate-700 dark:text-slate-300 leading-relaxed mt-3">
           {{ messageBody(item) }}
         </p>
+        <!-- What the reader is asked to do, in one line. -->
+        <div *ngIf="hintFor(item) as hint" class="mt-3 flex items-start gap-2 rounded-xl bg-primary-50 dark:bg-primary-900/20 px-3.5 py-2.5" data-testid="task-hint">
+          <i class="pi pi-info-circle text-primary-500 text-xs mt-0.5"></i>
+          <p class="text-xs text-primary-800 dark:text-primary-200 leading-relaxed">{{ hint }}</p>
+        </div>
 
         <!-- Key facts, kept slim rather than a boxed grid. A voucher has
              none of these — its facts are the entry itself, shown below —
              so the strip is skipped rather than drawn empty. -->
-        <div *ngIf="item.taskType !== 'VOUCHER' && item.taskType !== 'HEAD_REQUEST'"
+        <div *ngIf="item.taskType === 'LOAN' || item.taskType === 'CUSTOMER'"
              class="flex flex-wrap gap-x-6 gap-y-2 mt-4 px-4 py-3 rounded-xl bg-slate-50 dark:bg-slate-800/50">
           <ng-container *ngIf="item.taskType === 'LOAN'">
             <div>
               <p class="field-label">{{ 'MY_TASKS.AMOUNT_LABEL' | translate }}</p>
-              <p class="detail-value font-mono">₹{{ item.loanAmount | number:'1.2-2' }}</p>
+              <p class="detail-value tabular-nums">₹{{ item.loanAmount | number:'1.2-2' }}</p>
             </div>
             <div>
               <p class="field-label">{{ 'MY_TASKS.APPLIED_LABEL' | translate }}</p>
@@ -211,6 +236,12 @@
           <a *ngIf="item.taskType === 'CUSTOMER'" (click)="goToCustomerRecord(item)" class="inline-flex items-center gap-1.5 text-sm font-bold text-primary-600 hover:underline cursor-pointer">
             <i class="pi pi-id-card text-xs"></i> {{ 'MY_TASKS.VIEW_PROFILE_LINK' | translate }}
           </a>
+          <a *ngIf="item.taskType === 'VOUCHER'" (click)="goToLedger('VOUCHERS')" class="inline-flex items-center gap-1.5 text-sm font-bold text-primary-600 hover:underline cursor-pointer">
+            <i class="pi pi-book text-xs"></i> {{ 'MY_TASKS.OPEN_VOUCHERS_LINK' | translate }}
+          </a>
+          <a *ngIf="item.taskType === 'ADJUSTMENT'" (click)="goToLedger('ADJUSTMENTS')" class="inline-flex items-center gap-1.5 text-sm font-bold text-primary-600 hover:underline cursor-pointer" data-testid="task-open-adjustments">
+            <i class="pi pi-book text-xs"></i> {{ 'MY_TASKS.OPEN_ADJUSTMENTS_LINK' | translate }}
+          </a>
         </div>
 
         <!-- What this voucher would actually post. Approving it without
@@ -235,6 +266,28 @@
               </tr>
             </tbody>
           </table>
+        </div>
+
+        <!-- An adjustment: what it changes, in which year, and why. -->
+        <div *ngIf="item.taskType === 'ADJUSTMENT'" class="mt-4 rounded-xl border border-slate-200 dark:border-slate-700 p-4 space-y-2.5" data-testid="task-adjustment">
+          <div class="flex flex-wrap gap-x-6 gap-y-2">
+            <div><p class="field-label">{{ 'MY_TASKS.ADJ.ACTION' | translate }}</p><p class="detail-value">{{ ('MY_TASKS.ADJ_ACTION.' + item.action) | translate }}</p></div>
+            <div><p class="field-label">{{ 'MY_TASKS.ADJ.YEAR' | translate }}</p><p class="detail-value">{{ item.financialYear }}</p></div>
+            <div><p class="field-label">{{ 'MY_TASKS.AMOUNT_LABEL' | translate }}</p><p class="detail-value tabular-nums">₹{{ item.totalAmount | number:'1.2-2' }}</p></div>
+            <div *ngIf="item.originalEntryNumber"><p class="field-label">{{ 'MY_TASKS.ADJ.ORIGINAL' | translate }}</p>
+              <p class="detail-value font-mono">{{ item.originalEntryNumber }}<span *ngIf="item.originalAmount" class="text-slate-400"> · ₹{{ item.originalAmount | number:'1.2-2' }}</span></p></div>
+            <div><p class="field-label">{{ 'MY_TASKS.ADJ.DATE' | translate }}</p><p class="detail-value">{{ item.entryDate | date:'dd MMM yyyy' }}</p></div>
+          </div>
+          <p class="text-sm text-slate-600 dark:text-slate-300 italic">&ldquo;{{ item.reason }}&rdquo;</p>
+        </div>
+
+        <div *ngIf="item.taskType === 'ADJUSTMENT' && item.status === 'PENDING'" class="flex items-center gap-2 mt-4">
+          <ng-container *appHasPermission="['general-ledger', 'approveAdjustment']">
+            <app-button [label]="'MY_TASKS.REJECT_BTN' | translate" icon="pi-times" variant="secondary" size="sm"
+                        [disabled]="isActing" (onClick)="openRejectModal(item)"></app-button>
+            <app-button [label]="'MY_TASKS.APPROVE_BTN' | translate" icon="pi-check" variant="primary" size="sm"
+                        [disabled]="isActing" (onClick)="approveConfirm = item" data-testid="task-adjustment-approve"></app-button>
+          </ng-container>
         </div>
 
         <div *ngIf="item.taskType === 'HEAD_REQUEST'"
@@ -326,13 +379,13 @@
 
     <ng-template #emptyPane>
       <div class="flex-1 min-w-0 w-full card min-h-[300px] lg:min-h-[65vh] flex flex-col items-center justify-center text-center px-6">
-        <i class="pi" [class.pi-inbox]="merged.length === 0" [class.pi-reply]="merged.length > 0"
+        <i class="pi" [class.pi-inbox]="shown.length === 0" [class.pi-reply]="shown.length > 0"
            class="text-4xl text-slate-300 block mb-3"></i>
         <p class="font-semibold text-slate-500">
-          {{ (merged.length === 0 ? 'MY_TASKS.READING_PANE.NOTHING_TITLE' : 'MY_TASKS.READING_PANE.SELECT_TITLE') | translate }}
+          {{ (shown.length === 0 ? 'MY_TASKS.READING_PANE.NOTHING_TITLE' : 'MY_TASKS.READING_PANE.SELECT_TITLE') | translate }}
         </p>
         <p class="text-sm text-slate-400 mt-1 max-w-[280px]">
-          {{ (merged.length === 0 ? 'MY_TASKS.READING_PANE.NOTHING_HINT' : 'MY_TASKS.READING_PANE.SELECT_HINT') | translate }}
+          {{ (shown.length === 0 ? 'MY_TASKS.READING_PANE.NOTHING_HINT' : 'MY_TASKS.READING_PANE.SELECT_HINT') | translate }}
         </p>
       </div>
     </ng-template>
@@ -341,7 +394,7 @@
 </div>
 
 <!-- Reject reason modal -->
-<app-modal-shell [visible]="!!rejectTarget" (dismissed)="closeRejectModal()" [dismissible]="!isActing" [showFooter]="true" [headerTitle]="(rejectTarget?.taskType === 'VOUCHER' ? 'MY_TASKS.REJECT_MODAL.TITLE_VOUCHER' : rejectTarget?.taskType === 'HEAD_REQUEST' ? 'MY_TASKS.REJECT_MODAL.TITLE_HEAD_REQUEST' : rejectTarget?.taskType === 'LOAN' ? 'MY_TASKS.REJECT_MODAL.TITLE_LOAN' : 'MY_TASKS.REJECT_MODAL.TITLE_CUSTOMER') | translate">
+<app-modal-shell [visible]="!!rejectTarget" (dismissed)="closeRejectModal()" [dismissible]="!isActing" [showFooter]="true" [headerTitle]="(rejectTarget?.taskType === 'ADJUSTMENT' ? 'MY_TASKS.REJECT_MODAL.TITLE_ADJUSTMENT' : rejectTarget?.taskType === 'VOUCHER' ? 'MY_TASKS.REJECT_MODAL.TITLE_VOUCHER' : rejectTarget?.taskType === 'HEAD_REQUEST' ? 'MY_TASKS.REJECT_MODAL.TITLE_HEAD_REQUEST' : rejectTarget?.taskType === 'LOAN' ? 'MY_TASKS.REJECT_MODAL.TITLE_LOAN' : 'MY_TASKS.REJECT_MODAL.TITLE_CUSTOMER') | translate">
     <!-- app-modal-shell is always in the DOM, so anything bound here is
          evaluated on EVERY change-detection pass, open or closed. Guard on
          the target: an unguarded rejectTarget.taskType in the header binding
@@ -371,3 +424,13 @@
                   [loading]="isActing" [disabled]="isActing" (onClick)="confirmReject()"></app-button>
     </div>
 </app-modal-shell>
+
+<!-- Approving an adjustment changes the books of a past date: one more
+     look before it posts (the same double check the ledger asks for). -->
+<app-confirm-modal [visible]="!!approveConfirm" (visibleChange)="!$event && (approveConfirm = null)"
+  [title]="'MY_TASKS.ADJ.CONFIRM_TITLE' | translate" [confirmText]="'MY_TASKS.APPROVE_BTN' | translate"
+  [isProcessing]="isActing" confirmVariant="primary" (confirm)="approveConfirmed()">
+  <p *ngIf="approveConfirm as a" class="text-sm text-left">
+    {{ 'MY_TASKS.ADJ.CONFIRM_BODY' | translate: { number: a.adjustmentNumber, amount: (a.totalAmount | number:'1.2-2'), year: a.financialYear } }}
+  </p>
+</app-confirm-modal>

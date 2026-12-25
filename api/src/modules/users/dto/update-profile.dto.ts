@@ -123,6 +123,10 @@ export class UpdateProfileDto {
 
   @IsOptional()
   @IsBoolean()
+  isPigmyCollector?: boolean;
+
+  @IsOptional()
+  @IsBoolean()
   isManager?: boolean;
 
   @IsOptional()

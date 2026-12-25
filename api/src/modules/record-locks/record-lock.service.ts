@@ -74,6 +74,14 @@ export class RecordLockService {
    * as before, auto-reclaimable by a fresh acquire) without a redeploy.
    * Same read-the-setting-with-a-safe-fallback pattern AuthService uses for
    * MAX_LOGIN_ATTEMPTS/SESSION_EXPIRY_HOURS. */
+  /** Locks an administrator took away, per holder: their open page's
+   *  keep-alive is refused instead of re-creating the lock. In memory; a
+   *  restart forgets them, which only lets that page keep its lock. */
+  private readonly taken = new Map<string, { byName: string; at: number }>();
+  private takenKey(resource: string, entityId: string, userId: string) {
+    return `${resource}:${entityId}:${userId}`;
+  }
+
   async getTtlMinutes(): Promise<number> {
     const settings = await this.globalSettings.getAllSettings();
     const value = Number(settings['RECORD_LOCK_TIMEOUT_MINUTES']);
@@ -162,12 +170,11 @@ export class RecordLockService {
         lock: { mode: 'pessimistic_write' },
       });
 
-      if (existing && !(await this.isExpired(existing, now))) {
-        if (existing.lockedByUserId === user.id) {
-          throw this.lockConflict(
-            this.selfLockedMessage(resource, displayName),
-          );
-        }
+      // Opening the record again yourself (after a refresh, a closed tab or
+      // a second window) takes your own lock over: you are never locked out
+      // by yourself. Only someone else's live lock blocks.
+      this.taken.delete(this.takenKey(resource, entityId, user.id));
+      if (existing && existing.lockedByUserId !== user.id && !(await this.isExpired(existing, now))) {
         throw this.lockConflict(
           this.lockedMessage(resource, displayName, existing.lockedByName),
         );
@@ -189,8 +196,7 @@ export class RecordLockService {
       const effectiveBranchId = user.branchId ?? branchId ?? null;
 
       if (existing) {
-        // Only reachable when the existing row is expired (anyone's) —
-        // reclaiming it is a fresh acquisition, so lockedAt resets too.
+        // Expired (anyone's) or your own: a fresh acquisition, so lockedAt resets too.
         existing.lockedByUserId = user.id;
         existing.lockedByName = displayNameOf(user);
         existing.entityDisplayName = displayName ?? null;
@@ -221,12 +227,8 @@ export class RecordLockService {
         // UNIQUE(resource, entityId) constraint (Postgres code 23505).
         if (error?.code === '23505') {
           const winner = await repo.findOne({ where: { resource, entityId } });
+          if (winner && winner.lockedByUserId === user.id) return winner;
           if (winner && !(await this.isExpired(winner, now))) {
-            if (winner.lockedByUserId === user.id) {
-              throw this.lockConflict(
-                this.selfLockedMessage(resource, displayName),
-              );
-            }
             throw this.lockConflict(
               this.lockedMessage(resource, displayName, winner.lockedByName),
             );
@@ -263,6 +265,19 @@ export class RecordLockService {
         lock: { mode: 'pessimistic_write' },
       });
 
+      // Unlocked by an administrator: this open page lost the lock and must
+      // not quietly take it back with its next keep-alive.
+      const gone = this.taken.get(this.takenKey(resource, entityId, user.id));
+      if (gone && (!existing || existing.lockedByUserId !== user.id)) {
+        if (Date.now() - gone.at < 6 * 3600 * 1000) {
+          throw this.lockConflict({
+            code: 'RECORD_LOCKS.TAKEN_BACK',
+            fallback: `${gone.byName} unlocked this record. Changes you have not saved yet cannot be saved; open the record again to keep editing.`,
+            params: { byName: gone.byName },
+          });
+        }
+        this.taken.delete(this.takenKey(resource, entityId, user.id));
+      }
       if (
         existing &&
         existing.lockedByUserId !== user.id &&
@@ -413,7 +428,8 @@ export class RecordLockService {
   async forceRelease(
     lockId: string,
     scope: { bankId: string | null; branchId: string | null },
-  ): Promise<{ resource: string; entityId: string; lockedByName: string }> {
+    by?: UserEntity,
+  ): Promise<{ resource: string; entityId: string; lockedByName: string; wasActive: boolean }> {
     const lock = await this.lockRepo.findOne({ where: { id: lockId } });
     if (!lock) {
       throw new CodedNotFoundException(
@@ -440,19 +456,20 @@ export class RecordLockService {
         );
       }
     }
-    if (!(await this.isExpired(lock, new Date()))) {
-      const ttlMinutes = await this.getTtlMinutes();
-      throw new CodedForbiddenException(
-        'RECORD_LOCKS.STILL_ACTIVE',
-        `This record is still actively locked by ${lock.lockedByName} (locked within the last ${ttlMinutes} minutes) — only a stale lock past the configured timeout can be force-unlocked.`,
-        { lockedByName: lock.lockedByName, ttlMinutes: String(ttlMinutes) },
-      );
-    }
+    // Unlocking works at once, also while the holder is still editing
+    // (2026-12-24: locks left by closed tabs kept records blocked). Their
+    // open page is told on its next keep-alive and cannot save.
+    const wasActive = !(await this.isExpired(lock, new Date()));
     await this.lockRepo.delete({ id: lockId });
+    this.taken.set(this.takenKey(lock.resource, lock.entityId, lock.lockedByUserId), {
+      byName: by ? displayNameOf(by) : 'An administrator',
+      at: Date.now(),
+    });
     return {
       resource: lock.resource,
       entityId: lock.entityId,
       lockedByName: lock.lockedByName,
+      wasActive,
     };
   }
 }

@@ -36,7 +36,6 @@ const TOGGLE_OFF = 'bg-slate-300 dark:bg-slate-700';
     HasPermissionDirective, LoadingSkeletonComponent, ConfirmModalComponent, RecordCountComponent,
     InfiniteScrollDirective, SearchSelectComponent, ButtonComponent, ModalShellComponent,
   ],
-  providers: [MessageService],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './geography.component.html',
 })

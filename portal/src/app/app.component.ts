@@ -9,7 +9,6 @@ import { AppUpdateBannerComponent } from './shared/components/app-update-banner/
   selector: 'app-root',
   standalone: true,
   imports: [RouterOutlet, ToastModule, AppUpdateBannerComponent],
-  providers: [MessageService],
   templateUrl: './app.component.html',
 })
 export class AppComponent {

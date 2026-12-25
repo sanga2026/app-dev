@@ -145,8 +145,10 @@ export class BranchAccountsComponent implements OnInit, OnDestroy {
       });
   }
 
-  setFilter(f: string) { this.activeFilter = f; this.persistFilters(); this.fetch(); }
-  setStatusFilter(s: string) { this.statusFilter = s; this.persistFilters(); this.fetch(); }
+  // A dropdown also reports its value when it first settles; only a real
+  // change of filter should fetch the list again.
+  setFilter(f: string) { if (f === this.activeFilter) return; this.activeFilter = f; this.persistFilters(); this.fetch(); }
+  setStatusFilter(s: string) { if (s === this.statusFilter) return; this.statusFilter = s; this.persistFilters(); this.fetch(); }
 
   hasActiveFilters(): boolean {
     return !!this.searchQuery || this.activeFilter !== 'ALL' || !!this.statusFilter;

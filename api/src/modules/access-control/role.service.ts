@@ -5,6 +5,7 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { Repository, IsNull, FindOptionsWhere } from 'typeorm';
 import { RoleEntity } from './entities/role.entity';
 import { UserEntity } from '../users/entities/user.entity';
+import { UserReach } from '../../common/utils/user-reach.util';
 import { TenantScope } from '../../common/utils/tenant-scope.util';
 import { codedMessage } from '../../common/utils/coded-message.util';
 import {
@@ -161,9 +162,11 @@ export class RolesService {
       search?: string;
       bankId?: string;
       isActive?: boolean;
+      /** STANDARD = delivered by the platform; CUSTOM = made by a bank. */
+      type?: string;
     },
   ) {
-    const { limit, offset, search, bankId, isActive } = filters;
+    const { limit, offset, search, bankId, isActive, type } = filters;
     const isPlatformOwner = TenantScope.isPlatformUser(user);
 
     const query = this.roleRepo
@@ -214,6 +217,9 @@ export class RolesService {
       query.andWhere('role.isActive = :isActive', { isActive });
     }
 
+    if (type === 'STANDARD') query.andWhere('role.bankId IS NULL');
+    else if (type === 'CUSTOM') query.andWhere('role.bankId IS NOT NULL');
+
     query
       .orderBy('role.isSystemRole', 'DESC')
       .addOrderBy('role.name', 'ASC')
@@ -222,10 +228,81 @@ export class RolesService {
 
     const [data, total] = await query.getManyAndCount();
 
+    // How many people hold each role (only this bank's people for a bank
+    // caller — a standard role is shared by every bank) and how many
+    // permissions it switches on, for the role cards.
+    const ids = data.map((r) => r.id);
+    const countBank = isPlatformOwner ? (bankId ?? null) : user.bankId;
+    const counts: { roleId: string; n: number }[] = ids.length
+      ? await this.userRepo.query(
+          `SELECT "roleId", COUNT(*)::int AS n FROM users
+            WHERE "roleId" = ANY($1) AND deleted_at IS NULL
+              AND ($2::uuid IS NULL OR "bankId" = $2::uuid)
+            GROUP BY "roleId"`,
+          [ids, countBank],
+        )
+      : [];
+    const byRole = new Map(counts.map((c) => [c.roleId, c.n]));
+    const rows = data.map((r) => Object.assign(r, {
+      usersCount: byRole.get(r.id) ?? 0,
+      permissionCount: UserReach.granted(r.permissions).length,
+    }));
+
     return {
       success: true,
-      data,
+      data: rows,
       meta: { total, limit, offset, hasMore: offset + data.length < total },
+    };
+  }
+
+  /**
+   * Copy a role (standard or custom) into a new custom role of the caller's
+   * own bank — the way banks make their own version of a standard role.
+   * Permissions the caller may not give are left out and listed back, so a
+   * copy can never give more than its maker holds.
+   */
+  async copy(id: string, dto: { name?: string }, user: UserEntity) {
+    const source = await this.roleRepo.findOne({ where: { id } });
+    if (!source) throw new CodedNotFoundException('ROLES.NOT_FOUND', 'Role not found.');
+    this.assertBankAccessLogged(user, source.bankId, 'a role belonging to another institution', 'RolesService.copy');
+    const isPlatform = TenantScope.isPlatformUser(user);
+    if (UserReach.isPlatformRole(source) && !isPlatform) {
+      throw new CodedNotFoundException('ROLES.NOT_FOUND', 'Role not found.');
+    }
+    const permissions: Record<string, any> = JSON.parse(JSON.stringify(source.permissions ?? {}));
+    const leftOut: string[] = [];
+    if (!this.canGrantAnyPermission(user)) {
+      const mine: any = user.role?.permissions ?? {};
+      for (const [res, acts] of Object.entries(permissions)) {
+        if (res === 'navigation' || res === 'navigationOrder' || res === 'hierarchy') continue;
+        if (!acts || typeof acts !== 'object') continue;
+        for (const [act, on] of Object.entries(acts as Record<string, unknown>)) {
+          if (on === true && mine?.[res]?.[act] !== true) { (acts as any)[act] = false; leftOut.push(`${res}.${act}`); }
+        }
+      }
+    }
+    const name = (dto.name?.trim() || `${source.name} (copy)`).slice(0, 100);
+    const base = name.toUpperCase().replace(/[^A-Z0-9]+/g, '_').replace(/^_|_$/g, '').slice(0, 40) || 'ROLE';
+    const targetBankId = isPlatform ? null : user.bankId;
+    let slug = base;
+    for (let n = 2; await this.roleRepo.findOne({ where: { role: slug, bankId: targetBankId === null ? IsNull() : targetBankId } }); n++) {
+      slug = `${base}_${n}`.slice(0, 50);
+    }
+    const role = await this.roleRepo.save(this.roleRepo.create({
+      role: slug,
+      name,
+      description: source.description,
+      bankId: targetBankId,
+      isSystemRole: targetBankId === null,
+      isActive: true,
+      permissions: permissions as any,
+      createdBy: user.id,
+    }));
+    return {
+      success: true,
+      ...codedMessage('ROLES.COPIED', `Copied as '${name}'. Change its name and permissions, then give it to users.`, { role: name }),
+      data: role,
+      leftOut,
     };
   }
 
@@ -257,7 +334,14 @@ export class RolesService {
     // assertPlatformResourceGrant()'s own doc comment.
     TenantScope.assertPlatformResourceGrant(user, role.bankId, 'roles');
 
-    return role;
+    // People holding it (only this bank's people for a bank caller), so the
+    // page can say why Delete is off.
+    const [{ n }] = await this.userRepo.query(
+      `SELECT COUNT(*)::int AS n FROM users WHERE "roleId" = $1 AND deleted_at IS NULL
+         AND ($2::uuid IS NULL OR "bankId" = $2::uuid)`,
+      [role.id, isPlatformOwner ? null : user.bankId],
+    );
+    return Object.assign(role, { usersCount: n as number, permissionCount: UserReach.granted(role.permissions).length });
   }
 
   // 📝 3. UPDATE ROLE (Clone-on-Write)
@@ -486,8 +570,8 @@ export class RolesService {
     if (activeUsers > 0) {
       throw new CodedForbiddenException(
         'ROLES.IN_USE',
-        `Cannot delete role. ${activeUsers} users are currently assigned to it.`,
-        { count: activeUsers },
+        `'${role.name}' is given to ${activeUsers} user(s). Give them another role first, then delete it.`,
+        { count: activeUsers, role: role.name },
       );
     }
 
@@ -583,7 +667,20 @@ export class RolesService {
     const creatorPermissions = creator.role?.permissions || {};
     const requested = requestedPermissions || {};
 
+    // Menu visibility, menu order and the level settings are not
+    // permissions: showing a menu item gives no data access by itself (the
+    // resource's own permission still decides), and "manager level" /
+    // "must belong to a branch" describe where a role sits. Only a platform
+    // role is reserved for platform staff.
+    if ((requested as any)?.hierarchy?.platformIdentity === true && !TenantScope.isPlatformUser(creator)) {
+      throw new CodedForbiddenException(
+        'USERS.CANNOT_ASSIGN_PLATFORM_ROLE',
+        'Security Policy: You do not have clearance to assign Platform Owner or Support roles.',
+      );
+    }
     for (const [resource, actions] of Object.entries(requested)) {
+      if (resource === 'navigation' || resource === 'navigationOrder' || resource === 'hierarchy') continue;
+      if (!actions || typeof actions !== 'object') continue;
       const creatorResourcePerms = creatorPermissions[resource] || {};
 
       for (const [action, isGranted] of Object.entries(

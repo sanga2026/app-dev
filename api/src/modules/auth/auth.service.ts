@@ -138,7 +138,9 @@ export class AuthService {
     return Number.isFinite(value) && value > 0 ? value : null;
   }
 
-  private signTokens(userId: string, sessionId: string, user: UserEntity) {
+  /** trusted: a trusted device's renewal token lasts 180 days (renewed on
+   *  each use), so it stays signed in until the user signs out. */
+  private signTokens(userId: string, sessionId: string, user: UserEntity, trusted = false) {
     const payload = {
       sub: userId,
       sessionId,
@@ -155,8 +157,8 @@ export class AuthService {
     });
     const refreshToken = this.jwtService.sign(payload, {
       secret: this.configService.get<string>('JWT_REFRESH_SECRET'),
-      expiresIn: (this.configService.get<string>('REFRESH_TOKEN_EXPIRATION') ||
-        '7d') as any,
+      expiresIn: (trusted ? '180d' : (this.configService.get<string>('REFRESH_TOKEN_EXPIRATION') ||
+        '7d')) as any,
     });
     return { accessToken, refreshToken };
   }
@@ -268,14 +270,44 @@ export class AuthService {
       // future login attempt from any device. A solo user's normal login
       // (no other session, or one that's genuinely still connected only to
       // itself) always sails straight through either way.
-      if (
-        (await this.sessionService.hasActiveSession(user.id)) &&
-        this.realtimeGateway.isUserConnected(user.id)
-      ) {
-        return this.beginPendingLogin(user, ipAddress, userAgent);
+      // Trusted devices (2026-12-24). A device this user has allowed signs
+      // in straight away and stays signed in until signed out. The first
+      // device a user ever uses is trusted without asking (they just set
+      // their password). Any other new device has to be approved: by the
+      // user's own signed-in device, or - if none is online - by their
+      // branch manager / bank admin. A password alone is never enough on a
+      // new device, so a stolen password does not open the account.
+      const deviceKey = loginDto.deviceKey?.trim() || null;
+      const keyHash = deviceKey ? SessionService.deviceKeyHash(user.id, deviceKey) : null;
+      const label = (loginDto.deviceName?.trim() || simplifyUserAgent(userAgent)).slice(0, 120);
+      if (keyHash) {
+        const trusted = await this.sessionService.findTrustedDevice(user.id, keyHash);
+        if (trusted) {
+          await this.sessionService.touchTrustedDevice(trusted.id);
+          return await this.completeLogin(user, ipAddress, userAgent, false, trusted.id, label);
+        }
       }
-
-      return await this.completeLogin(user, ipAddress, userAgent);
+      const known = await this.sessionService.countTrustedDevices(user.id);
+      const selfOnline = this.realtimeGateway.isUserConnected(user.id);
+      if (known === 0 && !selfOnline) {
+        // No trusted device yet (first sign-in, or the first since trusted
+        // devices came in) and none of their own devices online to ask:
+        // trust this one. A key-less old client just signs in.
+        const device = keyHash ? await this.sessionService.trustDevice(user.id, keyHash, label, null) : null;
+        return await this.completeLogin(user, ipAddress, userAgent, false, device?.id ?? null, label);
+      }
+      if (selfOnline) {
+        return this.beginPendingLogin(user, ipAddress, userAgent, keyHash, label, 'SELF', []);
+      }
+      const approvers = await this.approversFor(user);
+      const online = approvers.filter((id) => this.realtimeGateway.isUserConnected(id));
+      if (!online.length) {
+        throw new CodedForbiddenException(
+          'AUTH.NEW_DEVICE_NO_APPROVER',
+          'This is a new device. Sign in on a device you have used before to approve it, or ask your branch manager to be signed in and try again.',
+        );
+      }
+      return this.beginPendingLogin(user, ipAddress, userAgent, keyHash, label, 'MANAGER', online);
     } catch (e) {
       if (e instanceof HttpException) throw e;
       // Was previously swallowed here — the SystemLogEntity this Nest
@@ -300,8 +332,10 @@ export class AuthService {
     ipAddress: string,
     userAgent: string,
     forceNewSession = false,
+    trustedDeviceId: string | null = null,
+    deviceLabel?: string,
   ) {
-    const cleanDeviceName = simplifyUserAgent(userAgent);
+    const cleanDeviceName = (deviceLabel || simplifyUserAgent(userAgent)).slice(0, 120);
 
     let sessionId: string | null = null;
     try {
@@ -311,8 +345,10 @@ export class AuthService {
           device: cleanDeviceName,
           ipAddress,
           refreshTokenHash: `TEMP_${user.id}_${Date.now()}`,
+          trustedDeviceId,
         },
-        forceNewSession,
+        // A trusted device's session is its own row, never merged.
+        forceNewSession || !!trustedDeviceId,
       );
       sessionId = session.id;
     } catch (e) {
@@ -340,6 +376,7 @@ export class AuthService {
       user.id,
       sessionId!,
       user,
+      !!trustedDeviceId,
     );
     if (sessionId) {
       const hash = crypto
@@ -368,22 +405,32 @@ export class AuthService {
    * pendingId to poll (it has no session/JWT of its own yet to listen on
    * the authenticated realtime channel with).
    */
-  private beginPendingLogin(user: UserEntity, ipAddress: string, userAgent: string) {
-    const device = simplifyUserAgent(userAgent);
+  private beginPendingLogin(
+    user: UserEntity,
+    ipAddress: string,
+    userAgent: string,
+    deviceKeyHash: string | null,
+    device: string,
+    approverKind: 'SELF' | 'MANAGER',
+    approverIds: string[],
+  ) {
     const pending = this.loginApproval.create({
-      user,
-      ipAddress,
-      userAgent,
-      device,
+      user, ipAddress, userAgent, device, deviceKeyHash, approverKind, approverIds,
     });
-
-    this.realtimeGateway.emitToUser(user.id, 'login-approval:request', {
+    const event = {
       pendingId: pending.id,
       device,
       ipAddress,
       requestedAt: new Date(pending.createdAt).toISOString(),
-      expiresInSeconds: LOGIN_APPROVAL_TIMEOUT_SECONDS,
-    });
+      expiresInSeconds: pending.timeoutSeconds,
+      // A manager approving someone else sees whose sign-in it is.
+      forUser: approverKind === 'MANAGER'
+        ? { id: user.id, name: [user.firstName, user.lastName].filter(Boolean).join(' ').trim() || user.username }
+        : null,
+    };
+    for (const to of approverKind === 'SELF' ? [user.id] : approverIds) {
+      this.realtimeGateway.emitToUser(to, 'login-approval:request', event);
+    }
 
     return {
       success: false,
@@ -391,8 +438,38 @@ export class AuthService {
       pendingId: pending.id,
       device,
       ipAddress,
-      expiresInSeconds: LOGIN_APPROVAL_TIMEOUT_SECONDS,
+      approver: approverKind,
+      expiresInSeconds: pending.timeoutSeconds,
     };
+  }
+
+  /**
+   * Who can approve a new device when the user has no device of their own
+   * online: a branch user's branch manager(s) and the bank's admins; a
+   * bank-level user's fellow bank admins; a platform user's platform owners.
+   */
+  private async approversFor(user: UserEntity): Promise<string[]> {
+    // Approvers are decided by permission, not by role name: anyone whose
+    // role may change users (users.update) and who sits at head office, or
+    // at this user's own branch at manager level (role setting) or flagged
+    // as the branch's manager.
+    const canManageUsers = `(r.permissions->'users'->>'update') = 'true'`;
+    const rows: { id: string }[] = user.bankId
+      ? await this.dataSource.query(
+          `SELECT u.id FROM users u JOIN roles r ON r.id = u."roleId"
+            WHERE u."bankId" = $1 AND u."isActive" = true AND u.deleted_at IS NULL AND u.id <> $2
+              AND ${canManageUsers}
+              AND (u."branchId" IS NULL
+                OR ($3::uuid IS NOT NULL AND u."branchId" = $3
+                    AND ((r.permissions->'hierarchy'->>'managerTier') = 'true' OR u."isManager" = true)))`,
+          [user.bankId, user.id, user.branchId ?? null],
+        )
+      : await this.dataSource.query(
+          `SELECT u.id FROM users u JOIN roles r ON r.id = u."roleId"
+            WHERE u."bankId" IS NULL AND u."isActive" = true AND u.deleted_at IS NULL AND u.id <> $1 AND ${canManageUsers}`,
+          [user.id],
+        );
+    return rows.map((r) => r.id);
   }
 
   /** Polled by the requesting (not-yet-authenticated) device. */
@@ -428,22 +505,31 @@ export class AuthService {
         'This sign-in request is no longer waiting for a response.',
       );
     }
-    if (record.userId !== responderUserId) {
+    if (record.userId !== responderUserId && !record.approverIds.includes(responderUserId)) {
       throw new CodedForbiddenException(
         'AUTH.NOT_AUTHORIZED_TO_RESPOND',
         'You are not authorized to respond to this sign-in request.',
       );
     }
 
-    const resolved = this.loginApproval.resolve(pendingId, approve);
+    const resolved = this.loginApproval.resolve(pendingId, approve, responderUserId);
     if (!resolved) return;
+    this.auditService
+      .createLog(resolved.userId, approve ? 'New device approved' : 'New device declined', resolved.ipAddress, resolved.device)
+      .catch(() => {});
 
     if (approve) {
+      // Approved once = trusted from now on (unless removed in Profile).
+      const device = resolved.deviceKeyHash
+        ? await this.sessionService.trustDevice(resolved.userId, resolved.deviceKeyHash, resolved.device, responderUserId)
+        : null;
       const result = await this.completeLogin(
         resolved.user,
         resolved.ipAddress,
         resolved.userAgent,
         /* forceNewSession */ true,
+        device?.id ?? null,
+        resolved.device,
       );
       this.loginApproval.attachResult(pendingId, result);
     }
@@ -505,6 +591,7 @@ export class AuthService {
         isKycApprover: user.isKycApprover,
         isVoucherApprover: user.isVoucherApprover,
         isAdjustmentApprover: user.isAdjustmentApprover,
+        isPigmyCollector: user.isPigmyCollector,
         preferences: user.preferences,
         mustChangePassword: user.mustChangePassword,
         // Set only while a platform user works inside a bank under an
@@ -548,6 +635,7 @@ export class AuthService {
       userId,
       sessionId,
       user,
+      !!session.trustedDeviceId,
     );
     const hash = crypto.createHash('sha256').update(newRT).digest('hex');
     await this.sessionService.updateRefreshTokenHash(sessionId, hash);

@@ -122,7 +122,7 @@ export class BranchesController {
   @PlatformMoney('read')
   // Billing is the platform's own business, not bank data: read under
   // 'banks' (no support-access grant needed). Who may act is checked below.
-  @RequirePermissions('banks', 'read')
+  @RequirePermissions('billing', 'read')
   @ApiOperation({ summary: "Each branch's plan, next due date and what it owes" })
   async billingOverview(@Param('bankId', ParseUUIDPipe) bankId: string, @CurrentUser() user: UserEntity) {
     this.assertBankTierOrPlatform(user, bankId, 'BRANCHES.BILLING_OVERVIEW_DENIED',
@@ -345,7 +345,7 @@ export class BranchesController {
   @PlatformMoney('read')
   // Billing is the platform's own business, not bank data: read under
   // 'banks' (no support-access grant needed). Who may act is checked below.
-  @RequirePermissions('banks', 'read')
+  @RequirePermissions('billing', 'read')
   @ApiOperation({ summary: "View a branch's subscription plan and charge" })
   async getSubscription(
     @Param('bankId', ParseUUIDPipe) bankId: string,
@@ -378,7 +378,7 @@ export class BranchesController {
   @PlatformMoney('read')
   // Billing is the platform's own business, not bank data: read under
   // 'banks' (no support-access grant needed). Who may act is checked below.
-  @RequirePermissions('banks', 'read')
+  @RequirePermissions('billing', 'read')
   @ApiOperation({ summary: "A branch's current bill: period, due date, unpaid bills, reminder and suspension dates" })
   async getSubscriptionPaymentStatus(
     @Param('bankId', ParseUUIDPipe) bankId: string,
@@ -393,7 +393,7 @@ export class BranchesController {
   @PlatformMoney('update')
   // Billing is the platform's own business, not bank data: read under
   // 'banks' (no support-access grant needed). Who may act is checked below.
-  @RequirePermissions('banks', 'read')
+  @RequirePermissions('billing', 'changePlan')
   @ApiOperation({ summary: "Change a branch's subscription plan/cycle" })
   async changeSubscription(
     @Param('bankId', ParseUUIDPipe) bankId: string,
@@ -401,10 +401,7 @@ export class BranchesController {
     @Body() dto: UpdateBankSubscriptionDto,
     @CurrentUser() user: UserEntity,
   ) {
-    if (!(user.branchId === branchId && user.bankId === bankId && user.roleType === 'BRANCH_MANAGER')) {
-      this.assertBankTierOrPlatform(user, bankId, 'BRANCHES.PLAN_CHANGE_DENIED',
-        "Only this branch's manager, the bank's admins or the platform team can change the branch's plan.");
-    }
+    TenantScope.assertBranchAccess(user, bankId, branchId, "this branch's plan");
     return await this.branchSubscriptionService.changePlan(
       branchId,
       bankId,
@@ -412,12 +409,27 @@ export class BranchesController {
       dto.billingCycle,
       user.id,
       dto.promoCode,
+      dto.when ?? 'RENEWAL',
     );
+  }
+
+  @Delete(':branchId/subscription/pending')
+  @PlatformMoney('update')
+  @RequirePermissions('billing', 'changePlan')
+  @ApiOperation({ summary: "Cancel a branch's plan change planned for the end of the period" })
+  async cancelPlannedSwitch(
+    @Param('bankId', ParseUUIDPipe) bankId: string,
+    @Param('branchId', ParseUUIDPipe) branchId: string,
+    @CurrentUser() user: UserEntity,
+  ) {
+    TenantScope.assertBranchAccess(user, bankId, branchId, "this branch's plan");
+    TenantScope.assertBranchAccess(user, bankId, branchId, "this branch's plan");
+    return await this.branchSubscriptionService.cancelPendingSwitch(branchId, user.id);
   }
 
   @Post(':branchId/subscription/offer')
   @PlatformMoney('update')
-  @RequirePermissions('banks', 'read')
+  @RequirePermissions('billing', 'changePlan')
   @ApiOperation({ summary: "Add an offer to a branch's plan by code (platform, head office, or the branch's manager)" })
   async applyOffer(
     @Param('bankId', ParseUUIDPipe) bankId: string,
@@ -425,17 +437,14 @@ export class BranchesController {
     @Body() dto: ApplyOfferDto,
     @CurrentUser() user: UserEntity,
   ) {
-    if (!(user.branchId === branchId && user.bankId === bankId && user.roleType === 'BRANCH_MANAGER')) {
-      this.assertBankTierOrPlatform(user, bankId, 'PROMOTIONS.APPLY_DENIED',
-        "Only this branch's manager, the bank's admins or the platform team can add an offer.");
-    }
+    TenantScope.assertBranchAccess(user, bankId, branchId, "this branch's plan");
     return await this.branchSubscriptionService.applyOffer(branchId, bankId, dto.code, dto.reason ?? null,
       { id: user.id, platform: TenantScope.isPlatformUser(user) });
   }
 
   @Delete(':branchId/subscription/offer')
   @PlatformMoney('update')
-  @RequirePermissions('banks', 'read')
+  @RequirePermissions('billing', 'changePlan')
   @ApiOperation({ summary: "Take the offer off a branch's plan from its next bill (platform team only)" })
   async removeOffer(
     @Param('bankId', ParseUUIDPipe) bankId: string,
@@ -480,7 +489,7 @@ export class BranchesController {
   @PlatformMoney('read')
   // Billing is the platform's own business, not bank data: read under
   // 'banks' (no support-access grant needed). Who may act is checked below.
-  @RequirePermissions('banks', 'read')
+  @RequirePermissions('billing', 'read')
   @ApiOperation({ summary: "A branch's bills, with what's paid and what's outstanding" })
   async listBranchBills(
     @Param('bankId', ParseUUIDPipe) bankId: string,
@@ -503,7 +512,7 @@ export class BranchesController {
   @PlatformMoney('read')
   // Billing is the platform's own business, not bank data: read under
   // 'banks' (no support-access grant needed). Who may act is checked below.
-  @RequirePermissions('banks', 'read')
+  @RequirePermissions('billing', 'read')
   @ApiOperation({ summary: "View a branch's payment history" })
   async listBranchPayments(
     @Param('bankId', ParseUUIDPipe) bankId: string,

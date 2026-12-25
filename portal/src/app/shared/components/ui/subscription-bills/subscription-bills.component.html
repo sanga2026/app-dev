@@ -136,8 +136,6 @@
         </ng-container>
       </tbody>
     </table>
-    <div *ngIf="bills.length < total" class="text-center pt-3">
-      <button type="button" class="text-xs font-semibold text-primary-600 hover:underline" (click)="load(true)">{{ 'BILLS.MORE' | translate }}</button>
-    </div>
   </div>
+  <app-pager [page]="page" [pageSize]="pageSize" [total]="total" [disabled]="loading" (pageChange)="goTo($event)"></app-pager>
 </div>

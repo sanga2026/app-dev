@@ -1,8 +1,10 @@
 <div class="relative w-full">
   <div class="input-icon-wrap">
-    <i class="pi" [class.pi-check-circle]="!!resolvedOption" [class.pi-search]="!resolvedOption"
+    <i *ngIf="!leadIcon" class="pi" [class.pi-check-circle]="!!resolvedOption" [class.pi-search]="!resolvedOption"
        [class.text-emerald-500]="!!resolvedOption"></i>
-    <input #inputEl type="text"
+    <!-- A filter names what it filters with its own icon, so two "All" boxes side by side are told apart. -->
+    <i *ngIf="leadIcon" class="pi text-primary-500" [ngClass]="leadIcon" [attr.title]="fieldName || null"></i>
+    <input #inputEl type="text" [attr.aria-label]="fieldName || null"
            [(ngModel)]="query"
            (ngModelChange)="onQueryChange($event)"
            (focus)="onFocus()"

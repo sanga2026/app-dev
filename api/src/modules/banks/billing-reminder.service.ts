@@ -449,8 +449,8 @@ export class BillingReminderService implements OnModuleInit {
       .where('user.isActive = true')
       .andWhere(
         `(
-          (user.branchId = :branchId AND (role.permissions->'hierarchy'->>'managerTier') = 'true')
-          OR (user.bankId = :bankId AND user.branchId IS NULL)
+          (user.branchId = :branchId OR (user.bankId = :bankId AND user.branchId IS NULL))
+          AND (role.permissions->'billing'->>'read') = 'true'
         )`,
         { branchId: branch.id, bankId },
       )
@@ -489,17 +489,15 @@ export class BillingReminderService implements OnModuleInit {
     leadDays: number,
     outbox: OutboundNotice[],
   ): Promise<number> {
-    // "Managers" here means bank-level staff (branchId null — Bank Admin's
-    // tier) OR anyone carrying the `hierarchy.managerTier` matrix flag
-    // (Branch Manager's seeded default; any bank-custom role can opt in) —
-    // not a hardcoded [BANK_ADMIN, BRANCH_MANAGER] slug list.
+    // Everyone at this bank whose role may see its bill (billing.read) —
+    // decided by permission, never by a role's name.
     const managers = await this.userRepo
       .createQueryBuilder('user')
       .leftJoinAndSelect('user.role', 'role')
       .where('user.bankId = :bankId', { bankId: sub.bankId })
       .andWhere('user.isActive = true')
       .andWhere(
-        `(user.branchId IS NULL OR (role.permissions->'hierarchy'->>'managerTier') = 'true')`,
+        `(role.permissions->'billing'->>'read') = 'true'`,
       )
       .getMany();
     if (managers.length === 0) {
@@ -642,9 +640,8 @@ export class BillingReminderService implements OnModuleInit {
   }
 
   /** Branch-level counterpart to notifyManagers() — recipients are the
-   * UNION of this specific branch's own staff carrying the managerTier flag
-   * (e.g. its Branch Manager) AND the bank's own bank-level admins
-   * (branchId null) — "reminder for payment should be sent to both the
+   * people of this branch AND of head office whose role may see the bill
+   * (billing.read) — "reminder for payment should be sent to both the
    * branch and the bank admin," not just one or the other. */
   private async notifyBranchAndBankManagers(
     sub: BranchSubscriptionEntity,
@@ -658,8 +655,8 @@ export class BillingReminderService implements OnModuleInit {
       .where('user.isActive = true')
       .andWhere(
         `(
-          (user.branchId = :branchId AND (role.permissions->'hierarchy'->>'managerTier') = 'true')
-          OR (user.bankId = :bankId AND user.branchId IS NULL)
+          (user.branchId = :branchId OR (user.bankId = :bankId AND user.branchId IS NULL))
+          AND (role.permissions->'billing'->>'read') = 'true'
         )`,
         { branchId: sub.branchId, bankId: sub.bankId },
       )
@@ -941,6 +938,13 @@ export class BillingReminderService implements OnModuleInit {
 
         try {
           if (!sub.branch) continue; // orphaned row (branch hard-deleted) — nothing to notify about
+
+          // A plan change planned for today (or earlier) applies first: the
+          // old period is billed on the old plan, the next on the new one.
+          if (sub.pendingTerms && sub.pendingFrom && now >= new Date(sub.pendingFrom)) {
+            await runAsPlatform(this.dataSource,
+              () => this.billing.applyBranchPendingIfDue(sub, now), sub.bankId);
+          }
 
           if (now >= new Date(sub.nextBillingDate)) {
             await runAsPlatform(this.dataSource, () => this.billing.settle(

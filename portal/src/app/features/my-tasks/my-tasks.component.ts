@@ -23,8 +23,9 @@ import { GlobalSettingsService } from '../../core/services/global-settings.servi
 import { MasterDataService } from '../../shared/services/master-data.service';
 import { ButtonComponent } from '../../shared/components/ui/button/button.component';
 import { ModalShellComponent } from '../../shared/components/ui/modal-shell/modal-shell.component';
+import { ConfirmModalComponent } from '../../shared/components/modals/confirm-modal/confirm-modal.component';
 
-type TaskType = 'LOAN' | 'CUSTOMER' | 'VOUCHER' | 'HEAD_REQUEST';
+type TaskType = 'LOAN' | 'CUSTOMER' | 'VOUCHER' | 'HEAD_REQUEST' | 'ADJUSTMENT';
 type UnifiedTab = 'PENDING' | 'DONE' | 'REJECTED';
 
 // Each task type has its own status vocabulary — map the one unified tab the
@@ -49,7 +50,7 @@ interface FeedState { offset: number; hasMore: boolean; }
 @Component({
   selector: 'app-my-tasks',
   standalone: true,
-  imports: [CommonModule, FormsModule, TranslateModule, HasPermissionDirective, InfiniteScrollDirective, LoadingSkeletonComponent, LoanDisburseModalComponent, RecordCountComponent, ButtonComponent, ModalShellComponent],
+  imports: [CommonModule, FormsModule, TranslateModule, HasPermissionDirective, InfiniteScrollDirective, LoadingSkeletonComponent, LoanDisburseModalComponent, RecordCountComponent, ButtonComponent, ModalShellComponent, ConfirmModalComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './my-tasks.component.html',
 })
@@ -74,7 +75,18 @@ export class MyTasksComponent implements OnInit, OnDestroy {
    *  permission that gates creating one directly. */
   public canSeeHeadRequests = false;
   public headRequestTotal = 0;
+  /** Ledger adjustments (add/change/remove a voucher) waiting on this
+   *  approver — the same list the ledger's Adjustments tab shows them. */
+  public canSeeAdjustments = false;
+  public adjustmentTotal = 0;
   public viewerIsBranchScoped = false;
+
+  /** Type chips above the list: All, or one kind of request. */
+  public typeFilter: TaskType | 'ALL' = 'ALL';
+  /** What the list shows (merged, narrowed by the type chip). Kept as a
+   *  field, not a getter, so the list is not rebuilt on every check. */
+  public shown: any[] = [];
+  public readonly taskTypes: TaskType[] = ['LOAN', 'CUSTOMER', 'VOUCHER', 'ADJUSTMENT', 'HEAD_REQUEST'];
 
   public activeTab: UnifiedTab = 'PENDING';
   public searchInput = '';
@@ -85,9 +97,10 @@ export class MyTasksComponent implements OnInit, OnDestroy {
   private kycFeed: FeedState = { offset: 0, hasMore: true };
   private voucherFeed: FeedState = { offset: 0, hasMore: true };
   private headRequestFeed: FeedState = { offset: 0, hasMore: true };
+  private adjustmentFeed: FeedState = { offset: 0, hasMore: true };
   public merged: any[] = [];
   public isLoading = false;
-  public get hasMore(): boolean { return this.loanFeed.hasMore || this.kycFeed.hasMore || this.voucherFeed.hasMore || this.headRequestFeed.hasMore; }
+  public get hasMore(): boolean { return this.loanFeed.hasMore || this.kycFeed.hasMore || this.voucherFeed.hasMore || this.headRequestFeed.hasMore || this.adjustmentFeed.hasMore; }
 
   // Two independently-paginated sources merged into one feed — the combined
   // total is just the sum of each source's own server-reported total (not
@@ -95,7 +108,68 @@ export class MyTasksComponent implements OnInit, OnDestroy {
   private loanTotal = 0;
   private kycTotal = 0;
   private voucherTotal = 0;
-  public get combinedTotal(): number { return this.loanTotal + this.kycTotal + this.voucherTotal; }
+  public get combinedTotal(): number {
+    return this.loanTotal + this.kycTotal + this.voucherTotal + this.headRequestTotal + this.adjustmentTotal;
+  }
+
+  /** How many of each kind, for the chips (the server's own totals). */
+  public countOf(t: TaskType | 'ALL'): number {
+    switch (t) {
+      case 'LOAN': return this.loanTotal;
+      case 'CUSTOMER': return this.kycTotal;
+      case 'VOUCHER': return this.voucherTotal;
+      case 'HEAD_REQUEST': return this.headRequestTotal;
+      case 'ADJUSTMENT': return this.adjustmentTotal;
+      default: return this.combinedTotal;
+    }
+  }
+  public canSeeType(t: TaskType): boolean {
+    return t === 'LOAN' ? this.canSeeLoans : t === 'CUSTOMER' ? this.canSeeKyc : t === 'VOUCHER' ? this.canSeeVouchers
+      : t === 'HEAD_REQUEST' ? this.canSeeHeadRequests && this.activeTab === 'PENDING'
+      : this.canSeeAdjustments && this.activeTab === 'PENDING';
+  }
+  public setTypeFilter(t: TaskType | 'ALL') {
+    this.typeFilter = t;
+    this.refreshShown();
+    if (this.selected && !this.shown.includes(this.selected)) this.selectItem(this.shown[0] ?? null);
+    this.cdr.markForCheck();
+  }
+  private refreshShown() {
+    this.shown = this.typeFilter === 'ALL' ? this.merged : this.merged.filter((i) => i.taskType === this.typeFilter);
+  }
+
+  /** Icon and colour per kind of request. */
+  public typeIcon(t: TaskType): string {
+    return { LOAN: 'pi-wallet', CUSTOMER: 'pi-id-card', VOUCHER: 'pi-file-edit', HEAD_REQUEST: 'pi-sitemap', ADJUSTMENT: 'pi-sliders-h' }[t];
+  }
+  public typeTone(t: TaskType): string {
+    return {
+      LOAN: 'bg-blue-100 text-blue-700 dark:bg-blue-900/40 dark:text-blue-200',
+      CUSTOMER: 'bg-purple-100 text-purple-700 dark:bg-purple-900/40 dark:text-purple-200',
+      VOUCHER: 'bg-amber-100 text-amber-700 dark:bg-amber-900/40 dark:text-amber-200',
+      HEAD_REQUEST: 'bg-teal-100 text-teal-700 dark:bg-teal-900/40 dark:text-teal-200',
+      ADJUSTMENT: 'bg-rose-100 text-rose-700 dark:bg-rose-900/40 dark:text-rose-200',
+    }[t];
+  }
+
+  /** "3 h", "2 d": how long a pending request has waited. */
+  public ageOf(item: any): string {
+    const ms = Date.now() - new Date(item.createdAt).getTime();
+    const h = Math.floor(ms / 3600000);
+    if (h < 1) return this.translate.instant('MY_TASKS.AGE.MINUTES', { n: Math.max(1, Math.floor(ms / 60000)) });
+    if (h < 24) return this.translate.instant('MY_TASKS.AGE.HOURS', { n: h });
+    return this.translate.instant('MY_TASKS.AGE.DAYS', { n: Math.floor(h / 24) });
+  }
+  /** Waiting over a day: amber; over three days: red. */
+  public ageTone(item: any): string {
+    const h = (Date.now() - new Date(item.createdAt).getTime()) / 3600000;
+    return h >= 72 ? 'badge-red' : h >= 24 ? 'badge-amber' : 'badge-gray';
+  }
+  public trackByTask = (_: number, i: any) => i.taskType + ':' + i.id;
+
+  public goToLedger(tab: 'VOUCHERS' | 'ADJUSTMENTS') {
+    this.router.navigate(['/ledger'], { queryParams: { tab, from: 'my-tasks' } });
+  }
 
   public isActing = false;
   public selected: any = null;
@@ -129,6 +203,7 @@ export class MyTasksComponent implements OnInit, OnDestroy {
     this.canSeeVouchers = this.authService.hasPermission('general-ledger', 'approveVoucher');
     this.canSeeHeadRequests = this.authService.hasPermission('general-ledger', 'manageChart');
     this.canSeeKyc = this.authService.hasPermission('customers', 'read');
+    this.canSeeAdjustments = this.authService.hasPermission('general-ledger', 'approveAdjustment');
     this.viewerIsBranchScoped = !!this.authService.getUserProfile()?.branchId;
     const viewerProfile = this.authService.getUserProfile();
     this.viewerName = viewerProfile?.firstName || viewerProfile?.fullName || this.translate.instant('MY_TASKS.MESSAGE.FALLBACK_NAME');
@@ -155,7 +230,7 @@ export class MyTasksComponent implements OnInit, OnDestroy {
     // shows up here without a manual refresh. Debounced so a burst of
     // several events (e.g. a bulk import) collapses into one re-fetch
     // instead of firing the full list query once per event.
-    this.realtimeService.onResource(['loans', 'customers'])
+    this.realtimeService.onResource(['loans', 'customers', 'general-ledger', 'ledger'])
       .pipe(debounceTime(500), takeUntil(this.destroy$))
       .subscribe(() => this.fetchTasks(false));
   }
@@ -198,6 +273,9 @@ export class MyTasksComponent implements OnInit, OnDestroy {
       const narration = (item.narration || '').trim();
       return narration ? `${item.requestNumber} · ${narration}` : item.requestNumber;
     }
+    if (item.taskType === 'ADJUSTMENT') {
+      return `${item.adjustmentNumber} · ${this.translate.instant('MY_TASKS.ADJ_ACTION.' + item.action)}`;
+    }
     if (item.taskType === 'LOAN') {
       const name = item.customer ? `${item.customer.firstName} ${item.customer.lastName}` : this.translate.instant('MY_TASKS.UNKNOWN_CUSTOMER');
       return `${name} · ${this.loanTypeLabel(item)}`;
@@ -214,6 +292,11 @@ export class MyTasksComponent implements OnInit, OnDestroy {
   }
 
   public snippetFor(item: any): string {
+    if (item.taskType === 'ADJUSTMENT') {
+      const amount = Number(item.totalAmount).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+      return `₹${amount}${item.createdByName ? ' · ' + this.translate.instant('LEDGER.VR.RAISED_BY') + ' ' + item.createdByName : ''}`;
+    }
+    if (item.taskType === 'HEAD_REQUEST') return item.reason || '';
     if (item.taskType === 'VOUCHER') {
       const amount = Number(item.totalAmount).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
       const maker = item.maker ? `${item.maker.firstName} ${item.maker.lastName}` : '';
@@ -226,7 +309,7 @@ export class MyTasksComponent implements OnInit, OnDestroy {
   }
 
   public statusOf(item: any): string {
-    if (item.taskType === 'VOUCHER' || item.taskType === 'HEAD_REQUEST') return item.status;
+    if (item.taskType === 'VOUCHER' || item.taskType === 'HEAD_REQUEST' || item.taskType === 'ADJUSTMENT') return item.status;
     return item.taskType === 'LOAN' ? item.status : item.kycStatus;
   }
 
@@ -242,6 +325,7 @@ export class MyTasksComponent implements OnInit, OnDestroy {
    * hardcoded English. */
   public taskTypeLabel(item: any): string {
     if (item.taskType === 'HEAD_REQUEST') return this.translate.instant('MY_TASKS.TASK_TYPE_HEAD_REQUEST');
+    if (item.taskType === 'ADJUSTMENT') return this.translate.instant('MY_TASKS.TASK_TYPE_ADJUSTMENT');
     if (item.taskType === 'VOUCHER') return this.translate.instant('MY_TASKS.TASK_TYPE_VOUCHER');
     return this.translate.instant(item.taskType === 'LOAN' ? 'MY_TASKS.TASK_TYPE_LOAN' : 'MY_TASKS.TASK_TYPE_KYC');
   }
@@ -254,12 +338,16 @@ export class MyTasksComponent implements OnInit, OnDestroy {
     if (item.taskType === 'VOUCHER') {
       return `${item.maker?.firstName?.charAt(0) ?? ''}${item.maker?.lastName?.charAt(0) ?? ''}`;
     }
+    if (item.taskType === 'ADJUSTMENT') {
+      return (item.createdByName || '?').split(/\s+/).slice(0, 2).map((w: string) => w.charAt(0)).join('');
+    }
     const first = item.taskType === 'LOAN' ? item.customer?.firstName : item.firstName;
     const last = item.taskType === 'LOAN' ? item.customer?.lastName : item.lastName;
     return `${first?.charAt(0) ?? ''}${last?.charAt(0) ?? ''}`;
   }
 
   private customerNameOf(item: any): string {
+    if (item.taskType === 'ADJUSTMENT') return item.createdByName || '';
     if (item.taskType === 'VOUCHER') {
       return item.maker ? `${item.maker.firstName} ${item.maker.lastName}` : '';
     }
@@ -275,6 +363,18 @@ export class MyTasksComponent implements OnInit, OnDestroy {
   // being hardcoded English, so it renders correctly in every locale.
   public messageBody(item: any): string {
     const customer = this.customerNameOf(item);
+    if (item.taskType === 'ADJUSTMENT') {
+      const amount = Number(item.totalAmount).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+      return this.translate.instant('MY_TASKS.MESSAGE.ADJUSTMENT_PENDING', {
+        maker: customer || this.translate.instant('MY_TASKS.MESSAGE.FALLBACK_NAME'), amount, number: item.adjustmentNumber,
+        action: this.translate.instant('MY_TASKS.ADJ_ACTION.' + item.action).toLowerCase(), year: item.financialYear,
+      });
+    }
+    if (item.taskType === 'HEAD_REQUEST') {
+      return this.translate.instant('MY_TASKS.MESSAGE.HEAD_REQUEST_PENDING', {
+        maker: item.requester ? `${item.requester.firstName} ${item.requester.lastName}` : '', name: item.names?.['en'] ?? '',
+      });
+    }
     if (item.taskType === 'VOUCHER') {
       const amount = Number(item.totalAmount).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
       const key = item.status === 'PENDING' ? 'MY_TASKS.MESSAGE.VOUCHER_PENDING'
@@ -301,6 +401,12 @@ export class MyTasksComponent implements OnInit, OnDestroy {
   public tenureLabelKey(item: any): string {
     const unit = getLoanTenureUnit(item.interestAccrualFrequency ?? item.product?.interestAccrualFrequency);
     return unit === 'DAYS' ? 'MY_TASKS.TENURE_DAYS' : unit === 'WEEKS' ? 'MY_TASKS.TENURE_WEEKS' : 'MY_TASKS.TENURE_MONTHS';
+  }
+
+  /** One line under the message: what the reader is being asked to do. */
+  public hintFor(item: any): string {
+    if (this.statusOf(item) !== 'PENDING') return '';
+    return this.translate.instant('MY_TASKS.HINT.' + item.taskType);
   }
 
   public selectItem(item: any) {
@@ -352,7 +458,9 @@ export class MyTasksComponent implements OnInit, OnDestroy {
       this.kycFeed = { offset: 0, hasMore: this.canSeeKyc };
       this.voucherFeed = { offset: 0, hasMore: this.canSeeVouchers };
       this.headRequestFeed = { offset: 0, hasMore: this.canSeeHeadRequests };
+      this.adjustmentFeed = { offset: 0, hasMore: this.canSeeAdjustments };
       this.merged = [];
+      this.shown = [];
     }
 
     this.isLoading = true;
@@ -401,9 +509,16 @@ export class MyTasksComponent implements OnInit, OnDestroy {
         }).pipe(catchError(() => of({ data: [], meta: { hasMore: false } })))
       : of(null);
 
-    forkJoin([fetchLoans, fetchKyc, fetchVouchers, fetchHeadRequests])
+    // Pending adjustments come as one short list (the approver's own queue),
+    // only on the Pending tab; the ledger's Adjustments tab keeps the rest.
+    const fetchAdjustments = this.canSeeAdjustments && this.adjustmentFeed.hasMore
+      && bankId && this.activeTab === 'PENDING'
+      ? this.http.get<any>(`/banks/${bankId}/ledger/adjustments/my-tasks`).pipe(catchError(() => of({ data: [] })))
+      : of(null);
+
+    forkJoin([fetchLoans, fetchKyc, fetchVouchers, fetchHeadRequests, fetchAdjustments])
       .pipe(takeUntil(this.destroy$), finalize(() => { this.isLoading = false; this.cdr.markForCheck(); }))
-      .subscribe(([loanRes, kycRes, voucherRes, headReqRes]: [any, any, any, any]) => {
+      .subscribe(([loanRes, kycRes, voucherRes, headReqRes, adjRes]: [any, any, any, any, any]) => {
         const newItems: any[] = [];
 
         if (loanRes) {
@@ -434,11 +549,23 @@ export class MyTasksComponent implements OnInit, OnDestroy {
           newItems.push(...reqs);
           this.headRequestFeed.offset += reqs.length;
           this.headRequestFeed.hasMore = headReqRes.meta ? headReqRes.meta.hasMore : reqs.length === this.pageSize;
-          this.headRequestTotal = this.headRequestFeed.offset;
+          this.headRequestTotal = headReqRes.meta?.total ?? this.headRequestFeed.offset;
+        }
+        if (this.activeTab !== 'PENDING') { this.headRequestTotal = 0; this.adjustmentTotal = 0; }
+
+        if (adjRes) {
+          const q = (this.searchQuery || '').toLowerCase();
+          const adj = ((adjRes.data ?? []) as any[])
+            .filter((a) => !q || [a.adjustmentNumber, a.reason, a.createdByName, a.originalEntryNumber].some((v) => (v || '').toLowerCase().includes(q)))
+            .map((a) => ({ ...a, taskType: 'ADJUSTMENT' as TaskType }));
+          newItems.push(...adj);
+          this.adjustmentFeed.hasMore = false;
+          this.adjustmentTotal = adj.length;
         }
 
         newItems.sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
         this.merged = isLoadMore ? [...this.merged, ...newItems] : newItems;
+        this.refreshShown();
 
         if (!isLoadMore) {
           // Restoring after a full re-fetch (tab switch, search, or a
@@ -460,6 +587,15 @@ export class MyTasksComponent implements OnInit, OnDestroy {
       });
   }
 
+  /** An adjustment waiting for its final "yes" in the confirm window. */
+  public approveConfirm: any = null;
+  public approveConfirmed() {
+    const a = this.approveConfirm;
+    if (!a) return;
+    this.approveConfirm = null;
+    this.approve(a);
+  }
+
   public approve(item: any) {
     if (this.isActing) return;
     this.isActing = true;
@@ -470,14 +606,16 @@ export class MyTasksComponent implements OnInit, OnDestroy {
     // ledger head rather than editing a record in place. No code is sent —
     // the bank's next free number is the right answer, and the server
     // refuses anything inside the platform's reserved band.
-    const url = item.taskType === 'VOUCHER'
+    const url = item.taskType === 'ADJUSTMENT'
+      ? `/banks/${item.bankId}/ledger/adjustments/${item.id}/approve`
+      : item.taskType === 'VOUCHER'
       ? `/banks/${item.bankId}/ledger/voucher-requests/${item.id}/approve`
       : item.taskType === 'HEAD_REQUEST'
         ? `/banks/${item.bankId}/ledger/head-requests/${item.id}/approve`
         : item.taskType === 'LOAN'
           ? `/maker-checker/approve/${item.id}`
           : `/banks/${item.bankId}/branches/${item.branchId}/customers/${item.id}/verify-kyc`;
-    const posts = item.taskType === 'VOUCHER' || item.taskType === 'HEAD_REQUEST';
+    const posts = item.taskType === 'VOUCHER' || item.taskType === 'HEAD_REQUEST' || item.taskType === 'ADJUSTMENT';
     (posts ? this.http.post(url, {}) : this.http.patch(url, {}))
       .pipe(takeUntil(this.destroy$), finalize(() => { this.isActing = false; this.cdr.markForCheck(); }))
       .subscribe({
@@ -494,7 +632,9 @@ export class MyTasksComponent implements OnInit, OnDestroy {
           this.messageService.add({
             severity: 'success',
             summary: this.translate.instant(
-              item.taskType === 'VOUCHER' ? 'MY_TASKS.TOASTS.VOUCHER_APPROVED'
+              item.taskType === 'ADJUSTMENT' ? 'MY_TASKS.TOASTS.ADJUSTMENT_APPROVED'
+                : item.taskType === 'HEAD_REQUEST' ? 'MY_TASKS.TOASTS.HEAD_APPROVED'
+                : item.taskType === 'VOUCHER' ? 'MY_TASKS.TOASTS.VOUCHER_APPROVED'
                 : item.taskType === 'LOAN' ? 'MY_TASKS.TOASTS.APPROVED'
                 : 'MY_TASKS.TOASTS.KYC_VERIFIED'),
             detail,
@@ -550,6 +690,8 @@ export class MyTasksComponent implements OnInit, OnDestroy {
     if (!this.rejectTarget) return '';
     // A voucher has no person behind it — it is identified by its own
     // number, which is what the maker will see in the notification too.
+    if (this.rejectTarget.taskType === 'ADJUSTMENT') return this.rejectTarget.adjustmentNumber;
+    if (this.rejectTarget.taskType === 'HEAD_REQUEST') return this.rejectTarget.requestNumber;
     if (this.rejectTarget.taskType === 'VOUCHER') {
       const amount = Number(this.rejectTarget.totalAmount)
         .toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -572,15 +714,19 @@ export class MyTasksComponent implements OnInit, OnDestroy {
     }
     this.isActing = true;
     const t = this.rejectTarget;
-    const url = t.taskType === 'VOUCHER'
+    const url = t.taskType === 'ADJUSTMENT'
+      ? `/banks/${t.bankId}/ledger/adjustments/${t.id}/reject`
+      : t.taskType === 'VOUCHER'
       ? `/banks/${t.bankId}/ledger/voucher-requests/${t.id}/reject`
       : t.taskType === 'HEAD_REQUEST'
         ? `/banks/${t.bankId}/ledger/head-requests/${t.id}/reject`
         : t.taskType === 'LOAN'
           ? `/maker-checker/reject/${t.id}`
           : `/banks/${t.bankId}/branches/${t.branchId}/customers/${t.id}/reject-kyc`;
-    const rejectPosts = t.taskType === 'VOUCHER' || t.taskType === 'HEAD_REQUEST';
-    (rejectPosts ? this.http.post(url, { reason }) : this.http.patch(url, { reason }))
+    const rejectPosts = t.taskType === 'VOUCHER' || t.taskType === 'HEAD_REQUEST' || t.taskType === 'ADJUSTMENT';
+    // An adjustment's reason travels as its decision note.
+    const body = t.taskType === 'ADJUSTMENT' ? { note: reason } : { reason };
+    (rejectPosts ? this.http.post(url, body) : this.http.patch(url, body))
       .pipe(takeUntil(this.destroy$), finalize(() => { this.isActing = false; this.cdr.markForCheck(); }))
       .subscribe({
         next: (res: any) => {

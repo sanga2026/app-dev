@@ -19,10 +19,11 @@ import { CreateChatTeamDto, UpdateChatTeamDto } from './dto/chat-team.dto';
 import { SystemLoggingService } from '../system-logs/system-logging.service';
 
 /** A person shown in chat (contact list, member list, sender). */
-/** Platform desks bank staff can write to: support and billing. */
-const CHAT_PLATFORM_DESKS: UserRole[] = [UserRole.SUPPORT, UserRole.PLATFORM_BILLING];
-/** Bank people platform staff can start a chat with. */
-const BANK_LEADS: UserRole[] = [UserRole.BANK_ADMIN, UserRole.BRANCH_MANAGER];
+/** Platform people bank staff can write to: roles with chat.helpDesk. */
+const HELP_DESK_SQL = `u."roleId" IN (SELECT r.id FROM roles r WHERE (r.permissions->'chat'->>'helpDesk') = 'true')`;
+/** Bank people platform staff can start a chat with: roles with chat.platformContact. */
+const PLATFORM_CONTACT_SQL = `u."roleId" IN (SELECT r.id FROM roles r WHERE (r.permissions->'chat'->>'platformContact') = 'true')`;
+const chatFlag = (u: UserEntity, key: 'helpDesk' | 'platformContact') => (u.role?.permissions as any)?.chat?.[key] === true;
 
 export interface ChatPerson {
   id: string;
@@ -184,11 +185,11 @@ export class ChatService {
     if (!other.isActive || other.roleType === UserRole.CUSTOMER || other.id === me.id) return false;
     if (me.bankId) {
       if (other.bankId === me.bankId) return true;
-      return !other.bankId && CHAT_PLATFORM_DESKS.includes(other.roleType as UserRole);
+      return !other.bankId && chatFlag(other, 'helpDesk');
     }
     // Platform staff: colleagues, and the people who run a bank or branch
     // (for support and billing follow-ups). Never customers or other staff.
-    return !other.bankId || BANK_LEADS.includes(other.roleType as UserRole);
+    return !other.bankId || chatFlag(other, 'platformContact');
   }
 
   private async loadUsers(ids: string[]): Promise<UserEntity[]> {
@@ -295,16 +296,15 @@ export class ChatService {
     const group = query.group === 'BANK' || query.group === 'PLATFORM' ? query.group : null;
     if (user.bankId) {
       if (group === 'BANK') qb.andWhere('u."bankId" = :bankId', { bankId: user.bankId });
-      else if (group === 'PLATFORM') qb.andWhere('u."bankId" IS NULL AND u."roleType" IN (:...desks)', { desks: CHAT_PLATFORM_DESKS });
-      else qb.andWhere('(u."bankId" = :bankId OR (u."bankId" IS NULL AND u."roleType" IN (:...desks)))', { bankId: user.bankId, desks: CHAT_PLATFORM_DESKS });
+      else if (group === 'PLATFORM') qb.andWhere(`u."bankId" IS NULL AND ${HELP_DESK_SQL}`);
+      else qb.andWhere(`(u."bankId" = :bankId OR (u."bankId" IS NULL AND ${HELP_DESK_SQL}))`, { bankId: user.bankId });
     } else {
       // Platform: platform colleagues, plus bank staff already chatting with me.
       const partnerSql = `u.id IN (SELECT m2."userId" FROM chat_conversation_members m1
           JOIN chat_conversation_members m2 ON m2."conversationId" = m1."conversationId"
           WHERE m1."userId" = :me AND m2."userId" != :me)`;
       // ...and every bank admin and branch manager, for follow-ups.
-      const leadSql = `u."roleType" IN (:...leads)`;
-      qb.setParameter('leads', BANK_LEADS);
+      const leadSql = PLATFORM_CONTACT_SQL;
       if (group === 'PLATFORM') qb.andWhere('u."bankId" IS NULL');
       else if (group === 'BANK') qb.andWhere(`u."bankId" IS NOT NULL AND (${partnerSql} OR ${leadSql})`);
       else qb.andWhere(`(u."bankId" IS NULL OR ${partnerSql} OR ${leadSql})`);

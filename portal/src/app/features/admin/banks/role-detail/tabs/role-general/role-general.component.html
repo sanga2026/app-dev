@@ -1,54 +1,91 @@
 <form [formGroup]="roleForm" class="space-y-6 animate-fade-in-up">
 
-  <!-- Section header + actions -->
-  <div class="flex flex-col sm:flex-row sm:items-start justify-between gap-4 pb-4 border-b border-slate-100 dark:border-slate-800">
-    <div class="flex-1 min-w-0">
-      <ng-container *ngIf="!isEditing">
-        <h2 class="section-title">{{ role.name }}</h2>
-        <p *ngIf="role.description" class="text-sm text-slate-600 dark:text-slate-400 mt-2 leading-relaxed">{{ role.description }}</p>
-      </ng-container>
-      <ng-container *ngIf="isEditing">
-        <input formControlName="name" maxlength="100" class="!text-base !font-semibold w-full" />
-        <textarea formControlName="description" class="mt-3 w-full" rows="2"></textarea>
-      </ng-container>
-    </div>
-    <div class="flex items-center gap-2 shrink-0">
-      <!-- Delete: gated on roles:delete AND — for a system role template —
-           on being a genuine platform-tier operator with manageSystem, the
-           exact dual gate role.service.ts's remove() enforces (isSystemRole
-           needs manageSystem; a bankId-null template additionally needs
-           isPlatformOwner). A Bank/Branch admin has roles:delete for their
-           OWN custom roles (always bankId-scoped, never isSystemRole — that
-           invariant is airtight per the 2026-08-22 platform-roles-visibility
-           fix), so this only ever unlocks system-template deletion for the
-           platform tier, mirroring the Edit button's own system-role gate
-           below. In practice the backend's "N users assigned" guard still
-           blocks deleting a template real accounts depend on. -->
-      <ng-container *appHasPermission="['roles', 'delete']">
-        <app-button *ngIf="!isEditing && (!role.isSystemRole || (authService.hasPermission('roles', 'manageSystem') && authService.isPlatformOwner()))"
-                    variant="danger-light" icon="pi-trash" [label]="'ROLE_DETAIL.GENERAL.DELETE_ROLE' | translate"
-                    (onClick)="showDeleteModal = true"></app-button>
-      </ng-container>
+  <!-- Role summary + actions -->
+  <div class="rounded-2xl border border-slate-200 dark:border-slate-700 bg-gradient-to-br from-primary-50/70 via-white to-white dark:from-primary-900/20 dark:via-slate-900 dark:to-slate-900 p-5" data-testid="role-hero">
+    <div class="flex flex-col lg:flex-row lg:items-start justify-between gap-4">
+      <div class="flex items-start gap-4 flex-1 min-w-0">
+        <div class="w-12 h-12 rounded-2xl flex items-center justify-center shrink-0 shadow-sm"
+             [class.bg-purple-100]="!role.bankId" [class.dark:bg-purple-900/40]="!role.bankId"
+             [class.bg-primary-100]="!!role.bankId" [class.dark:bg-primary-900/40]="!!role.bankId">
+          <i class="pi text-lg" [class.pi-verified]="!role.bankId" [class.text-purple-600]="!role.bankId"
+             [class.pi-key]="!!role.bankId" [class.text-primary-600]="!!role.bankId"></i>
+        </div>
+        <div class="flex-1 min-w-0">
+          <ng-container *ngIf="!isEditing">
+            <div class="flex items-center gap-2 flex-wrap">
+              <h2 class="section-title !mb-0">{{ role.name }}</h2>
+              <span class="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-md"
+                    [class.bg-purple-100]="!role.bankId" [class.text-purple-700]="!role.bankId"
+                    [class.bg-blue-100]="!!role.bankId" [class.text-blue-700]="!!role.bankId">
+                {{ (role.bankId ? 'ROLES_MODULE.FILTERS.SCOPE_CUSTOM' : 'ROLES_MODULE.FILTERS.SCOPE_SYSTEM') | translate }}
+              </span>
+              <span class="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-md"
+                    [class.bg-emerald-100]="role.isActive" [class.text-emerald-700]="role.isActive"
+                    [class.bg-slate-100]="!role.isActive" [class.text-slate-500]="!role.isActive">
+                {{ (role.isActive ? 'COMMON.ACTIVE' : 'COMMON.INACTIVE') | translate }}
+              </span>
+            </div>
+            <p class="text-sm text-slate-600 dark:text-slate-400 mt-1.5 leading-relaxed">{{ role.description || ('ROLES_MODULE.CARD.NO_DESCRIPTION' | translate) }}</p>
+          </ng-container>
+          <ng-container *ngIf="isEditing">
+            <input formControlName="name" maxlength="100" class="!text-base !font-semibold w-full" />
+            <textarea formControlName="description" class="mt-3 w-full" rows="2"></textarea>
+          </ng-container>
+          <div class="flex flex-wrap gap-1.5 mt-3">
+            <span *ngFor="let t of traits" class="inline-flex items-center gap-1 text-[10px] font-semibold px-2 py-0.5 rounded-full bg-white/80 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300">
+              <i class="pi text-[9px]" [class.pi-globe]="t === 'PLATFORM'" [class.pi-star]="t === 'MANAGER'" [class.pi-sitemap]="t === 'BRANCH'"></i>
+              {{ 'ROLES_MODULE.TRAIT.' + t | translate }}
+            </span>
+          </div>
+        </div>
+      </div>
 
-      <!-- Edit / Save / Cancel: gated on roles:update AND — for a system role
-           template — on being a Platform Owner. A Bank/Branch admin has
-           roles:update for their OWN custom roles, but a system role
-           (isSystemRole) is a shared platform template; the backend rejects
-           any non-platform edit attempt outright (clone-on-write doesn't
-           apply here — the API just 403s), so showing an editable form for
-           it is a guaranteed dead-end. View-only + a nudge toward creating
-           a custom role instead is the honest UI for that case. -->
-      <ng-container *ngIf="authService.hasPermission('roles', 'update') && (!role.isSystemRole || authService.hasPermission('roles', 'manageSystem'))">
-        <app-button *ngIf="!isEditing" variant="primary" icon="pi-pencil" [label]="'PERMISSIONS.EDIT_ROLE' | translate" (onClick)="toggleEdit()"></app-button>
-        <app-button *ngIf="isEditing" variant="secondary" [label]="'COMMON.CANCEL' | translate" [disabled]="isSaving" (onClick)="toggleEdit()"></app-button>
-        <app-button *ngIf="isEditing" variant="success" icon="pi-check" [label]="'ROLE_DETAIL.GENERAL.SAVE_CHANGES' | translate" [loading]="isSaving" (onClick)="saveChanges()"></app-button>
-      </ng-container>
-      <p *ngIf="role.isSystemRole && !authService.hasPermission('roles', 'manageSystem') && !isEditing"
-         class="text-[11px] text-slate-400 flex items-center gap-1.5">
-        <i class="pi pi-lock text-[10px]"></i>
-        {{ 'ROLE_DETAIL.GENERAL.READ_ONLY_TEMPLATE_HINT' | translate }}
-      </p>
+      <div class="flex items-center gap-2 shrink-0 flex-wrap">
+        <ng-container *appHasPermission="['roles', 'create']">
+          <app-button *ngIf="!isEditing" variant="secondary" icon="pi-copy" [label]="'ROLES_MODULE.COPY.ACTION' | translate"
+                      (onClick)="showCopy = true"></app-button>
+        </ng-container>
+        <!-- Delete: needs roles.delete; a Standard role also needs manageSystem
+             at platform level (the API checks the same). A role still given to
+             users cannot be deleted — the button explains why. -->
+        <ng-container *appHasPermission="['roles', 'delete']">
+          <span *ngIf="!isEditing && canDelete" [pTooltip]="(role.usersCount ?? 0) > 0 ? ('ROLES_MODULE.CARD.DELETE_IN_USE' | translate: { count: role.usersCount }) : ''" tooltipPosition="bottom">
+            <app-button variant="danger-light" icon="pi-trash" [label]="'ROLE_DETAIL.GENERAL.DELETE_ROLE' | translate"
+                        [disabled]="(role.usersCount ?? 0) > 0" (onClick)="showDeleteModal = true"></app-button>
+          </span>
+        </ng-container>
+        <ng-container *ngIf="authService.hasPermission('roles', 'update') && (!role.isSystemRole || authService.hasPermission('roles', 'manageSystem'))">
+          <app-button *ngIf="!isEditing" variant="primary" icon="pi-pencil" [label]="'PERMISSIONS.EDIT_ROLE' | translate" (onClick)="toggleEdit()"></app-button>
+          <app-button *ngIf="isEditing" variant="secondary" [label]="'COMMON.CANCEL' | translate" [disabled]="isSaving" (onClick)="toggleEdit()"></app-button>
+          <app-button *ngIf="isEditing" variant="success" icon="pi-check" [label]="'ROLE_DETAIL.GENERAL.SAVE_CHANGES' | translate" [loading]="isSaving" (onClick)="saveChanges()"></app-button>
+        </ng-container>
+      </div>
     </div>
+
+    <!-- Stat tiles -->
+    <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 mt-5">
+      <div class="rounded-xl bg-white dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700 px-4 py-3">
+        <p class="text-[10px] font-semibold uppercase tracking-wider text-slate-400">{{ 'ROLES_MODULE.CARD.USERS' | translate }}</p>
+        <p class="text-xl font-bold text-slate-900 dark:text-white tabular-nums" data-testid="role-hero-users">{{ role.usersCount ?? 0 }}</p>
+      </div>
+      <div class="rounded-xl bg-white dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700 px-4 py-3">
+        <p class="text-[10px] font-semibold uppercase tracking-wider text-slate-400">{{ 'ROLES_MODULE.CARD.PERMISSIONS' | translate }}</p>
+        <p class="text-xl font-bold text-slate-900 dark:text-white tabular-nums">{{ tally.granted }}<span class="text-xs font-medium text-slate-400"> / {{ tally.total }}</span></p>
+        <div class="mt-1.5 h-1 rounded-full bg-slate-100 dark:bg-slate-700 overflow-hidden">
+          <div class="h-full rounded-full bg-primary-500 transition-all duration-700" [style.width.%]="tally.total ? (tally.granted * 100 / tally.total) : 0"></div>
+        </div>
+      </div>
+      <div class="rounded-xl bg-white dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700 px-4 py-3">
+        <p class="text-[10px] font-semibold uppercase tracking-wider text-slate-400">{{ 'ROLES_MODULE.CARD.MENU_ITEMS' | translate }}</p>
+        <p class="text-xl font-bold text-slate-900 dark:text-white tabular-nums">{{ menuOnCount }}<span class="text-xs font-medium text-slate-400"> / {{ navigationResources.length }}</span></p>
+      </div>
+    </div>
+
+    <p *ngIf="role.isSystemRole && !authService.hasPermission('roles', 'manageSystem') && !isEditing"
+       class="mt-3 text-[11px] text-slate-500 dark:text-slate-400 flex items-center gap-1.5">
+      <i class="pi pi-lock text-[10px]"></i>
+      {{ 'ROLE_DETAIL.GENERAL.READ_ONLY_TEMPLATE_HINT' | translate }}
+    </p>
   </div>
 
   <!-- Server-side error (e.g. duplicate name) — surfaced inline, not just as a toast -->
@@ -57,7 +94,10 @@
     <span>{{ serverError }}</span>
   </div>
 
-  <app-permission-matrix [permissionsGroup]="permissionsFormGroup" [mode]="isEditing ? 'edit' : 'view'"></app-permission-matrix>
+  <app-permission-matrix [permissionsGroup]="permissionsFormGroup" [mode]="isEditing ? 'edit' : 'view'"
+                         [scope]="matrixScope"></app-permission-matrix>
+
+  <app-role-copy-modal [(visible)]="showCopy" [role]="role"></app-role-copy-modal>
 
   <!-- Record Info -->
   <div *ngIf="!isEditing">

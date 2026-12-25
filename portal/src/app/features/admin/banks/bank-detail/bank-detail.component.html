@@ -20,7 +20,7 @@
       <!-- Undeploy action, only once the bank is live — platform-only, mirrors
            the backend's own TenantScope.isPlatformUser() gate on
            BanksController.undeploy(). -->
-      <ng-container *ngIf="deploymentStatus === 'ACTIVE' && isPlatformOwner()">
+      <ng-container *ngIf="deploymentStatus === 'ACTIVE' && isPlatformLevel()">
         <ng-container *appHasPermission="['banks', 'update']">
           <app-button [label]="'BANK_DETAIL.DEPLOY.UNDEPLOY_BTN' | translate" icon="pi-pause-circle" variant="secondary" size="sm"
                       customClass="shrink-0" (onClick)="requestUndeploy()"></app-button>
@@ -131,7 +131,7 @@
       <div class="flex-1 min-w-0">
         <p class="font-semibold text-slate-900 dark:text-white text-sm">{{ 'BANK_DETAIL.DEPLOY.BANNER_TITLE' | translate }}</p>
         <p class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-          {{ (isPlatformOwner() ? 'BANK_DETAIL.DEPLOY.BANNER_SUBTITLE_PLATFORM' : 'BANK_DETAIL.DEPLOY.BANNER_SUBTITLE_BANK_ADMIN') | translate }}
+          {{ (isPlatformLevel() ? 'BANK_DETAIL.DEPLOY.BANNER_SUBTITLE_PLATFORM' : 'BANK_DETAIL.DEPLOY.BANNER_SUBTITLE_BANK_ADMIN') | translate }}
         </p>
 
         <!-- Itemized checklist lives on the Bank Admin's own Dashboard now
@@ -155,7 +155,7 @@
           <!-- Deploy itself is platform-only (mirrors the backend gate on
                BanksController.deploy()) — a Bank Admin can still check
                readiness and fix every item above, just not flip the switch. -->
-          <ng-container *ngIf="isPlatformOwner()">
+          <ng-container *ngIf="isPlatformLevel()">
             <ng-container *appHasPermission="['banks', 'update']">
               <span [pTooltip]="deployChecklist && !deployReady ? ('BANK_DETAIL.DEPLOY.NOT_READY' | translate) : ''">
                 <app-button [label]="(isDeploying ? 'BANK_DETAIL.DEPLOY.DEPLOYING' : 'BANK_DETAIL.DEPLOY.DEPLOY_BTN') | translate"
@@ -165,7 +165,7 @@
               </span>
             </ng-container>
           </ng-container>
-          <p *ngIf="!isPlatformOwner()" class="text-xs text-slate-500 dark:text-slate-400 flex items-center gap-1.5">
+          <p *ngIf="!isPlatformLevel()" class="text-xs text-slate-500 dark:text-slate-400 flex items-center gap-1.5">
             <i class="pi pi-info-circle text-[11px]"></i>
             {{ 'BANK_DETAIL.DEPLOY.PLATFORM_ONLY_NOTE' | translate }}
           </p>
@@ -242,21 +242,6 @@
 
     <ng-container *ngIf="activeTab === 'lifecycle'">
       <app-bank-lifecycle class="block animate-fade-in-up" [bankId]="bank.id"></app-bank-lifecycle>
-    </ng-container>
-
-    <ng-container *ngIf="activeTab === 'transactions'">
-      <!-- Transactions coming soon placeholder -->
-      <div class="flex flex-col items-center justify-center py-20 gap-4 text-center">
-        <div class="w-16 h-16 rounded-2xl bg-slate-100 dark:bg-slate-800 flex items-center justify-center">
-          <i class="pi pi-sync text-2xl text-slate-400"></i>
-        </div>
-        <div>
-          <p class="font-bold text-slate-700 dark:text-slate-300 text-base">{{ 'BANK_DETAIL.TXN.PLACEHOLDER_TITLE' | translate }}</p>
-          <p class="text-sm text-slate-400 mt-1 max-w-sm">
-            {{ 'BANK_DETAIL.TXN.PLACEHOLDER_DESC' | translate }}
-          </p>
-          </div>
-        </div>
     </ng-container>
 
   </div>

@@ -29,7 +29,6 @@ const CATEGORIES = ['IDENTITY', 'ADDRESS', 'BUSINESS', 'INCOME'];
     HasPermissionDirective, LoadingSkeletonComponent, ConfirmModalComponent, RecordCountComponent,
     InfiniteScrollDirective, SearchSelectComponent, ButtonComponent, ModalShellComponent,
   ],
-  providers: [MessageService],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './master-data.component.html',
 })

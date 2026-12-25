@@ -1,3 +1,19 @@
-    <div class="w-full stagger space-y-2">
-      <app-bank-number-ranges class="block animate-fade-in-up"></app-bank-number-ranges>
+<div class="w-full space-y-4">
+  <ng-container *ngIf="isPlatform">
+    <app-bank-number-ranges class="block animate-fade-in-up"></app-bank-number-ranges>
+  </ng-container>
+
+  <ng-container *ngIf="!isPlatform">
+    <div class="card p-5 animate-fade-in-up">
+      <div *ngIf="!ownBranchId" class="flex flex-wrap items-center justify-between gap-3 pb-4 mb-4 border-b border-slate-100 dark:border-slate-800">
+        <div>
+          <h2 class="page-title">{{ 'NUMBER_RANGES.CARDS.PAGE_TITLE' | translate }}</h2>
+          <p class="page-subtitle">{{ 'NUMBER_RANGES.CARDS.PAGE_SUBTITLE' | translate }}</p>
+        </div>
+        <app-branch-filter [bankId]="bankId" [(selectedBranchId)]="pickedBranchId"
+                           placeholder="NUMBER_RANGES.CARDS.HEAD_OFFICE" data-testid="nr-branch-picker"></app-branch-filter>
+      </div>
+      <app-branch-number-ranges [bankId]="bankId" [branchId]="shownBranchId"></app-branch-number-ranges>
     </div>
+  </ng-container>
+</div>

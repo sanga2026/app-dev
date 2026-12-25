@@ -56,11 +56,10 @@
       <app-search-select [(ngModel)]="filterKind" [options]="kindFilterOptions"
                          [placeholder]="'GL_CATALOGUE.ALL_KINDS' | translate"></app-search-select>
     </div>
-    <label class="flex items-center gap-2 text-sm text-slate-500 cursor-pointer shrink-0">
-      <input type="checkbox" [(ngModel)]="showInactive"
-             class="rounded border-slate-300 text-primary-600 focus:ring-primary-500" />
-      {{ 'GL_CATALOGUE.SHOW_RETIRED' | translate }}
-    </label>
+    <div class="w-40">
+      <app-search-select [(ngModel)]="filterStatus" [options]="statusFilterOptions"
+                         [placeholder]="'GL_CATALOGUE.ALL_STATUSES' | translate"></app-search-select>
+    </div>
     <app-button *ngIf="hasFilters" [label]="'COMMON.ACTIONS.CLEAR_FILTERS' | translate"
                 icon="pi-filter-slash" variant="ghost" size="sm" customClass="shrink-0"
                 (onClick)="clearFilters()"></app-button>

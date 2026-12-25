@@ -1875,9 +1875,12 @@ export class BankSubscriptionService {
       operation: 'BranchSubscriptionService.offer', bankId, branchId,
     } as any).catch(() => undefined);
     try {
+      // Whoever may see this bill: head office, and this branch's own people.
       const people = await this.userRepo.createQueryBuilder('u')
+        .innerJoin('u.role', 'r')
         .where('u.bankId = :bankId', { bankId }).andWhere('u.isActive = true')
-        .andWhere(`(u.branchId IS NULL AND u.roleType = 'BANK_ADMIN') OR (u.branchId = :branchId AND u.roleType = 'BRANCH_MANAGER')`, { branchId })
+        .andWhere(`(r.permissions->'billing'->>'read') = 'true'`)
+        .andWhere(`(u.branchId IS NULL OR u.branchId = :branchId)`, { branchId })
         .getMany();
       for (const u of people) {
         if (u.id === actorId) continue;

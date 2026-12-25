@@ -47,7 +47,6 @@ import { enumSelectOptions } from '../../../../../../shared/utils/select-options
     HasPermissionDirective, EmptyStateComponent, LoadingSkeletonComponent, BankFilterComponent, RecordCountComponent,
     MultiTrendChartComponent, InfiniteScrollDirective, SearchSelectComponent, ButtonComponent,
     ],
-  providers: [MessageService],
   templateUrl: './bank-account-products.component.html',
 })
 export class BankAccountProductsComponent implements OnInit, OnDestroy, OnChanges {
@@ -293,6 +292,14 @@ export class BankAccountProductsComponent implements OnInit, OnDestroy, OnChange
   }
   setCurrentAccountToggle(isCurrent: boolean) {
     this.selectType(isCurrent ? 'CURRENT' : 'SAVINGS');
+  }
+  /** Pigmy = a savings account the member pays into daily (₹10, ₹100…),
+   *  collected at their door by a branch agent with the Pigmy mobile app. */
+  get isPigmyToggle(): boolean {
+    return this.form.get('accountType')?.value === 'PIGMY';
+  }
+  setPigmyToggle(isPigmy: boolean) {
+    this.selectType(isPigmy ? 'PIGMY' : 'SAVINGS');
   }
   get isLoanAgainstDepositToggle(): boolean {
     return this.form.get('accountType')?.value === 'LOAN_AGAINST_DEPOSIT';

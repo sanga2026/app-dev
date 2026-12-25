@@ -12,7 +12,7 @@ import {
   CodedConflictException,
 } from '../../common/utils/coded-exception.util';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository, DataSource } from 'typeorm';
+import { Repository, DataSource, IsNull } from 'typeorm';
 import { runInTransaction } from 'typeorm-transactional';
 import { NumberRangeEntity } from './entities/number-range.entity';
 import { BanksService } from '../banks/banks.service';
@@ -23,6 +23,10 @@ import { codedMessage } from '../../common/utils/coded-message.util';
 import { CreateNumberRangeDto } from './dto/create-number-range.dto';
 import { UpdateNumberRangeDto } from './dto/update-number-range.dto';
 import { SystemLoggingService } from '../system-logs/system-logging.service';
+import {
+  NumberSeriesService, YEARLY_TYPES, HEAD_OFFICE_TYPES, seriesKind, formatSeriesNumber, financialYearOf,
+} from './number-series.service';
+import { CodedForbiddenException } from '../../common/utils/coded-exception.util';
 
 @Injectable()
 export class NumberRangeService {
@@ -144,7 +148,7 @@ export class NumberRangeService {
    * re-attempts getNextNumber() right after calling this. */
   async ensureAccountTypeSequence(bankId: string, accountType: string): Promise<void> {
     const type = `ACCOUNT_${accountType}`;
-    const existing = await this.nrRepo.findOne({ where: { bankId, type } });
+    const existing = await this.nrRepo.findOne({ where: { bankId, type, branchId: IsNull() } });
     if (existing) return;
 
     const prefix = this.DEFAULT_ACCOUNT_TYPE_PREFIXES[accountType] || 'AC';
@@ -195,6 +199,7 @@ export class NumberRangeService {
     @Inject(forwardRef(() => BanksService))
     private readonly banksService: BanksService,
     private readonly systemLogging: SystemLoggingService,
+    private readonly series: NumberSeriesService,
   ) {}
 
   /**
@@ -325,12 +330,15 @@ export class NumberRangeService {
     }
 
     const existing = await this.nrRepo.find({
-      where: { bankId: bank.id },
+      where: { bankId: bank.id, branchId: IsNull() },
       select: { type: true },
     });
     const existingTypes = new Set(existing.map((e) => e.type));
+    // Head office only makes its own series (branch codes). Customers,
+    // accounts, loans and ledger numbers belong to each branch and are made
+    // at branch onboarding (setupBranch) — or the first time they are used.
     const toCreate = this.DEFAULT_CORE_SEQUENCES.filter(
-      (d) => !existingTypes.has(d.type),
+      (d) => HEAD_OFFICE_TYPES.includes(d.type) && !existingTypes.has(d.type),
     );
 
     const created: string[] = [];
@@ -380,7 +388,19 @@ export class NumberRangeService {
    * GET NEXT NUMBER: Atomic sequence generator
    * Logic: Gracefully handles missing prefixes and metadata separators.
    */
-  async getNextNumber(bankIdentifier: string, type: string): Promise<string> {
+  async getNextNumber(
+    bankIdentifier: string,
+    type: string,
+    scope?: { branchId?: string | null; date?: string | Date | null },
+  ): Promise<string> {
+    // Branch numbers (and head office's yearly ledger numbers) come from the
+    // branch series; only head-office kinds and branch-less callers use the
+    // bank-wide rows below.
+    const upper = (type || '').toUpperCase().trim();
+    if (bankIdentifier && (scope?.branchId || YEARLY_TYPES.has(upper)) && seriesKind(upper)) {
+      const bank = /^[0-9a-f-]{36}$/i.test(bankIdentifier) ? { id: bankIdentifier } : (await this.banksService.findOne(bankIdentifier)).data;
+      return this.series.next(bank.id, upper, { branchId: scope?.branchId ?? null, date: scope?.date ?? null });
+    }
     try {
       // 🛡️ 1. Validation: Prevent 'null' from entering the flow
       if (!bankIdentifier || bankIdentifier === 'null') {
@@ -414,7 +434,7 @@ export class NumberRangeService {
 
         // 4. Fetch Range with Pessimistic Lock (Prevents double-counting)
         const range = await manager.findOne(NumberRangeEntity, {
-          where: { bankId: bank.id, type: normalizedType, isActive: true },
+          where: { bankId: bank.id, type: normalizedType, isActive: true, branchId: IsNull() },
           lock: { mode: 'pessimistic_write' },
         });
 
@@ -529,6 +549,11 @@ export class NumberRangeService {
           isExhausted: true,
           metadata: true,
           bankId: true,
+          branchId: true,
+          showBranch: true,
+          showYear: true,
+          resetEachYear: true,
+          lastYear: true,
           createdAt: true,
           updatedAt: true,
           // Select specific fields for the updater. id/roleType required by
@@ -623,6 +648,57 @@ export class NumberRangeService {
       if (!range) {
         throw new CodedNotFoundException('NUMBER_RANGES.NOT_FOUND', 'Sequence not found.', { id: rangeId });
       }
+      this.assertCanEdit(user, range);
+
+      // "Next number" is what people think in; it may only move forward, so
+      // a number already handed out is never handed out again.
+      const year = financialYearOf();
+      const counters: Record<string, number> = { ...((range.metadata as any)?.years ?? {}) };
+      const liveCurrent = range.resetEachYear ? (counters[year] ?? (range.lastYear === year ? range.currentNumber : range.startNumber - 1)) : range.currentNumber;
+      if (dto.nextNumber !== undefined) {
+        if (dto.nextNumber <= liveCurrent) {
+          throw new CodedBadRequestException(
+            'NUMBER_RANGES.NEXT_TOO_LOW',
+            `The next number must be higher than the last one issued (${liveCurrent}).`,
+            { last: liveCurrent },
+          );
+        }
+        if (range.resetEachYear) {
+          counters[year] = dto.nextNumber - 1;
+          range.metadata = { ...(range.metadata ?? {}), years: counters } as any;
+          range.lastYear = Math.max(range.lastYear ?? year, year);
+          if (range.lastYear === year) range.currentNumber = dto.nextNumber - 1;
+        } else {
+          range.currentNumber = dto.nextNumber - 1;
+        }
+      }
+      if (dto.endNumber !== undefined && dto.endNumber <= (dto.nextNumber !== undefined ? dto.nextNumber - 1 : liveCurrent)) {
+        throw new CodedBadRequestException(
+          'NUMBER_RANGES.END_TOO_LOW',
+          'The last number must be higher than the numbers already issued.',
+        );
+      }
+      if (dto.prefix !== undefined) dto.prefix = dto.prefix.toUpperCase().trim();
+      if (dto.prefix !== undefined && dto.prefix && !/^[A-Z0-9]{1,10}$/.test(dto.prefix)) {
+        throw new CodedBadRequestException('NUMBER_RANGES.PREFIX_LETTERS', 'Use only letters and digits in the prefix.');
+      }
+      if (dto.separator !== undefined && !/^[-/._]?$/.test(dto.separator)) {
+        throw new CodedBadRequestException('NUMBER_RANGES.SEPARATOR_INVALID', 'The separator can be -, /, . or _ (or none).');
+      }
+      await this.assertStaysUnique(range, {
+        prefix: dto.prefix !== undefined ? dto.prefix : range.prefix ?? '',
+        showBranch: dto.showBranch !== undefined ? dto.showBranch : range.showBranch,
+      });
+      if (dto.showBranch !== undefined) range.showBranch = dto.showBranch;
+      if (dto.showYear !== undefined) range.showYear = dto.showYear;
+      if (dto.resetEachYear !== undefined && dto.resetEachYear !== range.resetEachYear) {
+        // Switching yearly counting on starts this year's count where it is.
+        if (dto.resetEachYear) {
+          range.lastYear = year;
+          range.metadata = { ...(range.metadata ?? {}), years: { ...counters, [year]: range.currentNumber } } as any;
+        }
+        range.resetEachYear = dto.resetEachYear;
+      }
 
       if (
         dto.currentNumber !== undefined &&
@@ -648,7 +724,7 @@ export class NumberRangeService {
 
       // Merge metadata safely to prevent overwriting other keys
       const updatedMetadata = dto.metadata
-        ? { ...(range.metadata || {}), ...dto.metadata }
+        ? { ...(dto.metadata || {}), ...(range.metadata || {}) }
         : range.metadata;
 
       // 🛡️ Field whitelist: UpdateNumberRangeDto deliberately never declares
@@ -691,6 +767,7 @@ export class NumberRangeService {
       // 1. Reuse findOne for existence and permission checks
       const result = await this.findOne(id, user);
       const range = result.data;
+      this.assertCanEdit(user, range as NumberRangeEntity);
 
       // 2. Update state
       range.isActive = isActive;
@@ -819,4 +896,135 @@ export class NumberRangeService {
       );
     }
   }
+
+  /** Branch users change only their own branch's series; head office
+   *  changes any branch's and its own; the platform only with a grant. */
+  private assertCanEdit(user: UserEntity, range: NumberRangeEntity) {
+    TenantScope.assertBankAccess(user, range.bankId, 'this number range');
+    if (TenantScope.isPlatformUser(user)) return;
+    if (user.branchId && range.branchId !== user.branchId) {
+      throw new CodedForbiddenException(
+        'NUMBER_RANGES.OTHER_BRANCH',
+        "You can change only your own branch's number ranges.",
+      );
+    }
+  }
+
+  /** Numbers must stay unique across the bank. A branch series without the
+   *  branch code in it needs a prefix no other series of that kind uses. */
+  private async assertStaysUnique(range: NumberRangeEntity, next: { prefix: string; showBranch: boolean }) {
+    if (!range.branchId || next.showBranch) return;
+    const clash = await this.nrRepo.find({ where: { bankId: range.bankId, type: range.type } });
+    const other = clash.find(r => r.id !== range.id && (r.prefix ?? '').toUpperCase() === next.prefix.toUpperCase()
+      && !(r.branchId && r.showBranch));
+    if (other) {
+      throw new CodedBadRequestException(
+        'NUMBER_RANGES.PREFIX_CLASH',
+        'Another branch uses the same prefix for this kind of number. Keep the branch code in the number, or choose a different prefix.',
+      );
+    }
+  }
+
+  // ── Branch number ranges ────────────────────────────────────────────────
+
+  /** Which branch a request is about: branch users always their own; head
+   *  office any branch of its bank (checked); platform with a support grant. */
+  private async resolveBranch(user: UserEntity, bankId: string, branchId: string) {
+    const rows = await this.dataSource.query(
+      `SELECT id, "bankId", name, "branchCode" FROM branches WHERE id = $1 AND deleted_at IS NULL`, [branchId],
+    );
+    const b = rows[0];
+    if (!b || b.bankId !== bankId) {
+      throw new CodedNotFoundException('NUMBER_RANGES.BRANCH_NOT_FOUND', 'That branch was not found in this bank.');
+    }
+    TenantScope.assertBranchAccess(user, bankId, branchId, "this branch's number ranges");
+    return b as { id: string; bankId: string; name: string; branchCode: string | null };
+  }
+
+  /** One card: the series plus what it has issued and will issue next. */
+  private async describe(r: NumberRangeEntity, branchPart: string | null) {
+    const year = financialYearOf();
+    const counters: Record<string, number> = (r.metadata as any)?.years ?? {};
+    const current = r.resetEachYear ? (counters[year] ?? (r.lastYear === year ? r.currentNumber : r.startNumber - 1)) : r.currentNumber;
+    const issuedSome = current >= r.startNumber;
+    const shownYear = r.showYear ? year : null;
+    const capacity = Math.max(1, r.endNumber - r.startNumber + 1);
+    return {
+      id: r.id, type: r.type, branchId: r.branchId, prefix: r.prefix, separator: r.separator,
+      padding: r.padding, startNumber: r.startNumber, endNumber: r.endNumber, currentNumber: current,
+      showBranch: r.showBranch, showYear: r.showYear, resetEachYear: r.resetEachYear,
+      isActive: r.isActive, isExhausted: r.isExhausted, updatedAt: r.updatedAt,
+      branchPart,
+      lastIssued: issuedSome ? formatSeriesNumber(r, current, branchPart, shownYear) : null,
+      next: current + 1 <= r.endNumber ? formatSeriesNumber(r, current + 1, branchPart, shownYear) : null,
+      issued: Math.max(0, current - r.startNumber + 1),
+      left: Math.max(0, r.endNumber - current),
+      usedShare: Math.min(1, Math.max(0, (current - r.startNumber + 1) / capacity)),
+      year: r.resetEachYear ? year : null,
+    };
+  }
+
+  /** A branch's series (cards) and the kinds it is still missing. */
+  async listForBranch(user: UserEntity, requestedBankId: string | undefined, branchId: string) {
+    const bankId = TenantScope.resolveBankScope(user, requestedBankId ?? user.bankId);
+    if (!bankId) throw new CodedBadRequestException('NUMBER_RANGES.BANK_ID_REQUIRED', 'Target Bank ID is required.');
+    const branch = await this.resolveBranch(user, bankId, branchId);
+    const rows = await this.nrRepo.find({ where: { bankId, branchId: branch.id } });
+    const part = await this.series.branchCodePart(this.dataSource.manager, branch.id);
+    const kinds = await this.series.kindsForBranch(this.dataSource.manager, bankId);
+    const order = new Map(kinds.map((k, i) => [k.type, i]));
+    rows.sort((a, b) => (order.get(a.type) ?? 999) - (order.get(b.type) ?? 999) || a.type.localeCompare(b.type));
+    const missing = kinds.map(k => k.type).filter(t => !rows.some(r => r.type === t));
+    return {
+      success: true,
+      data: {
+        branch: { id: branch.id, name: branch.name, branchCode: branch.branchCode, part },
+        ranges: await Promise.all(rows.map(r => this.describe(r, part))),
+        missing,
+      },
+    };
+  }
+
+  /** Head office's own series: branch codes and head-office ledger numbers. */
+  async listForHeadOffice(user: UserEntity, requestedBankId?: string) {
+    const bankId = TenantScope.resolveBankScope(user, requestedBankId ?? user.bankId);
+    if (!bankId) throw new CodedBadRequestException('NUMBER_RANGES.BANK_ID_REQUIRED', 'Target Bank ID is required.');
+    if (user.branchId && !TenantScope.isPlatformUser(user)) {
+      throw new CodedForbiddenException('NUMBER_RANGES.HEAD_OFFICE_ONLY', "Head office's number ranges are managed by head office.");
+    }
+    const rows = await this.nrRepo.find({ where: { bankId, branchId: IsNull() } });
+    const keep = rows.filter(r => HEAD_OFFICE_TYPES.includes(r.type) || YEARLY_TYPES.has(r.type));
+    const missing = HEAD_OFFICE_TYPES.filter(t => !rows.some(r => r.type === t));
+    return { success: true, data: { ranges: await Promise.all(keep.map(r => this.describe(r, null))), missing } };
+  }
+
+  /** Makes every missing series of a branch in one go (branch onboarding,
+   *  or the "Create missing" button). */
+  async setupBranchRanges(user: UserEntity, requestedBankId: string | undefined, branchId: string) {
+    const bankId = TenantScope.resolveBankScope(user, requestedBankId ?? user.bankId);
+    if (!bankId) throw new CodedBadRequestException('NUMBER_RANGES.BANK_ID_REQUIRED', 'Target Bank ID is required.');
+    await this.resolveBranch(user, bankId, branchId);
+    const made = await this.series.setupBranch(bankId, branchId, user.id);
+    return {
+      success: true,
+      ...(made.length
+        ? codedMessage('NUMBER_RANGES.BRANCH_SET_UP', `${made.length} number series created for this branch.`, { count: made.length })
+        : codedMessage('NUMBER_RANGES.BRANCH_ALREADY_SET_UP', 'This branch already has all its number series.')),
+      data: { created: made },
+    };
+  }
+
+  /** What the next number will look like, without using it up. */
+  async previewNext(user: UserEntity, requestedBankId: string | undefined, type: string, branchId?: string) {
+    const bankId = TenantScope.resolveBankScope(user, requestedBankId ?? user.bankId);
+    if (!bankId) throw new CodedBadRequestException('NUMBER_RANGES.BANK_ID_REQUIRED', 'Target Bank ID is required.');
+    const t = (type || '').toUpperCase().trim();
+    if (branchId) await this.resolveBranch(user, bankId, branchId);
+    const row = await this.nrRepo.findOne({ where: branchId ? { bankId, branchId, type: t } : { bankId, branchId: IsNull(), type: t } });
+    if (!row) return { success: true, data: { type: t, next: null } };
+    const part = branchId ? await this.series.branchCodePart(this.dataSource.manager, branchId) : null;
+    const d = await this.describe(row, part);
+    return { success: true, data: { type: t, next: d.next, lastIssued: d.lastIssued } };
+  }
 }
+

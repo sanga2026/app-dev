@@ -630,7 +630,7 @@ export class BanksController {
 
   @Get(':id/subscription')
   @PlatformMoney('read')
-  @RequirePermissions('banks', 'read')
+  @RequirePermissions('billing', 'read')
   @ApiOperation({
     summary:
       "View a bank's current subscription plan, live usage, and calculated monthly charge",
@@ -705,7 +705,7 @@ export class BanksController {
 
   @Get(':id/subscription/plans')
   @PlatformMoney('read')
-  @RequirePermissions('banks', 'read')
+  @RequirePermissions('billing', 'read')
   @ApiOperation({ summary: 'Plans this bank can choose from, with features and prices per billing frequency' })
   async plansForBank(@Param('id', ParseUUIDPipe) id: string, @CurrentUser() user: UserEntity) {
     const bankId = TenantScope.resolveBankScope(user, id);
@@ -715,7 +715,7 @@ export class BanksController {
 
   @Get(':id/subscription/switch-preview')
   @PlatformMoney('read')
-  @RequirePermissions('banks', 'read')
+  @RequirePermissions('billing', 'read')
   @ApiOperation({ summary: 'What a plan change would mean: the part-period bill, the start date, features gained or lost' })
   async previewSwitch(
     @Param('id', ParseUUIDPipe) id: string,
@@ -796,7 +796,7 @@ export class BanksController {
 
   @Get(':id/subscription/bills')
   @PlatformMoney('read')
-  @RequirePermissions('banks', 'read')
+  @RequirePermissions('billing', 'read')
   @ApiOperation({ summary: "A bank's bills: each billing period, what it cost, what's paid and what's outstanding" })
   async listBills(
     @Param('id', ParseUUIDPipe) id: string,
@@ -818,7 +818,7 @@ export class BanksController {
 
   @Get(':id/subscription/payments')
   @PlatformMoney('read')
-  @RequirePermissions('banks', 'read')
+  @RequirePermissions('billing', 'read')
   @ApiOperation({ summary: "View a bank's payment history" })
   async listPayments(
     @Param('id', ParseUUIDPipe) id: string,
@@ -855,7 +855,7 @@ export class BanksController {
    */
   @Get(':id/subscription/usage-breakdown')
   @PlatformMoney('read')
-  @RequirePermissions('banks', 'read')
+  @RequirePermissions('billing', 'read')
   @ApiOperation({
     summary:
       "View this month's API usage broken down by feature (resource) and operation",
@@ -888,7 +888,7 @@ export class BanksController {
    */
   @Get(':id/subscription/usage-by-branch')
   @PlatformMoney('read')
-  @RequirePermissions('banks', 'read')
+  @RequirePermissions('billing', 'read')
   @ApiOperation({
     summary:
       "View this month's API usage grouped by branch (bank/platform staff only)",
@@ -922,7 +922,7 @@ export class BanksController {
    */
   @Get(':id/subscription/billing-progress')
   @PlatformMoney('read')
-  @RequirePermissions('banks', 'read')
+  @RequirePermissions('billing', 'read')
   @ApiOperation({
     summary:
       "View how much of this cycle's bill has accrued so far vs. the projected total",
@@ -946,7 +946,7 @@ export class BanksController {
    * bills, reminder and suspension dates. Same access as billing-progress. */
   @Get(':id/subscription/payment-status')
   @PlatformMoney('read')
-  @RequirePermissions('banks', 'read')
+  @RequirePermissions('billing', 'read')
   @ApiOperation({ summary: 'View the current bill, its due date and anything still unpaid' })
   async getPaymentStatus(
     @Param('id', ParseUUIDPipe) id: string,
@@ -969,7 +969,7 @@ export class BanksController {
    */
   @Get(':id/subscription/usage-trend')
   @PlatformMoney('read')
-  @RequirePermissions('banks', 'read')
+  @RequirePermissions('billing', 'read')
   @ApiOperation({
     summary:
       'View daily API call volume (Reads/Writes/Workflow) over a recent window',

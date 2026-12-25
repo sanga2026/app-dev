@@ -570,13 +570,14 @@
               <app-account-nominees-input class="block mt-4" [formArray]="accountNomineesArray"
                                           [mandatory]="isNomineeRequired"></app-account-nominees-input>
 
-              <!-- Pigmy only: who calls on this depositor. Optional, because a
-                   member may pay in at the counter instead - a pigmy account
-                   with no agent simply costs the society nothing to collect. -->
-              <div class="form-group" *ngIf="isPigmyProduct">
-                <label>{{ 'ACCOUNTS.COLLECTING_AGENT' | translate }}</label>
-                <app-search-select formControlName="agentUserId" [options]="agentOptions"
+              <!-- Pigmy only: who calls on this depositor. Required: only
+                   staff ticked as pigmy collectors at this branch are listed
+                   (first 10, type to find the rest). -->
+              <div class="form-group" *ngIf="isPigmyProduct" data-testid="open-agent-field">
+                <label>{{ 'ACCOUNTS.COLLECTING_AGENT' | translate }} <span class="text-red-500">*</span></label>
+                <app-search-select formControlName="agentUserId" [options]="agentOptions" [maxSuggestions]="10"
                                    [placeholder]="'ACCOUNTS.COLLECTING_AGENT_PH' | translate"></app-search-select>
+                <p *ngIf="isInvalid('agentUserId')" class="text-xs text-red-500 mt-1">{{ 'ACCOUNTS.COLLECTING_AGENT_REQUIRED' | translate }}</p>
                 <p class="text-[11px] text-slate-400 mt-1">{{ 'ACCOUNTS.COLLECTING_AGENT_HINT' | translate }}</p>
               </div>
               <p *ngIf="!isNomineeRequired && accountNomineesArray.length === 0" class="text-[11px] text-amber-600 dark:text-amber-400 flex items-center gap-1">
@@ -617,6 +618,16 @@
                   <input type="number" formControlName="overdraftLimit" min="0" style="padding-left:1.8rem!important" />
                 </div>
               </div>
+            </div>
+
+            <!-- Pigmy only: move the member to another agent. The account's
+                 change history keeps who it was before. -->
+            <div class="form-group" *ngIf="editing.accountType === 'PIGMY'">
+              <label>{{ 'ACCOUNTS.COLLECTING_AGENT' | translate }} <span class="text-red-500">*</span></label>
+              <app-search-select formControlName="agentUserId" [options]="agentOptions" [maxSuggestions]="10"
+                                 [placeholder]="'ACCOUNTS.COLLECTING_AGENT_PH' | translate"></app-search-select>
+              <p *ngIf="isInvalid('agentUserId')" class="text-xs text-red-500 mt-1">{{ 'ACCOUNTS.COLLECTING_AGENT_REQUIRED' | translate }}</p>
+              <p class="text-[11px] text-slate-400 mt-1">{{ 'ACCOUNTS.COLLECTING_AGENT_EDIT_HINT' | translate }}</p>
             </div>
 
             <!-- Nominees are NOT edited here — they live in their own
@@ -698,15 +709,15 @@
            save errors, because the funds panel that carries the same figures
            sits far down a long scrolling form — a clerk filling in guarantors
            never sees it, and only finds out at approval that the answer was
-           always going to be no. The application is still allowed: it records
-           what a member asked for, and approval and disbursement both refuse
-           until the branch is funded. -->
+           always going to be no. The application is refused until the branch
+           has the money free to lend (cash plus bank, less loan money still
+           waiting in customers' savings), so Submit is disabled too. -->
       <div *ngIf="showApplyLoanDialog && loanFundsShort" modal-error
            class="flex items-start gap-2.5 rounded-xl border border-amber-300 dark:border-amber-900/50 bg-amber-50 dark:bg-amber-900/20 px-4 py-3">
         <i class="pi pi-exclamation-triangle text-amber-500 mt-0.5"></i>
         <p class="text-sm text-amber-800 dark:text-amber-300 flex-1">
           {{ 'LOAN_APPLICATION.FUNDS_SHORT_BANNER' | translate: {
-               available: (loanFunds?.total | number:'1.2-2'),
+               available: ((loanFunds?.free ?? loanFunds?.total) | number:'1.2-2'),
                requested: (loanForm.get('requestedAmount')?.value | number:'1.2-2')
              } }}
         </p>
@@ -999,7 +1010,7 @@
       <ng-container modal-footer *ngIf="showApplyLoanDialog">
         <app-button type="button" [label]="'LOAN_APPLICATION.CANCEL_BTN' | translate" variant="secondary" customClass="w-full sm:w-auto" [disabled]="isApplyingLoan" (onClick)="showApplyLoanDialog = false"></app-button>
         <app-button icon="pi-check" [label]="(isApplyingLoan ? 'LOAN_APPLICATION.SUBMITTING' : 'LOAN_APPLICATION.SUBMIT_BTN') | translate"
-                    variant="primary" customClass="w-full sm:w-auto" [loading]="isApplyingLoan" [disabled]="isApplyingLoan" (onClick)="submitLoanApplication()"></app-button>
+                    variant="primary" customClass="w-full sm:w-auto" [loading]="isApplyingLoan" [disabled]="isApplyingLoan || loanFundsShort" (onClick)="submitLoanApplication()"></app-button>
       </ng-container>
     </app-modal-shell>
 

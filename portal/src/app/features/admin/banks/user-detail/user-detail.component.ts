@@ -45,7 +45,6 @@ export class UserDetailComponent implements OnInit, OnDestroy {
   public bankId!: string;
   public branchId!: string;
   public userId!: string;
-  public branchName = 'Branch Details';
   public user: any = null;
   public isLoading: boolean = true;
   public activeTab: string = 'general';
@@ -80,7 +79,6 @@ export class UserDetailComponent implements OnInit, OnDestroy {
   ];
 
   ngOnInit() {
-    this.branchName = this.translate.instant('USER_DETAIL.DEFAULT_BRANCH_NAME');
     this.viewerIsBranchScoped = !!this.authService.getUserProfile()?.branchId;
 
     // 🚀 BULLETPROOF ROUTE PARAMETER EXTRACTOR
@@ -103,11 +101,6 @@ export class UserDetailComponent implements OnInit, OnDestroy {
       this.fetchUserDetails();
     } else {
       this.isLoading = false;
-    }
-
-    // 🚀 ONLY Fetch Branch Name if we are in a branch context!
-    if (this.branchId) {
-      this.fetchBranchName();
     }
   }
 
@@ -148,18 +141,6 @@ export class UserDetailComponent implements OnInit, OnDestroy {
             this.router.navigate(['/users']);
           }
         },
-      });
-  }
-
-  // 🚀 FETCH THE BRANCH NAME FOR THE BREADCRUMB
-  public fetchBranchName() {
-    this.http.get<any>(`/banks/${this.bankId}/branches/${this.branchId}`)
-      .pipe(takeUntil(this.destroy$))
-      .subscribe({
-        next: (res) => {
-          this.branchName = res.data?.name || res?.name || this.translate.instant('USER_DETAIL.DEFAULT_BRANCH_NAME');
-          this.cdr.markForCheck();
-        }
       });
   }
 

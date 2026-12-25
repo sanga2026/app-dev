@@ -277,6 +277,7 @@ export class MakerCheckerService {
               customerNo = await this.nrService.getNextNumber(
                 dto.bankId,
                 'CUSTOMER',
+                { branchId: dto.branchId },
               );
             } catch {
               customerNo = `CUS-${Date.now()}`;
@@ -300,6 +301,7 @@ export class MakerCheckerService {
               walletAccountNumber = await this.nrService.getNextNumber(
                 dto.bankId,
                 'SAVINGS',
+                { branchId: dto.branchId },
               );
             } catch {
               walletAccountNumber = `SA-${Date.now()}-${Math.floor(1000 + Math.random() * 9000)}`;
@@ -438,6 +440,16 @@ export class MakerCheckerService {
               { max: product.maxLoanAmount },
             );
           }
+          // Raising an application the branch cannot pay out only parks the
+          // problem until approval or payout; stop it here, with the figures.
+          await this.assertBranchCanFund(
+            manager,
+            dto.bankId,
+            dto.branchId,
+            requestedAmountForGate,
+            'APPLY',
+          );
+
           const requestedTermForGate = dto.termInMonths ?? dto.tenureMonths;
           if (requestedTermForGate != null) {
             if (
@@ -524,7 +536,7 @@ export class MakerCheckerService {
         // blocks loan initiation.
         let loanNumber: string;
         try {
-          loanNumber = await this.nrService.getNextNumber(dto.bankId, 'LOAN');
+          loanNumber = await this.nrService.getNextNumber(dto.bankId, 'LOAN', { branchId: dto.branchId });
         } catch {
           loanNumber = `LN${Date.now()}`;
         }
@@ -820,7 +832,7 @@ export class MakerCheckerService {
     const held = waiting > 0.005
       ? `this branch holds ₹${funds.total.toFixed(2)} `
         + `(₹${funds.cash.toFixed(2)} cash, ₹${funds.bank.toFixed(2)} at bank), and ₹${waiting.toFixed(2)} `
-        + `of loan money paid into members' savings is still waiting to be withdrawn, so only `
+        + `of loan money paid into customers' savings is still waiting to be withdrawn, so only `
         + `₹${Math.max(0, free).toFixed(2)} is free to lend, which is less than the ₹${amount.toFixed(2)} `
       : `this branch holds ₹${funds.total.toFixed(2)} `
         + `(₹${funds.cash.toFixed(2)} cash, ₹${funds.bank.toFixed(2)} at bank), `
@@ -1961,6 +1973,7 @@ export class MakerCheckerService {
           loanAccountNumber = await this.nrService.getNextNumber(
             loan.bankId,
             'LOAN_ACCOUNT',
+            { branchId: loan.branchId },
           );
         } catch {
           loanAccountNumber = `LN-${Date.now()}`;
@@ -2655,6 +2668,7 @@ export class MakerCheckerService {
           borrowerName: account.accountNumber,
           principalPaid,
           interestPaid,
+          channel: (body?.channel as string) ?? TransactionChannel.BRANCH,
           userId: requester.id,
         },
         manager,
@@ -3131,6 +3145,7 @@ export class MakerCheckerService {
             principalPaid,
             interestPaid,
             foreclosureCharge,
+            channel: (body?.channel as string) ?? TransactionChannel.BRANCH,
             roundingIncome:
               settlementRounding && hasRoundingDifference(settlementRounding)
                 ? Math.max(0, settlementRounding.difference)
@@ -3496,8 +3511,22 @@ export class MakerCheckerService {
         order: { createdAt: 'ASC' },
       });
 
+    // When each step of the status bar happened: the latest time the loan
+    // entered that status (a resubmitted loan shows its newest approval).
+    const stepRows: { status: string; at: Date }[] = await this.dataSource.getRepository(LoanAuditLogEntity)
+      .createQueryBuilder('log')
+      .select('log.newStatus', 'status')
+      .addSelect('MAX(log.createdAt)', 'at')
+      .where('log.loanId = :id', { id: loan.id })
+      .groupBy('log.newStatus')
+      .getRawMany();
+    const stepDates: Record<string, Date> = { PENDING: loan.createdAt };
+    for (const r of stepRows) if (r.status && r.status !== 'PENDING') stepDates[r.status] = r.at;
+    if (loan.disbursedAt) stepDates.DISBURSED = loan.disbursedAt;
+
     return {
       ...loan,
+      stepDates,
       guarantors: guarantors.map((g) => ({
         id: g.id,
         firstName: g.firstName,
@@ -4117,7 +4146,10 @@ export class MakerCheckerService {
         .createQueryBuilder('loan')
         .select('loan.status', 'status')
         .addSelect('COUNT(loan.id)', 'count')
-        .addSelect('SUM(loan.loanAmount)', 'totalValue');
+        .addSelect('SUM(loan.loanAmount)', 'totalValue')
+        // What is still owed on loans already paid out — the figure a
+        // manager watches, unlike the amount first asked for.
+        .addSelect('SUM(COALESCE(loan.principalOutstanding, 0))', 'outstanding');
 
       if (bankId) {
         query.andWhere('loan.bankId = :bankId', { bankId });
@@ -4135,6 +4167,7 @@ export class MakerCheckerService {
           status: s.status,
           count: parseInt(s.count, 10),
           totalPortfolio: parseFloat(s.totalValue || '0'),
+          outstanding: parseFloat(s.outstanding || '0'),
         })),
       };
     } catch (error) {

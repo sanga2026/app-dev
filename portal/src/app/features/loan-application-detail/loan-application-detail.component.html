@@ -10,7 +10,7 @@
       <ng-container *ngIf="loan.status === 'PENDING'">
         <ng-container *appHasPermission="['loans', 'approve']">
           <app-button [label]="'LOAN_APP_DETAIL.APPROVE_LOAN' | translate" icon="pi-check" variant="primary" size="sm"
-                      [disabled]="isActing" (onClick)="approve()"></app-button>
+                      [disabled]="isActing || fundsShort" (onClick)="openApproveConfirm()"></app-button>
         </ng-container>
         <ng-container *appHasPermission="['loans', 'reject']">
           <app-button [label]="'MY_TASKS.REJECT_BTN' | translate" icon="pi-times" variant="secondary" size="sm"
@@ -44,7 +44,7 @@
       <ng-container *ngIf="loan.status === 'APPROVED'">
         <ng-container *appHasPermission="['loans', 'disburse']">
           <app-button [label]="'LOAN_APP_DETAIL.DISBURSE_LOAN' | translate" icon="pi-wallet" variant="primary" size="sm"
-                      [disabled]="isActing" (onClick)="showDisburseModal = true"></app-button>
+                      [disabled]="isActing || fundsShort" (onClick)="showDisburseModal = true"></app-button>
         </ng-container>
       </ng-container>
       </ng-container>
@@ -54,6 +54,18 @@
                   (onClick)="showChangeHistory = true"></app-button>
     </div>
   </div>
+
+  <app-confirm-modal *ngIf="loan"
+    [visible]="showApproveConfirm"
+    [isProcessing]="isActing"
+    [title]="'LOAN_APP_DETAIL.APPROVE_CONFIRM_TITLE' | translate"
+    [confirmText]="'LOAN_APP_DETAIL.APPROVE_LOAN' | translate"
+    [confirmVariant]="'primary'"
+    [processingText]="'LOAN_APP_DETAIL.APPROVING' | translate"
+    (confirm)="approve()"
+    (visibleChange)="showApproveConfirm = $event">
+    {{ 'LOAN_APP_DETAIL.APPROVE_CONFIRM_BODY' | translate: { number: loan.loanNumber, amount: (loan.loanAmount | number:'1.2-2'), name: (loan.customer?.firstName + ' ' + (loan.customer?.lastName || '')) } }}
+  </app-confirm-modal>
 
   <app-change-history-modal *ngIf="loan" [(visible)]="showChangeHistory"
                              [apiUrl]="'/maker-checker/' + loan.id + '/change-log'"
@@ -78,9 +90,11 @@
   <ng-container *ngIf="!loading && loan">
 
     <!-- Header -->
-    <div class="card p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4 animate-fade-in-up">
+    <div class="card p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4 animate-fade-in-up relative overflow-hidden">
+      <div class="absolute inset-y-0 left-0 w-1"
+           [ngClass]="loan.status === 'REJECTED' ? 'bg-red-500' : loan.status === 'PENDING' ? 'bg-amber-400' : loan.status === 'WITHDRAWN' || loan.status === 'CLOSED' ? 'bg-slate-300' : 'bg-emerald-500'"></div>
       <div class="flex items-center gap-4">
-        <div class="w-12 h-12 rounded-2xl bg-primary-600 flex items-center justify-center text-white shrink-0">
+        <div class="w-12 h-12 rounded-2xl bg-gradient-to-br from-primary-500 to-primary-700 shadow-lg shadow-primary-600/25 flex items-center justify-center text-white shrink-0">
           <i class="pi pi-file text-lg"></i>
         </div>
         <div>
@@ -125,34 +139,59 @@
       </p>
     </div>
 
-    <!-- Workflow stepper -->
-    <div class="card p-5 animate-fade-in-up">
-      <div class="flex items-center">
-        <!-- A stopped application shows two steps, not four: Applied, then how
-             it ended. Rejected is red; Withdrawn is slate, because the branch
-             changing its own mind is not a judgement against the member. -->
-        <ng-container *ngFor="let step of steps; let i = index; let last = last">
-          <div class="flex flex-col items-center gap-1.5" [class.opacity-40]="!stepReached(step.key)">
-            <div class="w-9 h-9 rounded-full flex items-center justify-center text-sm font-bold"
-                 [class.bg-emerald-500]="stepReached(step.key) && step.key !== 'REJECTED' && step.key !== 'WITHDRAWN'"
-                 [class.bg-red-500]="step.key === 'REJECTED' && loan.status === 'REJECTED'"
-                 [class.bg-slate-400]="step.key === 'WITHDRAWN' && loan.status === 'WITHDRAWN'"
-                 [class.dark:bg-slate-500]="step.key === 'WITHDRAWN' && loan.status === 'WITHDRAWN'"
-                 [class.text-white]="stepReached(step.key)"
-                 [class.bg-slate-100]="!stepReached(step.key)" [class.dark:bg-slate-800]="!stepReached(step.key)"
-                 [class.text-slate-400]="!stepReached(step.key)">
-              <i class="pi" [class]="step.icon"></i>
+    <!-- Status bar: the line fills up to where the application is now, each
+         step it passed shows when it happened, and the current one pulses. -->
+    <div class="card p-5 sm:p-6 animate-fade-in-up" data-testid="loan-status-bar">
+      <div class="relative">
+        <div class="absolute top-[18px] h-1 rounded-full bg-slate-100 dark:bg-slate-800"
+             [style.left.%]="trackInset" [style.right.%]="trackInset"></div>
+        <div class="absolute top-[18px] h-1 rounded-full transition-all duration-1000 ease-out"
+             [ngClass]="loan.status === 'REJECTED' ? 'bg-red-400' : loan.status === 'WITHDRAWN' ? 'bg-slate-400' : 'bg-emerald-500'"
+             [style.left.%]="trackInset" [style.width.%]="barReady ? fillWidth : 0" data-testid="loan-status-fill"></div>
+        <div class="relative grid" [style.grid-template-columns]="'repeat(' + steps.length + ', minmax(0, 1fr))'">
+          <div *ngFor="let step of steps; let i = index" class="flex flex-col items-center text-center gap-1.5 px-1"
+               [attr.data-step]="step.key" [attr.data-reached]="stepReached(step.key)">
+            <div class="relative">
+              <span *ngIf="isCurrentStep(step.key)" class="absolute inset-0 rounded-full animate-ping opacity-40"
+                    [ngClass]="stepTone(step.key)"></span>
+              <div class="relative w-10 h-10 rounded-full flex items-center justify-center text-sm font-bold transition-all duration-500 ring-4 ring-white dark:ring-slate-900"
+                   [ngClass]="stepReached(step.key) ? stepTone(step.key) + ' text-white scale-100' : 'bg-slate-100 dark:bg-slate-800 text-slate-400 scale-90'"
+                   [style.transition-delay.ms]="i * 180">
+                <i class="pi" [ngClass]="stepReached(step.key) && !isCurrentStep(step.key) && step.key !== 'REJECTED' && step.key !== 'WITHDRAWN' ? 'pi-check' : step.icon"></i>
+              </div>
             </div>
-            <span class="text-[10px] font-bold uppercase tracking-wide text-slate-500 dark:text-slate-400">{{ 'LOAN_APP_DETAIL.STEPS.' + step.key | translate }}</span>
+            <span class="text-[11px] font-bold uppercase tracking-wide"
+                  [ngClass]="isCurrentStep(step.key) ? 'text-slate-900 dark:text-white' : 'text-slate-500 dark:text-slate-400'">
+              {{ 'LOAN_APP_DETAIL.STEPS.' + step.key | translate }}
+            </span>
+            <span class="text-[11px] text-slate-400 min-h-[1rem]" data-testid="loan-step-date">
+              {{ stepReached(step.key) && loan.stepDates?.[step.key] ? (loan.stepDates[step.key] | date:'dd MMM yyyy') : '' }}
+            </span>
           </div>
-          <div *ngIf="!last" class="flex-1 h-0.5 mx-2 rounded-full"
-               [class.bg-emerald-500]="stepReached(steps[i+1].key) && steps[i+1].key !== 'REJECTED' && steps[i+1].key !== 'WITHDRAWN'"
-               [class.bg-red-400]="steps[i+1].key === 'REJECTED'"
-               [class.bg-slate-300]="steps[i+1].key === 'WITHDRAWN'"
-               [class.bg-slate-100]="!stepReached(steps[i+1].key)" [class.dark:bg-slate-800]="!stepReached(steps[i+1].key)"></div>
-        </ng-container>
+        </div>
       </div>
-      <p class="text-sm text-slate-500 dark:text-slate-400 mt-4">{{ nextStepMessage() }}</p>
+      <div class="mt-4 flex items-start gap-2.5 rounded-xl px-4 py-3"
+           [ngClass]="loan.status === 'REJECTED' ? 'bg-red-50 dark:bg-red-900/20 text-red-700 dark:text-red-300'
+                    : loan.status === 'PENDING' || loan.status === 'APPROVED' ? 'bg-primary-50 dark:bg-primary-900/20 text-primary-800 dark:text-primary-200'
+                    : 'bg-slate-50 dark:bg-slate-800/60 text-slate-600 dark:text-slate-300'">
+        <i class="pi mt-0.5" [ngClass]="loan.status === 'REJECTED' ? 'pi-times-circle' : loan.status === 'CLOSED' ? 'pi-lock' : 'pi-arrow-circle-right'"></i>
+        <p class="text-sm flex-1" data-testid="loan-next-step">{{ nextStepMessage() }}</p>
+      </div>
+    </div>
+
+    <!-- Branch money before anyone says yes: approving or paying out a loan
+         the branch cannot fund is refused, so show it here first. -->
+    <div *ngIf="showFunds" class="card p-5 animate-fade-in-up" data-testid="loan-detail-funds">
+      <div class="flex items-center justify-between gap-3 mb-3">
+        <p class="text-xs font-bold text-slate-400 uppercase tracking-widest">{{ 'LOAN_APP_DETAIL.FUNDS_TITLE' | translate }}</p>
+        <span *ngIf="funds && !fundsShort" class="badge badge-green text-[10px]"><i class="pi pi-check text-[9px]"></i> {{ 'LOAN_APP_DETAIL.FUNDS_OK' | translate }}</span>
+        <span *ngIf="fundsShort" class="badge badge-red text-[10px]"><i class="pi pi-exclamation-triangle text-[9px]"></i> {{ 'LOAN_APP_DETAIL.FUNDS_SHORT' | translate }}</span>
+      </div>
+      <app-branch-funds-panel class="block" [funds]="funds" [loading]="fundsLoading" [amount]="loan.loanAmount"></app-branch-funds-panel>
+      <p *ngIf="fundsShort" class="mt-3 text-sm text-red-600 dark:text-red-400" data-testid="loan-detail-funds-short">
+        {{ (loan.status === 'PENDING' ? 'LOAN_APP_DETAIL.FUNDS_SHORT_APPROVE' : 'LOAN_APP_DETAIL.FUNDS_SHORT_DISBURSE') | translate: {
+             free: ((funds?.free ?? funds?.total) | number:'1.2-2'), amount: (loan.loanAmount | number:'1.2-2') } }}
+      </p>
     </div>
 
     <!-- This page is purely the APPLICATION workflow (Applied -> Approved/
@@ -226,7 +265,12 @@
             <p class="detail-value">
               <a *ngIf="loan.checker && staffLink(loan.checker) as link" [routerLink]="link" class="font-semibold text-primary-600 hover:underline">{{ loan.checker.firstName }} {{ loan.checker.lastName }}</a>
               <ng-container *ngIf="loan.checker && !staffLink(loan.checker)">{{ loan.checker.firstName }} {{ loan.checker.lastName }}</ng-container>
-              <ng-container *ngIf="!loan.checker">&mdash;</ng-container>
+              <!-- Past PENDING with nobody recorded = the branch had no approval rules, so it approved itself. -->
+              <span *ngIf="!loan.checker && ['APPROVED','DISBURSED','CLOSED'].includes(loan.status)"
+                    class="inline-flex items-center gap-1.5 text-slate-600 dark:text-slate-300">
+                <i class="pi pi-bolt text-xs text-amber-500"></i>{{ 'LOAN_APP_DETAIL.AUTO_APPROVED' | translate }}
+              </span>
+              <ng-container *ngIf="!loan.checker && !['APPROVED','DISBURSED','CLOSED'].includes(loan.status)">&mdash;</ng-container>
             </p>
           </div>
           <div *ngIf="loan.status === 'DISBURSED'">

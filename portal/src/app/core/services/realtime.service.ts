@@ -51,6 +51,8 @@ export interface LoginApprovalRequestEvent {
   ipAddress: string;
   requestedAt: string;
   expiresInSeconds: number;
+  /** Set when a manager is asked to approve a staff member's new device. */
+  forUser?: { id: string; name: string } | null;
 }
 
 @Injectable({ providedIn: 'root' })

@@ -33,13 +33,6 @@
                           (ngModelChange)="setStatusFilter($event ?? 'ALL')"
                           [placeholder]="'MANAGE_USERS_PAGE.STATUS_LABEL' | translate"></app-search-select>
     </div>
-    <!-- Role filter — the roles of this level (platform or the bank). On the
-         platform it replaces the former Support Team page. -->
-    <div class="w-48 shrink-0" data-testid="users-role-filter">
-      <app-search-select [options]="roleSelectOptions" [ngModel]="selectedRole"
-                          (ngModelChange)="onRoleFilterChange($event)" [autoPickSingle]="false"
-                          [placeholder]="'MANAGE_USERS_PAGE.ROLE_LABEL' | translate"></app-search-select>
-    </div>
     <!-- Bank filter — platform viewer only (myBankId empty means Platform Owner,
          who otherwise sees every bank's users mixed together). -->
     <!-- Branch filter — hidden for an already-branch-scoped viewer (they only
@@ -47,6 +40,13 @@
     <app-branch-filter *ngIf="myBankId" [bankId]="branchFilterBankId()" [selectedBranchId]="selectedBranchId"
                         (selectedBranchIdChange)="onBranchFilterChange($event)"
                         placeholder="MANAGE_USERS_PAGE.ALL_BRANCHES_PLACEHOLDER"></app-branch-filter>
+    <!-- Role filter — the roles of this level (platform or the bank). On the
+         platform it replaces the former Support Team page. -->
+    <div class="w-48 shrink-0" data-testid="users-role-filter">
+      <app-search-select [options]="roleSelectOptions" [ngModel]="selectedRole"
+                          (ngModelChange)="onRoleFilterChange($event)" [autoPickSingle]="false"
+                          [placeholder]="'MANAGE_USERS_PAGE.ROLE_LABEL' | translate"></app-search-select>
+    </div>
     <button *ngIf="hasActiveFilters()" type="button" (click)="clearFilters()"
             class="flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-bold text-slate-500 dark:text-slate-400
                    hover:text-primary-600 dark:hover:text-primary-400 hover:bg-primary-50 dark:hover:bg-primary-900/20 transition-all shrink-0">
@@ -77,9 +77,9 @@
       <thead class="sticky top-0 z-[5] bg-white dark:bg-slate-900">
         <tr>
           <th>{{ 'MANAGE_USERS_PAGE.COL_USER' | translate }}</th>
-          <th>{{ 'MANAGE_USERS_PAGE.COL_USERNAME' | translate }}</th>
           <th>{{ 'MANAGE_USERS_PAGE.COL_CONTACT' | translate }}</th>
           <th>{{ 'MANAGE_USERS_PAGE.COL_BANK_BRANCH' | translate }}</th>
+          <th>{{ 'USER_DUTIES.TITLE' | translate }}</th>
           <th>{{ 'MANAGE_USERS_PAGE.COL_STATUS' | translate }}</th>
           <th></th>
         </tr>
@@ -92,7 +92,7 @@
               <i class="pi pi-users text-xl text-slate-400"></i>
             </div>
             <p class="detail-value">{{ 'MANAGE_USERS_PAGE.NO_USERS_FOUND' | translate }}</p>
-            <p class="text-xs text-slate-400 mt-1">{{ searchQuery ? 'Try a different search' : 'No users have been created yet' }}</p>
+            <p class="text-xs text-slate-400 mt-1">{{ (hasActiveFilters() ? 'MANAGE_USERS_PAGE.EMPTY_FILTERED' : 'MANAGE_USERS_PAGE.EMPTY_NONE') | translate }}</p>
           </td>
         </tr>
 
@@ -103,29 +103,26 @@
           <!-- Name + role -->
           <td>
             <div class="flex items-center gap-3">
-              <div class="w-9 h-9 rounded-xl bg-sky-500 flex items-center justify-center text-white font-bold text-sm shrink-0 uppercase">
+              <div class="w-9 h-9 rounded-xl flex items-center justify-center text-white font-bold text-sm shrink-0 uppercase transition-transform group-hover:scale-105"
+                   [ngClass]="avatarClass(u)">
                 {{ u.firstName?.charAt(0) }}{{ u.lastName?.charAt(0) }}
               </div>
-              <div>
-                <p class="text-sm font-semibold text-slate-900 dark:text-white">{{ u.firstName }} {{ u.lastName }}</p>
-                <span class="text-[10px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded bg-blue-100 text-blue-700 dark:bg-blue-900/30 dark:text-blue-400">
-                  {{ u.role?.name || (u.roleType ? (roleTypeLabel(u.roleType) | translate) : '—') }}
-                </span>
+              <div class="min-w-0">
+                <p class="text-sm font-semibold text-slate-900 dark:text-white truncate">{{ u.firstName }} {{ u.lastName }}</p>
+                <div class="flex items-center gap-1.5 mt-0.5 flex-wrap">
+                  <span class="text-[10px] font-bold px-1.5 py-0.5 rounded bg-violet-50 text-violet-700 dark:bg-violet-900/30 dark:text-violet-300" data-testid="user-row-role">
+                    {{ u.role?.name || (u.roleType ? (roleTypeLabel(u.roleType) | translate) : '—') }}
+                  </span>
+                  <span *ngIf="u.hierarchyLevel" class="text-[10px] text-slate-400 inline-flex items-center gap-0.5"><i class="pi pi-sitemap text-[8px]"></i>{{ 'USER_ROLES.LEVEL.' + u.hierarchyLevel | translate }}</span>
+                </div>
               </div>
             </div>
           </td>
 
-          <!-- Username -->
+          <!-- Username + contact -->
           <td>
-            <span class="font-mono text-xs font-bold text-slate-700 dark:text-slate-300
-                         bg-slate-100 dark:bg-slate-800 px-2 py-0.5 rounded select-all">
-              {{ u.username || '—' }}
-            </span>
-          </td>
-
-          <!-- Contact -->
-          <td>
-            <div class="flex items-center gap-1.5 text-sm text-slate-600 dark:text-slate-400">
+            <span class="font-mono text-[11px] font-bold text-slate-700 dark:text-slate-300 bg-slate-100 dark:bg-slate-800 px-1.5 py-0.5 rounded select-all">{{ u.username || '—' }}</span>
+            <div class="flex items-center gap-1.5 text-xs text-slate-600 dark:text-slate-400 mt-1">
               <i class="pi pi-envelope text-[10px] opacity-50"></i>
               <span class="truncate max-w-[180px]">{{ u.email || '—' }}</span>
             </div>
@@ -148,6 +145,20 @@
               <ng-container *ngIf="!branchLink(u)">{{ u.branch.name }}</ng-container>
             </div>
             <span *ngIf="!u.bank?.name && !u.branch?.name" class="badge badge-purple text-[10px]">{{ 'MANAGE_USERS_PAGE.SYSTEM' | translate }}</span>
+            <span *ngIf="u.bank?.name && !u.branch?.name" class="block text-[10px] text-slate-400 mt-0.5">{{ 'USER_ROLES.LEVEL.L2' | translate }}</span>
+          </td>
+
+          <!-- Duties: one icon per tick that is on -->
+          <td>
+            <div class="flex items-center gap-1" data-testid="user-row-duties">
+              <ng-container *ngFor="let d of duties">
+                <span *ngIf="u[d.flag]" [title]="d.label | translate"
+                      class="w-6 h-6 rounded-lg bg-emerald-50 dark:bg-emerald-900/20 text-emerald-600 dark:text-emerald-400 flex items-center justify-center">
+                  <i class="pi {{ d.icon }} text-[10px]"></i>
+                </span>
+              </ng-container>
+              <span *ngIf="!hasDuties(u)" class="text-[11px] text-slate-300 dark:text-slate-600">—</span>
+            </div>
           </td>
 
           <!-- Status toggle -->

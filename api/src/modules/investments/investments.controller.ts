@@ -8,7 +8,8 @@ import { UserEntity } from '../users/entities/user.entity';
 import { InvestmentsService } from './investments.service';
 import {
   CreateInvestmentDto, RecordInterestDto, CloseInvestmentDto,
-  UpdateInvestmentDto, WithdrawInvestmentDto,
+  UpdateInvestmentDto, WithdrawInvestmentDto, AddMoneyDto, AccrueInterestDto,
+  RedeemInvestmentDto, RenewInvestmentDto, AddInstitutionDto, ListInvestmentsQuery,
 } from './dto/investment.dto';
 
 /**
@@ -32,11 +33,39 @@ export class InvestmentsController {
   list(
     @Param('bankId', ParseUUIDPipe) bankId: string,
     @CurrentUser() user: UserEntity,
-    @Query('status') status?: string,
-    // Ignored for a branch user, who is pinned to their own branch server-side.
+    // branchId is ignored for a branch user, who is pinned to their own branch server-side.
+    @Query() q: ListInvestmentsQuery,
+  ) {
+    return this.svc.list(bankId, user, q.status, q.branchId, q);
+  }
+
+  @Get('reconcile')
+  @RequirePermissions('investments', 'read')
+  @ApiOperation({ summary: 'Do the investment heads in the books equal the register?' })
+  reconcile(
+    @Param('bankId', ParseUUIDPipe) bankId: string,
+    @CurrentUser() user: UserEntity,
     @Query('branchId') branchId?: string,
   ) {
-    return this.svc.list(bankId, user, status, branchId);
+    return this.svc.reconcile(bankId, user, branchId);
+  }
+
+  @Get('institutions')
+  @RequirePermissions('investments', 'read')
+  @ApiOperation({ summary: 'Institutions money can be placed with (the ledger institution list)' })
+  institutionOptions(@Param('bankId', ParseUUIDPipe) bankId: string, @CurrentUser() user: UserEntity) {
+    return this.svc.institutionOptions(bankId, user);
+  }
+
+  @Post('institutions')
+  @RequirePermissions('investments', 'create')
+  @ApiOperation({ summary: 'Record a new institution from the investments page' })
+  addInstitution(
+    @Param('bankId', ParseUUIDPipe) bankId: string,
+    @Body() dto: AddInstitutionDto,
+    @CurrentUser() user: UserEntity,
+  ) {
+    return this.svc.addInstitution(bankId, user, dto);
   }
 
   // Declared BEFORE :id — Nest matches in order, and 'funds' would otherwise
@@ -66,6 +95,17 @@ export class InvestmentsController {
     @CurrentUser() user: UserEntity,
   ) {
     return this.svc.get(bankId, id, user);
+  }
+
+  @Get(':id/history')
+  @RequirePermissions('investments', 'read')
+  @ApiOperation({ summary: 'Every ledger entry this investment has made' })
+  history(
+    @Param('bankId', ParseUUIDPipe) bankId: string,
+    @Param('id', ParseUUIDPipe) id: string,
+    @CurrentUser() user: UserEntity,
+  ) {
+    return this.svc.history(bankId, id, user);
   }
 
   @Post()
@@ -137,5 +177,53 @@ export class InvestmentsController {
     @CurrentUser() user: UserEntity,
   ) {
     return this.svc.close(bankId, id, user, dto);
+  }
+
+  @Post(':id/add')
+  @RequirePermissions('investments', 'update')
+  @ApiOperation({ summary: 'More money into it — a top-up, an RD instalment, more shares or units' })
+  addMoney(
+    @Param('bankId', ParseUUIDPipe) bankId: string,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: AddMoneyDto,
+    @CurrentUser() user: UserEntity,
+  ) {
+    return this.svc.addMoney(bankId, id, user, dto);
+  }
+
+  @Post(':id/accrue')
+  @RequirePermissions('investments', 'update')
+  @ApiOperation({ summary: 'Book interest earned but not yet received — Dr Interest Accrued, Cr income' })
+  accrue(
+    @Param('bankId', ParseUUIDPipe) bankId: string,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: AccrueInterestDto,
+    @CurrentUser() user: UserEntity,
+  ) {
+    return this.svc.accrue(bankId, id, user, dto);
+  }
+
+  @Post(':id/redeem')
+  @RequirePermissions('investments', 'update')
+  @ApiOperation({ summary: 'Take part of it out — profit or loss over cost booked separately' })
+  redeem(
+    @Param('bankId', ParseUUIDPipe) bankId: string,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: RedeemInvestmentDto,
+    @CurrentUser() user: UserEntity,
+  ) {
+    return this.svc.redeem(bankId, id, user, dto);
+  }
+
+  @Post(':id/renew')
+  @RequirePermissions('investments', 'update')
+  @ApiOperation({ summary: 'Renew at maturity — old one closed and new one placed in one entry' })
+  renew(
+    @Param('bankId', ParseUUIDPipe) bankId: string,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: RenewInvestmentDto,
+    @CurrentUser() user: UserEntity,
+  ) {
+    return this.svc.renew(bankId, id, user, dto);
   }
 }

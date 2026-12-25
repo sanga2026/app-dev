@@ -20,6 +20,7 @@ import { ApiTags, ApiOperation } from '@nestjs/swagger';
 import { RolesService } from './role.service';
 import { CreateRoleDto } from './dto/create-role.dto';
 import { UpdateRoleDto } from './dto/update-role.dto';
+import { CopyRoleDto } from './dto/copy-role.dto';
 
 // Guards & Decorators
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
@@ -55,6 +56,7 @@ export class RolesController {
     @Query('bankId') bankId?: string,
     @Query('isActive', new ParseBoolPipe({ optional: true }))
     isActive?: boolean,
+    @Query('type') type?: string,
   ) {
     return await this.rolesService.findAll(user, {
       limit,
@@ -62,6 +64,7 @@ export class RolesController {
       search,
       bankId,
       isActive,
+      type: type === 'STANDARD' || type === 'CUSTOM' ? type : undefined,
     });
   }
 
@@ -120,6 +123,17 @@ export class RolesController {
   ) {
     const { data, total } = await this.rolesService.getChangeLog(id, { limit, offset, dateFrom, dateTo });
     return { success: true, data, total };
+  }
+
+  @Post(':id/copy')
+  @RequirePermissions('roles', 'create')
+  @ApiOperation({ summary: 'Copy a role (standard or custom) into a new custom role of your own bank' })
+  async copy(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: CopyRoleDto,
+    @CurrentUser() user: UserEntity,
+  ) {
+    return await this.rolesService.copy(id, dto, user);
   }
 
   @Get(':id/users')

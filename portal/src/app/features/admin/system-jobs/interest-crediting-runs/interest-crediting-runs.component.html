@@ -153,6 +153,7 @@
                   <span *ngIf="d.interestFrequency"><span class="text-slate-400">{{ 'INTEREST_CREDITING_RUNS.DETAIL.FREQUENCY' | translate }}</span> {{ frequencyLabel(d.interestFrequency) }}</span>
                   <span *ngIf="d.balanceAfter != null"><span class="text-slate-400">{{ 'INTEREST_CREDITING_RUNS.DETAIL.NEW_BALANCE' | translate }}</span> ₹{{ d.balanceAfter | number:'1.2-2' }}</span>
                 </div>
+                <div class="flex flex-wrap gap-1.5 mt-2"><button type="button" (click)="goAccount(d)" class="inline-flex items-center gap-1 px-2 py-1 rounded-md text-[11px] font-semibold text-primary-600 dark:text-primary-300 bg-primary-50 dark:bg-primary-900/30 hover:bg-primary-100 dark:hover:bg-primary-900/50"><i class="pi pi-wallet text-[10px]"></i>{{ 'SYSTEM_JOBS.RUN_LINKS.ACCOUNT' | translate }}</button><button type="button" (click)="goAccount(d, true)" class="inline-flex items-center gap-1 px-2 py-1 rounded-md text-[11px] font-semibold text-primary-600 dark:text-primary-300 bg-primary-50 dark:bg-primary-900/30 hover:bg-primary-100 dark:hover:bg-primary-900/50"><i class="pi pi-list text-[10px]"></i>{{ 'SYSTEM_JOBS.RUN_LINKS.TRANSACTION' | translate }}</button></div>
               </div>
             </div>
             <div *ngIf="depositsTotalPages > 1" class="flex items-center justify-between mt-2">
@@ -182,6 +183,7 @@
                   <span *ngIf="l.interestFrequency"><span class="text-slate-400">{{ 'INTEREST_CREDITING_RUNS.DETAIL.FREQUENCY' | translate }}</span> {{ frequencyLabel(l.interestFrequency) }}</span>
                   <span *ngIf="l.balanceAfter != null"><span class="text-slate-400">{{ 'INTEREST_CREDITING_RUNS.DETAIL.INTEREST_OUTSTANDING' | translate }}</span> ₹{{ l.balanceAfter | number:'1.2-2' }}</span>
                 </div>
+                <div class="flex flex-wrap gap-1.5 mt-2"><button type="button" (click)="goLoan(l)" class="inline-flex items-center gap-1 px-2 py-1 rounded-md text-[11px] font-semibold text-primary-600 dark:text-primary-300 bg-primary-50 dark:bg-primary-900/30 hover:bg-primary-100 dark:hover:bg-primary-900/50"><i class="pi pi-file text-[10px]"></i>{{ 'SYSTEM_JOBS.RUN_LINKS.LOAN' | translate }}</button><button type="button" *ngIf="l.accountId" (click)="goAccount(l)" class="inline-flex items-center gap-1 px-2 py-1 rounded-md text-[11px] font-semibold text-primary-600 dark:text-primary-300 bg-primary-50 dark:bg-primary-900/30 hover:bg-primary-100 dark:hover:bg-primary-900/50"><i class="pi pi-wallet text-[10px]"></i>{{ 'SYSTEM_JOBS.RUN_LINKS.LOAN_ACCOUNT' | translate }}</button></div>
               </div>
             </div>
             <div *ngIf="loansTotalPages > 1" class="flex items-center justify-between mt-2">

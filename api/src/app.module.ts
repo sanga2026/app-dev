@@ -20,6 +20,7 @@ import { DeploymentModule } from './modules/deployment/deployment.module';
 import { TenantLifecycleModule } from './modules/tenant-lifecycle/tenant-lifecycle.module';
 import { PlatformCustomersModule } from './modules/platform-customers/platform-customers.module';
 import { NumberRangeModule } from './modules/number-ranges/number-range.module';
+import { NumberSeriesModule } from './modules/number-ranges/number-series.module';
 import { DocumentTypeModule } from './modules/master-data/document-type.module';
 import { ReferenceDataModule } from './modules/reference-data/reference-data.module';
 import { PlatformLanguageModule } from './modules/platform-languages/platform-language.module';
@@ -33,6 +34,8 @@ import { CurrenciesModule } from './modules/currencies/currencies.module';
 import { DashboardModule } from './modules/dashboard/dashboard.module';
 import { AccountingModule } from './modules/accounting/accounting.module';
 import { GeneralLedgerModule } from './modules/general-ledger/general-ledger.module';
+import { CashCountsModule } from './modules/cash-counts/cash-counts.module';
+import { PigmyModule } from './modules/pigmy/pigmy.module';
 import { TransliterationModule } from './modules/transliteration/transliteration.module';
 import { WorkingDateModule } from './modules/working-date/working-date.module';
 import { InvestmentsModule } from './modules/investments/investments.module';
@@ -267,6 +270,7 @@ import { SupportAccessGrantEntity } from './modules/support-access/entities/supp
     TenantLifecycleModule,
     PlatformCustomersModule,
     NumberRangeModule,
+    NumberSeriesModule,
     DocumentTypeModule,
     ReferenceDataModule,
     PlatformLanguageModule,
@@ -279,6 +283,8 @@ import { SupportAccessGrantEntity } from './modules/support-access/entities/supp
     DashboardModule,
     AccountingModule,
     GeneralLedgerModule,
+    CashCountsModule,
+    PigmyModule,
     TransliterationModule,
     WorkingDateModule,
     InvestmentsModule,

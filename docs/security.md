@@ -38,7 +38,48 @@ Scripts live with the regression tests (scratchpad `reg/`):
 - Build and test tools of the portal have advisories; they never reach a customer's PC.
 - A refresh token that is reused is refused but does not end the session (ending it would also sign out a second tab of the same person).
 
+## Trusted devices (24 Dec 2026)
+
+A password alone never opens an account on a new device.
+
+- **Device key:** the web app and the Pigmy Collect app each make a random key on first use and keep it across sign-outs (web: `localStorage.device_key`; app: `device.key`). The server stores only a hash of user id + key in `trusted_devices`.
+- **Known device:** signs straight in and stays signed in (refresh token lives 180 days, renewed on use; the session-expiry setting does not end trusted sessions) until the user signs out, removes the device, or signs it out from Profile → Active sessions.
+- **First device:** a user with no trusted device yet (first sign-in, or the first since this came in) and none of their devices online gets this one trusted without asking.
+- **New device:** held for approval (`{pending:true}`):
+  - by the user's own signed-in device (60 seconds), else
+  - by an online branch manager / bank admin of the same bank and branch (5 minutes; the request names the user). Platform users: an online platform owner.
+  - Nobody online to ask → refused with `AUTH.NEW_DEVICE_NO_APPROVER`.
+  - Approve trusts the device and records who approved; decline is logged. Approve/decline go to the audit log.
+- **Profile → Active sessions:** trusted sessions carry a Trusted badge; the **Trusted devices** list shows each device with Remove. Removing a device, or ending one of its sessions, untrusts it and ends its sessions.
+- **8-hour sign-out fixed:** the web app kept the refresh token in sessionStorage and treated an expired 8-hour access token as signed out. The refresh token is now in localStorage and an expired access token is renewed with it.
+- Sign-in stays limited to 5 tries a minute per person.
+- Tests: `m62-devices` (API, 22 checks), `s99-app-device` (app waiting/approve/decline, 13), `s100-web-devices` (Profile + expired token, 8).
+
 ## Change log
+
+### 2026-12-25: user management
+- **Hole closed:** a branch manager could create a user with the Bank Administrator role (at staff level, because that role has no manager tier). Branch-level users must now cover every permission of a role to give it, at any level; same rule to edit a user. API test m41: Bank Admin and Auditor refused (403) for a branch manager.
+- **Duties tied to the role:** Loan/KYC/Voucher/Adjustment approver and Pigmy collector ticks are refused (400) unless the role has the matching permission. Two existing users have old mismatched ticks; their pages show them in amber.
+- The user page now gets bank, branch and role permissions (it said "Platform" for branch users before), the list returns `isLocked` (the Locked badge never showed), and the Loan Officer standard role had lost its Standard flag and was hidden from every bank's role list; the seed now restores the flag.
+
+### 2026-12-25: roles and permissions only
+- **Rule**: access is decided only by the permissions in a person's role, never by the role's name, so custom roles work like standard ones.
+- **Removed role-name checks** in the portal: the role rank list, the Branch Manager check in "can manage user", in branch billing and in Manage Users, the user level from the role name, the approver defaults and the platform-role list. These now come from permissions and the role's level settings.
+- **New permissions**:
+  - `dashboard:finance` (Home page money figures and charts) and `dashboard:followUps`;
+  - `billing:read|pay|changePlan` (branch and bank Billing);
+  - chat help desk / platform contact.
+  - Standard roles and 18 of 19 existing custom roles were given them by seed 63.
+- **Who may change a user**: one rule, `UserReach`, in the API (users service) and the portal. It covers reach (platform / own bank / own branch) and level (senior over junior). At the same level, the editor's permissions must cover the target's. Platform roles are given only by the platform.
+- **Roles page**: card list (Standard/Custom, users, permissions on, level), filter by type, and a Copy button. The editor has sections, search, "Switched on only" and locks on switches you do not hold.
+  - Copying keeps only the copier's permissions and lists what was left out, so head office cannot build counter roles; branch managers can.
+  - Roles are open to branch managers (copy and edit for their staff). Bank Admin can delete custom roles no one uses; Branch Manager cannot delete.
+- **Menu**: Branch Profile is its own menu item (data permission `branches`); Billing items need `billing:read`. Menu items have a separate `dataResource`.
+- **Shared chart of accounts**: its add/edit/remove switches are platform-only (hidden from bank roles). The API refuses them for anyone in a bank (`GL_CATALOGUE.PLATFORM_ONLY`); banks keep View.
+- **Checks**:
+  - API script m40: all pass. It covers type filter, copy left-outs, staff refused, delete rules, billing and dashboard refusals for staff, the five user-reach cases and shared-chart writes refused.
+  - Screen test s110: all pass, in English and Kannada. It covers the branch manager's roles list, the copy window, the role page, sections, "Switched on only", matching counts (50 / 156 for Branch Staff), and a staff Home page with no charts, no refused calls and no Billing menu.
+- **Left as is**: 12 old `PBAC_SUPER_*` test system roles with no users remain in the database.
 
 ### 2026-12-20: security and speed review
 - Found and fixed: `GET /global-settings` gave every setting to anyone; now only display settings without sign-in.

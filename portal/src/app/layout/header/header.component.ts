@@ -9,6 +9,7 @@ import { roleTypeLabel } from '../../shared/utils/role-type-label.util';
 import { NotificationBellComponent } from '../../shared/components/notification-bell/notification-bell.component';
 import { WorkingDateSwitchComponent } from '../../shared/components/working-date/working-date-switch.component';
 import { PlatformLanguageService, PlatformLanguage } from '../../core/services/platform-language.service';
+import { QuickSearchComponent } from '../../shared/components/quick-search/quick-search.component';
 
 @Component({
   selector: 'app-header',
@@ -22,6 +23,8 @@ export class HeaderComponent implements OnInit {
   // `md` breakpoint (see layout.component.html), and the header is the only
   // always-visible chrome there to trigger it open.
   @Output() menuClick = new EventEmitter<void>();
+  /** Opens quick search (the layout owns the window). */
+  @Output() searchClick = new EventEmitter<void>();
 
   private authService = inject(AuthService);
   private router      = inject(Router);
@@ -33,6 +36,7 @@ export class HeaderComponent implements OnInit {
 
   // ── Theme and language: one click, saved to the profile straight away ──
   get isDark(): boolean { return this.authService.isDarkMode$.value; }
+  get canQuickSearch(): boolean { return QuickSearchComponent.canUse(this.authService); }
   get currentLang(): string { return this.authService.language$.value || 'en'; }
   languages: PlatformLanguage[] = [];
   langMenuOpen = false;

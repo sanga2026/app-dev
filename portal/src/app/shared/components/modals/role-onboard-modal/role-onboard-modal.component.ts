@@ -38,6 +38,11 @@ import {
 export class RoleOnboardModalComponent implements OnInit, OnDestroy, OnChanges {
   @Input() visible = false;
   @Input() bankId!: string;
+
+  /** Bank roles never show the Platform section; a bank user always makes a bank role. */
+  get matrixScope(): 'bank' | 'platform' {
+    return this.bankId || this.authService.getUserProfile()?.hierarchyLevel !== 'L1' ? 'bank' : 'platform';
+  }
   @Input() roleData: any = null;
 
   @Output() visibleChange  = new EventEmitter<boolean>();
@@ -134,7 +139,12 @@ export class RoleOnboardModalComponent implements OnInit, OnDestroy, OnChanges {
     PERMISSION_RESOURCES.forEach(res => {
       const group: Record<string, any> = {};
       res.actions.forEach(action => {
-        const canEdit = canGrantAnyPermission || this.authService.hasPermission(res.key, action.key);
+        // Level traits are role settings, not access: any editor may set them,
+        // except "platform role", which only the platform can give.
+        const platformLevel = this.authService.getUserProfile()?.hierarchyLevel === 'L1';
+        const canEdit = res.key === 'hierarchy'
+          ? (action.key !== 'platformIdentity' || canGrantAnyPermission || platformLevel)
+          : (canGrantAnyPermission || this.authService.hasPermission(res.key, action.key));
         const currentVal = this.roleData?.permissions?.[res.key]?.[action.key] ?? false;
         group[action.key] = [{ value: currentVal, disabled: !canEdit }];
       });

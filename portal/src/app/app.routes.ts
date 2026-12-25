@@ -1,4 +1,6 @@
-import { Routes } from '@angular/router';
+import { Routes, Router } from '@angular/router';
+import { inject } from '@angular/core';
+import { AuthService } from './features/auth/auth.service';
 import { LayoutComponent } from './layout/main-layout/main-layout.component';
 import { authGuard } from './core/guards/auth.guard';
 import { guestGuard } from './core/guards/guest.guard';
@@ -212,7 +214,7 @@ export const routes: Routes = [
         path: 'branch/subscription',
         loadComponent: () => import('./features/branch/branch-subscription/branch-subscription.component').then(m => m.BranchSubscriptionComponent),
         canActivate: [authGuard, permissionGuard],
-        data: { resource: 'banks' },
+        data: { resource: 'billing' },
       },
       // "Who do I work for" — combined bank (always read-only) + branch
       // (Branch Manager can edit, Staff read-only) profile in one page, same
@@ -256,7 +258,7 @@ export const routes: Routes = [
         path: 'bank/subscription',
         loadComponent: () => import('./features/admin/banks/bank-detail/bank-detail.component').then(m => m.BankDetailComponent),
         canActivate: [permissionGuard, notBranchScopedGuard],
-        data: { resource: 'banks', restrictTabs: ['subscription'] },
+        data: { resource: 'billing', restrictTabs: ['subscription'] },
       },
       // Platform-wide billing rollup across every bank — Platform Owner/Support
       // only (platformOnlyGuard), distinct from the Bank Admin "own bank"
@@ -394,21 +396,22 @@ export const routes: Routes = [
       {
         path: 'banks/:bankId/roles/:roleId',
         loadComponent: () => import('./features/admin/banks/role-detail/role-detail.component').then(m => m.RoleDetailComponent),
-        canActivate: [permissionGuard, notBranchScopedGuard],
+        canActivate: [permissionGuard],
         data: { resource: 'roles' },
       },
-      // Global roles list (platform owner)
+      // Roles list: anyone with Roles → View (platform, head office or branch;
+      // the API shows each only what they may see).
       {
         path: 'roles',
         loadComponent: () => import('./features/admin/roles/roles.component').then(m => m.RolesComponent),
-        canActivate: [permissionGuard, notBranchScopedGuard],
+        canActivate: [permissionGuard],
         data: { resource: 'roles' },
       },
       // Global role detail (for system roles without bankId)
       {
         path: 'roles/:roleId',
         loadComponent: () => import('./features/admin/banks/role-detail/role-detail.component').then(m => m.RoleDetailComponent),
-        canActivate: [permissionGuard, notBranchScopedGuard],
+        canActivate: [permissionGuard],
         data: { resource: 'roles' },
       },
 
@@ -418,7 +421,7 @@ export const routes: Routes = [
       {
         path: 'number-ranges',
         loadComponent: () => import('./features/manage-number-ranges/manage-number-ranges.component').then(m => m.ManageNumberRangesComponent),
-        canActivate: [permissionGuard, notBranchScopedGuard],
+        canActivate: [permissionGuard],
         data: { resource: 'number-ranges' },
       },
 
@@ -625,7 +628,9 @@ export const routes: Routes = [
       {
         path: 'support-access/mine',
         loadComponent: () => import('./features/support-access/my-support-access-requests/my-support-access-requests.component').then(m => m.MySupportAccessRequestsComponent),
-        canActivate: [permissionGuard],
+        // Bank and branch users never raise these; a typed address lands
+        // them on their own approval list instead of the platform page.
+        canActivate: [permissionGuard, () => inject(AuthService).getUserProfile()?.bankId ? inject(Router).createUrlTree(['/support-access/queue']) : true],
         data: { resource: 'support-access' },
       },
       // Bank Admin's / Branch Manager's own approval queue — one shared

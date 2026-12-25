@@ -76,4 +76,7 @@ export interface DepositRenewalRunDetailItem {
   interestRealized: number;
   balanceAfter: number;
   customerName?: string | null;
+  /** For links from Run details (2026-12-24). */
+  bankId?: string | null;
+  branchId?: string | null;
 }

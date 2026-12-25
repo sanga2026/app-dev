@@ -103,6 +103,13 @@ export class GlCatalogueService {
       .pipe(map((r) => r.data.reservedMax));
   }
 
+  /** The boundary and the bands in one call (both come from the same route). */
+  reservedInfo(): Observable<{ reservedMax: number; bands: GlCodeBands }> {
+    return this.http
+      .get<{ data: { reservedMax: number; bands: GlCodeBands } }>(`${this.base}/reserved-max`)
+      .pipe(map((r) => r.data));
+  }
+
   /** Which numbers belong to which side — served with the boundary, so the
    *  screen explains the gaps instead of hardcoding a guess at them. */
   codeBands(): Observable<GlCodeBands> {

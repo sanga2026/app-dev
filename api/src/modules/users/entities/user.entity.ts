@@ -156,6 +156,14 @@ export class UserEntity extends BaseBankingEntity {
   isAdjustmentApprover: boolean | null;
 
   /**
+   * Pigmy collector: can be the collecting agent on a pigmy account and can
+   * use the Pigmy Collect app. Set on the user page; the role must also allow
+   * taking collections (accounting: create). Null until the seed fills it.
+   */
+  @Column({ type: 'boolean', nullable: true, default: null })
+  isPigmyCollector: boolean | null;
+
+  /**
    * Whether this user is eligible to be picked as someone's manager via the
    * "Reports To" picker. Separate from hierarchyLevel/reportsToUserId — this is
    * just an eligibility flag so the picker's search doesn't offer every user in

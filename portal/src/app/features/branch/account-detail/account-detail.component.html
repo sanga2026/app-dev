@@ -167,12 +167,20 @@
          (Principal/Interest breakdown + any overdue/no-interest-due note) —
          Total Payable to Close is dropped since it's the exact same figure
          already shown as the big balance above. -->
-    <div class="card p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4 animate-fade-in-up">
-      <div class="flex items-center gap-4">
-        <div class="w-12 h-12 rounded-2xl bg-primary-600 flex items-center justify-center text-white shrink-0">
-          <i class="pi pi-wallet text-lg"></i>
+    <div class="card relative overflow-hidden p-5 sm:p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-5 animate-fade-in-up"
+         data-testid="account-hero" [attr.data-family]="family">
+      <div class="pointer-events-none absolute inset-0 bg-gradient-to-br via-transparent to-transparent" [ngClass]="LOOK[family].glow"></div>
+      <div class="pointer-events-none absolute inset-x-0 top-0 h-1" [ngClass]="LOOK[family].bar"></div>
+      <div class="relative flex items-center gap-4 min-w-0">
+        <div class="w-14 h-14 rounded-2xl flex items-center justify-center shrink-0 shadow-lg transition-transform duration-300 hover:scale-105"
+             [ngClass]="LOOK[family].iconBox">
+          <i class="pi text-xl" [ngClass]="LOOK[family].icon"></i>
         </div>
-        <div>
+        <div class="min-w-0">
+          <p class="flex items-center gap-1.5 flex-wrap text-[11px] font-bold uppercase tracking-wider mb-0.5" data-testid="account-family">
+            <span [ngClass]="LOOK[family].text">{{ 'HOME_PRODUCTS.FAMILY.' + family | translate }}</span>
+            <span *ngIf="account.product?.productName" class="text-slate-400 normal-case tracking-normal font-semibold truncate">· {{ account.product?.productName }}</span>
+          </p>
           <h1 class="font-bold text-slate-900 dark:text-white tracking-tight font-mono inline-flex items-center gap-1.5"
               [ngClass]="currentLayout === 'compact' ? 'text-lg' : 'text-xl'">
             {{ account.accountNumber }}
@@ -199,7 +207,7 @@
            still live and actually accruing (never for a closed/settled one,
            and never once there's nothing left to accrue against). -->
       <div *ngIf="account.loanApplicationId && account.status === 'ACTIVE' && account.interestAccruingSinceDays != null"
-           class="flex flex-col items-center gap-1 text-center">
+           class="relative flex flex-col items-center gap-1 text-center px-4 py-2.5 rounded-xl bg-white/70 dark:bg-slate-900/40 border border-slate-200/70 dark:border-slate-700/70">
         <p class="field-label flex items-center justify-center gap-1.5">
           <i class="pi pi-history text-[10px]"></i> {{ 'ACCOUNT_DETAIL.LOAN_OVERVIEW.ACCRUAL_STATUS' | translate }}
           <i class="pi pi-info-circle text-[10px] text-slate-400 cursor-help" [title]="'ACCOUNT_DETAIL.LOAN_OVERVIEW.ACCRUAL_STATUS_INFO' | translate"></i>
@@ -212,7 +220,7 @@
         </p>
       </div>
 
-      <div class="flex flex-col items-end gap-1 shrink-0">
+      <div class="relative flex flex-col items-end gap-1 shrink-0">
         <!-- The badge IS the control. A thing that changes a value belongs
              at the value, not in a row of unrelated buttons at the top of
              the page. Where the viewer cannot change it — no permission, or
@@ -254,7 +262,7 @@
                secondary line, where it's still stated plainly. -->
           <ng-container *ngIf="account.status === 'CLOSED'; else liveBalance">
             <p class="field-label">{{ closedHeadline.labelKey | translate }}</p>
-            <p class="text-2xl font-bold text-slate-900 dark:text-white whitespace-nowrap">₹{{ closedHeadline.amount | number:'1.2-2' }}</p>
+            <p class="text-3xl font-bold tracking-tight tabular-nums text-slate-900 dark:text-white whitespace-nowrap" [appMoneyUp]="closedHeadline.amount"></p>
             <p class="text-[11px] text-slate-400 mt-0.5 whitespace-nowrap">
               <!-- Plain words for what the ₹0 means: a deposit was paid out, a
                    loan was repaid — and when. -->
@@ -266,7 +274,8 @@
           </ng-container>
           <ng-template #liveBalance>
             <p class="field-label">{{ (account.loanApplicationId ? 'ACCOUNT_DETAIL.OUTSTANDING_LOAN_AMOUNT' : 'ACCOUNT_DETAIL.AVAILABLE_BALANCE') | translate }}</p>
-            <p class="text-2xl font-bold text-slate-900 dark:text-white whitespace-nowrap">₹{{ (account.loanApplicationId ? account.totalOutstanding : account.availableBalance) | number:'1.2-2' }}</p>
+            <p class="text-3xl font-bold tracking-tight tabular-nums text-slate-900 dark:text-white whitespace-nowrap" data-testid="account-balance"
+               [appMoneyUp]="account.loanApplicationId ? account.totalOutstanding : account.availableBalance"></p>
           </ng-template>
           <ng-container *ngIf="account.loanApplicationId">
             <p *ngIf="closurePreviewLoading" class="text-[11px] text-slate-400 mt-0.5">{{ 'ACCOUNT_DETAIL.LOAN_PREVIEW.CALCULATING' | translate }}</p>
@@ -374,7 +383,7 @@
           {{ 'WORKING_DATE.ACCOUNT_VIEW.TITLE' | translate:{ date: (lv.date | date:'mediumDate') } }}
         </p>
       </div>
-      <div class="grid grid-cols-2 sm:grid-cols-3 gap-4">
+      <div class="fact-grid grid grid-cols-2 sm:grid-cols-3 gap-3">
         <div>
           <p class="field-label">{{ 'WORKING_DATE.LOAN_VIEW.OWED_ON_DATE' | translate }}</p>
           <p class="text-sm font-semibold text-slate-900 dark:text-white">₹{{ lv.owedOnDate | number:'1.2-2' }}</p>
@@ -407,7 +416,7 @@
           {{ 'WORKING_DATE.ACCOUNT_VIEW.TITLE' | translate:{ date: (v.date | date:'mediumDate') } }}
         </p>
       </div>
-      <div class="grid grid-cols-2 sm:grid-cols-4 gap-4">
+      <div class="fact-grid grid grid-cols-2 sm:grid-cols-4 gap-3">
         <div>
           <p class="field-label">{{ 'WORKING_DATE.ACCOUNT_VIEW.BALANCE' | translate }}</p>
           <p class="text-sm font-semibold text-slate-900 dark:text-white">₹{{ v.balance | number:'1.2-2' }}</p>
@@ -445,8 +454,8 @@
          earns interest in real banking either, so correctly shows nothing
          here rather than a misleading ₹0. -->
     <div *ngIf="!account.loanApplicationId && account.accruedInterest != null" class="card p-5 animate-fade-in-up">
-      <p class="text-xs font-bold text-slate-400 uppercase tracking-widest mb-3">{{ 'ACCOUNT_DETAIL.INTEREST_OVERVIEW.TITLE' | translate }}</p>
-      <div class="grid grid-cols-2 sm:grid-cols-4 gap-4">
+      <p class="card-title-chip"><i class="pi pi-percentage"></i>{{ 'ACCOUNT_DETAIL.INTEREST_OVERVIEW.TITLE' | translate }}</p>
+      <div class="fact-grid grid grid-cols-2 sm:grid-cols-4 gap-3">
         <div>
           <p class="field-label">{{ 'ACCOUNT_DETAIL.INTEREST_OVERVIEW.INTEREST_RATE' | translate }}</p>
           <p class="text-sm font-semibold text-slate-900 dark:text-white">{{ account.interestRate ? (account.interestRate + '% p.a.') : '—' }}</p>
@@ -514,7 +523,7 @@
     <div *ngIf="account.loanApplicationId" class="card p-5 animate-fade-in-up">
       <!-- Reads "Interest & Due Date" on its own, and widens to include
            earnings only when there is realized cash to show. -->
-      <p class="text-xs font-bold text-slate-400 uppercase tracking-widest mb-3">
+      <p class="card-title-chip"><i class="pi pi-calendar-clock"></i>
         {{ ((adjInterestEarnedTotal > 0 || adjRoundingRevenueTotal > 0)
               ? 'ACCOUNT_DETAIL.LOAN_OVERVIEW.TITLE_WITH_EARNINGS'
               : 'ACCOUNT_DETAIL.LOAN_OVERVIEW.TITLE') | translate }}
@@ -556,7 +565,7 @@
         </ng-container>
       </div>
 
-      <div class="grid grid-cols-2 sm:grid-cols-4 gap-4">
+      <div class="fact-grid grid grid-cols-2 sm:grid-cols-4 gap-3">
         <div>
           <p class="field-label">{{ 'ACCOUNT_DETAIL.LOAN_OVERVIEW.INTEREST_RATE' | translate }}</p>
           <p class="text-sm font-semibold text-slate-900 dark:text-white">{{ account.interestRate ? (account.interestRate + '% p.a.') : '—' }}</p>
@@ -882,7 +891,7 @@
                 {{ 'ACCOUNT_DETAIL.POSITION.IF_SETTLED' | translate }}
               </p>
               <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                <div *ngFor="let q of loanQuotes" [attr.data-testid]="'loan-quote-' + q.kind"
+                <div *ngFor="let q of loanQuotes; trackBy: trackByKind" [attr.data-testid]="'loan-quote-' + q.kind"
                      class="rounded-xl border border-slate-200 dark:border-slate-700 px-4 py-3">
                   <p class="field-label">
                     {{ (q.kind === 'TODAY' ? 'ACCOUNT_DETAIL.POSITION.TODAY'
@@ -995,7 +1004,7 @@
          transaction search box stays down here, always in the same row as
          the tabs it filters, rather than up with unrelated account actions. -->
     <div class="flex items-center justify-between gap-3 flex-wrap animate-fade-in-up">
-      <div class="flex gap-1 p-1 bg-slate-100 dark:bg-slate-800 rounded-xl w-fit">
+      <div class="flex gap-1 p-1 bg-slate-100 dark:bg-slate-800 rounded-xl w-fit shadow-inner" role="tablist">
         <button role="tab" type="button" (click)="setTab('OVERVIEW')"
                 class="px-4 py-1.5 rounded-lg text-sm font-semibold transition-all"
                 [class.bg-white]="activeTab === 'OVERVIEW'" [class.dark:bg-slate-700]="activeTab === 'OVERVIEW'"
@@ -1057,14 +1066,46 @@
          positive figures in emerald, fees/warnings in amber, overdue/penalty
          in red) instead of every value looking identical. -->
     <div *ngIf="activeTab === 'OVERVIEW'" class="space-y-4 animate-fade-in-up">
-      <div *ngFor="let group of overviewGroups" class="card overflow-hidden">
-        <div class="px-5 py-3.5 bg-slate-50 dark:bg-slate-800/50 border-b border-slate-200 dark:border-slate-700 flex items-center gap-2">
-          <i class="pi text-primary-500 text-sm" [class]="group.icon"></i>
+      <!-- Pigmy only: who collects from this member. The member shows under
+           that agent's "My members" in the Pigmy Collect app. Changing it
+           uses the same account update (and the same server checks) as the
+           Edit account window on the customer's Accounts tab. -->
+      <div *ngIf="account.accountType === 'PIGMY'" class="card p-4 sm:p-5 flex items-center justify-between gap-4 flex-wrap"
+           data-testid="pigmy-agent-card">
+        <div class="flex items-center gap-3 min-w-0">
+          <span class="w-10 h-10 rounded-xl flex items-center justify-center bg-primary-50 dark:bg-primary-900/30 text-primary-600 dark:text-primary-300 shrink-0">
+            <i class="pi pi-user text-sm"></i>
+          </span>
+          <div class="min-w-0">
+            <p class="field-label">{{ 'ACCOUNTS.COLLECTING_AGENT' | translate }}</p>
+            <p *ngIf="!agentsLoaded" class="h-4 w-32 rounded bg-slate-200 dark:bg-slate-700 animate-pulse mt-1"></p>
+            <ng-container *ngIf="agentsLoaded">
+              <p *ngIf="account.agentUserId && currentAgentName" class="text-sm font-semibold text-slate-800 dark:text-slate-200 truncate" data-testid="pigmy-agent-name">{{ currentAgentName }}</p>
+              <p *ngIf="account.agentUserId && !currentAgentName" class="text-sm font-semibold text-amber-600 dark:text-amber-400" data-testid="pigmy-agent-name">{{ 'ACCOUNT_DETAIL.AGENT.INACTIVE' | translate }}</p>
+              <p *ngIf="!account.agentUserId" class="text-sm font-semibold text-slate-500 dark:text-slate-400" data-testid="pigmy-agent-name">{{ 'ACCOUNT_DETAIL.AGENT.NONE' | translate }}</p>
+            </ng-container>
+            <p class="text-[11px] text-slate-400 mt-0.5">{{ 'ACCOUNTS.COLLECTING_AGENT_HINT' | translate }}</p>
+          </div>
+        </div>
+        <ng-container *appHasPermission="['accounting', 'editConfig']">
+          <app-button *ngIf="account.status !== 'CLOSED'" data-testid="pigmy-agent-change"
+                      [label]="(account.agentUserId ? 'ACCOUNT_DETAIL.AGENT.CHANGE' : 'ACCOUNT_DETAIL.AGENT.ASSIGN') | translate"
+                      icon="pi-user-edit" variant="secondary" size="sm" appNeedsInternet (onClick)="openAgentModal()"></app-button>
+        </ng-container>
+      </div>
+
+      <div *ngFor="let group of overviewGroups; let gi = index; trackBy: trackByTitle" class="card overflow-hidden transition-shadow duration-300 hover:shadow-card-md animate-fade-in-up"
+           [style.animation-delay.ms]="gi * 60">
+        <div class="px-5 py-3 bg-slate-50 dark:bg-slate-800/50 border-b border-slate-200 dark:border-slate-700 flex items-center gap-2.5">
+          <span class="w-7 h-7 rounded-lg flex items-center justify-center shadow-sm" [ngClass]="LOOK[family].iconBox">
+            <i class="pi text-[11px]" [ngClass]="group.icon"></i>
+          </span>
           <p class="text-xs font-bold text-slate-500 dark:text-slate-400 uppercase tracking-widest">{{ group.title }}</p>
         </div>
-        <div class="p-5 grid grid-cols-2 sm:grid-cols-3 gap-5">
-          <ng-container *ngFor="let row of group.rows">
-            <div *ngIf="row.value !== null && row.value !== undefined && row.value !== ''">
+        <div class="p-5 grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-x-5 gap-y-4">
+          <ng-container *ngFor="let row of group.rows; trackBy: trackByLabel">
+            <div *ngIf="row.value !== null && row.value !== undefined && row.value !== ''"
+                 class="min-w-0 rounded-lg px-2 py-1.5 -mx-2 -my-1.5 transition-colors hover:bg-slate-50 dark:hover:bg-slate-800/40">
               <p class="field-label inline-flex items-center gap-1">
                 {{ row.label }}
                 <i *ngIf="row.hint" class="pi pi-info-circle text-[10px] text-slate-400 cursor-help" [title]="row.hint"></i>
@@ -1125,7 +1166,7 @@
             {{ 'ACCOUNT_DETAIL.OVERVIEW.NO_GUARANTORS' | translate }}
           </div>
           <div *ngIf="guarantors.length > 0" class="grid grid-cols-1 sm:grid-cols-2 gap-5">
-            <div *ngFor="let g of guarantors">
+            <div *ngFor="let g of guarantors; trackBy: trackById">
               <p class="field-label">{{ g.firstName }} {{ g.middleName }} {{ g.lastName }}</p>
               <p class="text-sm font-semibold text-slate-800 dark:text-slate-200">
                 ₹{{ g.guaranteedAmount | number:'1.2-2' }}
@@ -1159,7 +1200,7 @@
             {{ 'ACCOUNTS.NOMINEES.NONE_ON_FILE' | translate }}
           </div>
           <div *ngIf="nominees.length > 0" class="grid grid-cols-1 sm:grid-cols-2 gap-5">
-            <div *ngFor="let n of nominees">
+            <div *ngFor="let n of nominees; trackBy: trackById">
               <p class="field-label">
                 {{ n.firstName }} {{ n.middleName }} {{ n.lastName }}
                 <!-- A nominee captured under the old single-name model —
@@ -1236,7 +1277,7 @@
             </tr>
           </thead>
           <tbody>
-            <tr *ngFor="let t of transactions">
+            <tr *ngFor="let t of transactions; trackBy: trackById">
               <td><span class="font-mono text-xs font-bold text-primary-600 dark:text-primary-400 bg-primary-50 dark:bg-primary-900/30 px-2 py-0.5 rounded-lg">{{ t.transactionNumber || '—' }}</span></td>
               <td class="text-sm text-slate-500">{{ t.createdAt | date:'dd MMM yyyy, h:mm a' }}</td>
               <td>
@@ -1339,7 +1380,7 @@
             </tr>
           </thead>
           <tbody>
-            <tr *ngFor="let a of adjustments">
+            <tr *ngFor="let a of adjustments; trackBy: trackById">
               <td class="text-sm text-slate-500">{{ a.createdAt | date:'dd MMM yyyy, h:mm a' }}</td>
               <td>
                 <span class="badge text-[10px]">{{ ('LOAN_SETTLE_MODAL.OPTIONS.' + (a.mode === 'INTEREST_ONLY' ? 'INTEREST_TITLE' : a.mode === 'PRINCIPAL_ONLY' ? 'PRINCIPAL_TITLE' : 'REPAYMENT_TITLE')) | translate }}</span>
@@ -1399,10 +1440,10 @@
             </tr>
           </thead>
           <tbody>
-            <tr *ngFor="let log of termsLog">
+            <tr *ngFor="let log of termsLog; trackBy: trackById">
               <td class="text-sm text-slate-500 whitespace-nowrap">{{ log.createdAt | date:'dd MMM yyyy, h:mm a' }}</td>
               <td class="text-sm">
-                <div *ngFor="let row of termChangeRows(log.changes)" class="text-slate-700 dark:text-slate-300">
+                <div *ngFor="let row of termChangeRows(log.changes); trackBy: trackByIndex" class="text-slate-700 dark:text-slate-300">
                   <span class="font-semibold">{{ row.label }}:</span>
                   <span class="text-slate-400">{{ row.old }}</span> → <span class="font-medium">{{ row.new }}</span>
                 </div>
@@ -1604,6 +1645,29 @@
      here is already DISBURSED. ──────────────────────────────────────────── -->
 <!-- size="lg" for the same reason as Edit Nominees below — a guarantor row is
      three name fields wide plus a phone/amount line. -->
+<!-- Assign / change a pigmy account's collecting agent -->
+<app-modal-shell [visible]="showAgentModal" (visibleChange)="showAgentModal = $event" [dismissible]="!agentSaving" size="md" [showFooter]="true"
+                 [headerTitle]="'ACCOUNT_DETAIL.AGENT.MODAL_TITLE' | translate" headerIcon="pi-user-edit" [headerSubtitle]="account?.accountNumber">
+  <div *ngIf="showAgentModal && agentError" modal-error class="flex items-start gap-2.5 rounded-xl border border-red-200 dark:border-red-900/50 bg-red-50 dark:bg-red-900/20 px-4 py-3">
+    <i class="pi pi-exclamation-circle text-red-500 text-sm mt-0.5 shrink-0"></i>
+    <p class="text-sm text-red-700 dark:text-red-300 flex-1">{{ agentError }}</p>
+  </div>
+  <ng-container *ngIf="showAgentModal">
+    <div class="form-group" data-testid="pigmy-agent-picker">
+      <label>{{ 'ACCOUNTS.COLLECTING_AGENT' | translate }}</label>
+      <app-search-select [(ngModel)]="agentPick" [ngModelOptions]="{standalone:true}" [options]="agentOptions" [maxSuggestions]="10"
+                         [placeholder]="'ACCOUNTS.COLLECTING_AGENT_PH' | translate"></app-search-select>
+      <p class="text-[11px] text-slate-400 mt-1">{{ 'ACCOUNT_DETAIL.AGENT.MODAL_HINT' | translate }}</p>
+    </div>
+  </ng-container>
+  <div modal-footer *ngIf="showAgentModal" class="flex gap-3 pt-2">
+    <app-button [label]="'COMMON.ACTIONS.CANCEL' | translate" variant="secondary" customClass="w-full sm:w-auto" (onClick)="showAgentModal = false"></app-button>
+    <app-button [label]="(agentSaving ? 'COMMON.SAVING' : 'COMMON.ACTIONS.SAVE') | translate" data-testid="pigmy-agent-save"
+                variant="primary" customClass="w-full sm:w-auto" [loading]="agentSaving" [disabled]="agentSaving || !agentPick || agentPick === agentPickStart"
+                (onClick)="submitAgent()"></app-button>
+  </div>
+</app-modal-shell>
+
 <app-modal-shell [visible]="showEditGuarantorsModal" (visibleChange)="showEditGuarantorsModal = $event" size="lg" [dismissible]="!editGuarantorsSaving" [showFooter]="true" [headerTitle]="'ACCOUNT_DETAIL.EDIT_GUARANTORS_MODAL.TITLE' | translate" headerIcon="pi-users" [headerSubtitle]="account?.accountNumber">
   <div *ngIf="showEditGuarantorsModal && editGuarantorsError" modal-error class="flex items-start gap-2.5 rounded-xl border border-red-200 dark:border-red-900/50 bg-red-50 dark:bg-red-900/20 px-4 py-3">
     <i class="pi pi-exclamation-circle text-red-500 text-sm mt-0.5 shrink-0"></i>
@@ -1882,7 +1946,7 @@
         <app-record-count [loaded]="reminderHistory.length" [total]="reminderHistoryTotal" (refresh)="loadReminderHistory()" [refreshing]="loadingReminderHistory"></app-record-count>
       </div>
       <div #reminderHistoryScrollBox class="space-y-2 max-h-[26rem] overflow-y-auto pr-1">
-        <div *ngFor="let r of reminderHistory" class="px-3.5 py-2.5 rounded-xl border border-slate-100 dark:border-slate-800">
+        <div *ngFor="let r of reminderHistory; trackBy: trackById" class="px-3.5 py-2.5 rounded-xl border border-slate-100 dark:border-slate-800">
           <div class="flex items-center justify-between gap-2 flex-wrap">
             <div class="flex items-center gap-2 flex-wrap">
               <span class="badge text-[9px]" [class.badge-blue]="r.triggeredBy === 'MANUAL'" [class.badge-gray]="r.triggeredBy === 'CRON'">

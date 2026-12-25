@@ -28,7 +28,6 @@ import { ButtonComponent } from '../../../shared/components/ui/button/button.com
   selector: 'app-feature-access',
   standalone: true,
   imports: [CommonModule, FormsModule, TranslateModule, RouterModule, LoadingSkeletonComponent, BankFilterComponent, ButtonComponent],
-  providers: [MessageService],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './feature-access.component.html',
 })

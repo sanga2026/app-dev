@@ -1,4 +1,4 @@
-<app-modal-shell [visible]="visible" (visibleChange)="closeModal()" [closeOnBackdrop]="false" [closeOnEscape]="false" size="lg"
+<app-modal-shell [visible]="visible" (visibleChange)="closeModal()" [closeOnBackdrop]="false" [closeOnEscape]="false" size="xl"
                  headerIcon="pi-user-plus"
                  [headerTitle]="(modalContext === 'ADMIN' ? 'USER_ONBOARD_MODAL.HEADER_ADMIN' : 'USER_ONBOARD_MODAL.HEADER_STAFF') | translate"
                  [headerSubtitle]="'USER_ONBOARD_MODAL.SUBTITLE' | translate"
@@ -21,6 +21,11 @@
     <form [formGroup]="userForm" (ngSubmit)="submitUser()" autocomplete="off" class="space-y-4 stagger">
 
       <!-- ── SCOPE SECTION (Bank + Branch) ─────────────────────────── -->
+      <div class="flex items-center gap-2.5 pt-1">
+        <span class="w-6 h-6 rounded-full bg-primary-600 text-white text-[11px] font-bold flex items-center justify-center shrink-0">1</span>
+        <h3 class="text-sm font-bold text-slate-800 dark:text-slate-100 flex items-center gap-1.5"><i class="pi pi-sitemap text-xs text-primary-500"></i>{{ 'USER_ONBOARD_MODAL.STEP_WHERE' | translate }}</h3>
+        <span class="flex-1 h-px bg-slate-100 dark:bg-slate-800"></span>
+      </div>
       <div class="rounded-2xl border border-slate-200 dark:border-slate-700
                   bg-slate-50 dark:bg-slate-800/40 p-4 space-y-3 animate-fade-in-up">
         <p class="field-label flex items-center gap-1.5">
@@ -113,6 +118,11 @@
       </div>
 
       <!-- ── PERSONAL DETAILS ────────────────────────────────────────── -->
+      <div class="flex items-center gap-2.5 pt-1">
+        <span class="w-6 h-6 rounded-full bg-primary-600 text-white text-[11px] font-bold flex items-center justify-center shrink-0">2</span>
+        <h3 class="text-sm font-bold text-slate-800 dark:text-slate-100 flex items-center gap-1.5"><i class="pi pi-user text-xs text-primary-500"></i>{{ 'USER_ONBOARD_MODAL.STEP_PERSON' | translate }}</h3>
+        <span class="flex-1 h-px bg-slate-100 dark:bg-slate-800"></span>
+      </div>
       <div class="grid grid-cols-3 gap-3 animate-fade-in-up">
         <div class="form-group">
           <label>{{ 'COMMON.FORM.FIRST_NAME' | translate }} <span class="text-red-500">*</span></label>
@@ -139,6 +149,7 @@
         </div>
       </div>
 
+      <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
       <!-- Email -->
       <div class="form-group animate-fade-in-up">
         <label>{{ 'COMMON.FORM.EMAIL' | translate }} <span class="text-slate-400 font-normal text-[10px] ml-1">{{ 'COMMON.FORM.OPTIONAL' | translate }}</span></label>
@@ -156,13 +167,15 @@
       <div class="form-group animate-fade-in-up">
         <label>{{ 'COMMON.FORM.PHONE' | translate }} <span class="text-red-500">*</span></label>
         <div class="flex gap-2">
-          <app-search-select formControlName="phoneCode" [options]="countryCodes" class="w-32 flex-shrink-0"></app-search-select>
+          <app-search-select formControlName="phoneCode" [options]="countryCodes" class="w-36 flex-shrink-0"></app-search-select>
           <input type="tel" inputmode="numeric" appDigitsOnly formControlName="phone" placeholder="9876543210" maxlength="10" autocomplete="off"
                  [class.border-red-400]="isInvalid('phone')" />
         </div>
         <p *ngIf="isInvalid('phone')" class="text-xs text-red-500 mt-1 flex items-center gap-1">
           <i class="pi pi-exclamation-circle text-[10px]"></i>{{ errorMsg('phone', 'Phone Number') }}
         </p>
+      </div>
+
       </div>
 
       <!-- Default Language — mandatory, respected on every login (Profile page can change it later) -->
@@ -176,94 +189,29 @@
         </p>
       </div>
 
-      <!-- Security Role — hand-rolled search + teleported dropdown (was a
-           PrimeNG p-dropdown; its appendTo="body" overlay rendered behind
-           app-modal-shell's z-[1200] backdrop, the same class of bug the
-           Reports-To/Bank/Branch pickers had before their own teleport
-           fixes — see openRoleDropdown()'s doc comment). -->
-      <div class="form-group role-autocomplete animate-fade-in-up">
-        <label class="flex items-center justify-between">
-          <span>{{ 'USER_ONBOARD_MODAL.ROLE_SELECT_LABEL' | translate }} <span class="text-red-500">*</span></span>
-          <span *ngIf="isLoadingRoles" class="flex items-center gap-1 text-[11px] text-slate-400">
-            <i class="pi pi-spinner pi-spin text-[10px]"></i> {{ 'USER_ONBOARD_MODAL.LOADING_ROLES' | translate }}
-          </span>
-          <span *ngIf="!effectiveBankId && availableRoles.length === 0 && !isLoadingRoles"
-                class="text-[11px] text-amber-500">{{ 'USER_ONBOARD_MODAL.SELECT_BANK_FIRST_ROLES' | translate }}</span>
-        </label>
-
-        <div class="relative" #roleInputWrap>
-          <div class="input-icon-wrap">
-            <i class="pi"
-               [class.pi-shield]="!resolvedRole"
-               [class.pi-check-circle]="!!resolvedRole"
-               [class.text-emerald-500]="!!resolvedRole"></i>
-            <input type="text"
-                   [(ngModel)]="roleQuery"
-                   [ngModelOptions]="{ standalone: true }"
-                   (ngModelChange)="onRoleQueryChange($event)"
-                   (focus)="onRoleFocus()"
-                   [readonly]="isLoadingRoles"
-                   [placeholder]="isLoadingRoles ? ('USER_ONBOARD_MODAL.LOADING_ROLES' | translate) : ('USER_ONBOARD_MODAL.ROLE_SELECT_PLACEHOLDER' | translate)"
-                   autocomplete="off"
-                   [style.padding-right.rem]="resolvedRole ? 2 : null"
-                   [class.border-emerald-400]="!!resolvedRole"
-                   [class.border-red-400]="isInvalid('roleId')"
-                   [class.bg-emerald-50]="!!resolvedRole"
-                   [class.dark:bg-emerald-900/20]="!!resolvedRole"
-                   [class.cursor-not-allowed]="isLoadingRoles"
-                   [class.opacity-60]="isLoadingRoles" />
-            <i *ngIf="isLoadingRoles"
-               class="pi pi-spinner pi-spin text-xs text-slate-400 absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none"></i>
-          </div>
-
-          <button *ngIf="resolvedRole"
-                  type="button" (click)="clearRole()"
-                  class="absolute right-3 top-1/2 -translate-y-1/2 z-10 text-red-400 hover:text-red-600 focus:outline-none">
-            <i class="pi pi-times-circle text-sm"></i>
-          </button>
-
-          <!-- Always rendered (never *ngIf) — reparented to document.body
-               while open, same pattern/reasoning as reportsToDropdownPanel. -->
-          <div #roleDropdownPanel
-               [style.display]="showRoleDropdown && !isLoadingRoles ? 'block' : 'none'"
-               [style.top.px]="roleMenuTop" [style.left.px]="roleMenuLeft" [style.width.px]="roleMenuWidth"
-               class="fixed z-[1300]
-                      bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-700
-                      shadow-xl overflow-hidden max-h-72 overflow-y-auto">
-            <button *ngFor="let role of roleSuggestions" type="button"
-                    (click)="selectRole(role)"
-                    class="w-full flex items-center gap-3 px-4 py-2.5 text-left
-                           hover:bg-primary-50 dark:hover:bg-primary-900/20
-                           border-b border-slate-100 dark:border-slate-800 last:border-0 transition-colors">
-              <div class="w-8 h-8 rounded-lg flex items-center justify-center shrink-0"
-                   [class.bg-blue-50]="role.isSystemRole" [class.bg-purple-50]="!role.isSystemRole">
-                <i class="pi text-sm"
-                   [class.pi-shield]="role.isSystemRole"    [class.text-blue-600]="role.isSystemRole"
-                   [class.pi-lock-open]="!role.isSystemRole" [class.text-purple-600]="!role.isSystemRole"></i>
-              </div>
-              <div class="flex-1 min-w-0">
-                <p class="detail-value truncate">{{ role.name }}</p>
-              </div>
-              <span class="text-[10px] font-bold px-2 py-0.5 rounded-full shrink-0"
-                    [class.bg-blue-100]="role.isSystemRole" [class.text-blue-600]="role.isSystemRole"
-                    [class.bg-purple-100]="!role.isSystemRole" [class.text-purple-600]="!role.isSystemRole">
-                {{ (role.isSystemRole ? 'USER_ONBOARD_MODAL.ROLE_SYSTEM_BADGE' : 'USER_ONBOARD_MODAL.ROLE_CUSTOM_BADGE') | translate }}
-              </span>
-              <i *ngIf="resolvedRole?.id === role.id" class="pi pi-check text-xs text-primary-600 shrink-0"></i>
-            </button>
-            <div *ngIf="roleSuggestions.length === 0" class="flex flex-col items-center py-5 text-slate-400">
-              <i class="pi pi-shield text-2xl mb-1"></i>
-              <span class="text-xs">{{ (effectiveBankId ? 'USER_ONBOARD_MODAL.NO_ROLES_FOUND' : 'USER_ONBOARD_MODAL.SELECT_BANK_FIRST') | translate }}</span>
-            </div>
-          </div>
-        </div>
-
+      <div class="flex items-center gap-2.5 pt-1">
+        <span class="w-6 h-6 rounded-full bg-primary-600 text-white text-[11px] font-bold flex items-center justify-center shrink-0">3</span>
+        <h3 class="text-sm font-bold text-slate-800 dark:text-slate-100 flex items-center gap-1.5"><i class="pi pi-shield text-xs text-primary-500"></i>{{ 'USER_ONBOARD_MODAL.STEP_ROLE' | translate }}</h3>
+        <span class="flex-1 h-px bg-slate-100 dark:bg-slate-800"></span>
+      </div>
+      <div class="animate-fade-in-up">
+        <p class="text-[11px] text-slate-500 dark:text-slate-400 mb-2">{{ 'USER_ONBOARD_MODAL.ROLE_HINT' | translate }}</p>
+        <app-role-picker [roles]="availableRoles" [value]="userForm.get('roleId')?.value || null"
+                         [bankId]="effectiveBankId" [branchId]="effectiveBranchId"
+                         [loading]="isLoadingRoles" [invalid]="isInvalid('roleId')"
+                         (valueChange)="onRolePicked($event)"></app-role-picker>
+        <p *ngIf="!effectiveBankId && availableRoles.length === 0 && !isLoadingRoles" class="text-[11px] text-amber-500 mt-1">{{ 'USER_ONBOARD_MODAL.SELECT_BANK_FIRST_ROLES' | translate }}</p>
         <p *ngIf="isInvalid('roleId')" class="text-xs text-red-500 mt-1 flex items-center gap-1">
           <i class="pi pi-exclamation-circle text-[10px]"></i>{{ 'USER_ONBOARD_MODAL.ROLE_REQUIRED_ERROR' | translate }}
         </p>
       </div>
 
       <!-- Reports To — mandatory unless hierarchy level is L1 (Platform Owner) -->
+      <div class="flex items-center gap-2.5 pt-1">
+        <span class="w-6 h-6 rounded-full bg-primary-600 text-white text-[11px] font-bold flex items-center justify-center shrink-0">4</span>
+        <h3 class="text-sm font-bold text-slate-800 dark:text-slate-100 flex items-center gap-1.5"><i class="pi pi-users text-xs text-primary-500"></i>{{ 'USER_ONBOARD_MODAL.STEP_REPORTS_TO' | translate }}</h3>
+        <span class="flex-1 h-px bg-slate-100 dark:bg-slate-800"></span>
+      </div>
       <div class="form-group reportsto-autocomplete animate-fade-in-up">
         <label>
           {{ 'USER_ONBOARD_MODAL.REPORTS_TO_LABEL' | translate }}
@@ -345,60 +293,20 @@
         </p>
       </div>
 
-      <!-- Eligibility flags — gate what this user can be picked/added for elsewhere
-           (loan approval limits, KYC review queues, the Reports To picker). None of
-           these grant authority by themselves; each still needs the matching
-           permission/config to act. -->
-      <div class="rounded-2xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/40 p-4 space-y-2.5 animate-fade-in-up">
-        <p class="field-label flex items-center gap-1.5">
-          <i class="pi pi-verified text-[10px]"></i> {{ 'USER_ONBOARD_MODAL.ELIGIBILITY_TITLE' | translate }}
-        </p>
-
-        <label class="flex items-start gap-2.5 cursor-pointer">
-          <input type="checkbox" formControlName="isLoanApprover" class="mt-0.5 w-4 h-4 rounded" />
-          <span>
-            <span class="text-sm font-medium text-slate-800 dark:text-slate-200">{{ 'USER_ONBOARD_MODAL.IS_LOAN_APPROVER' | translate }}</span>
-            <span class="block text-[11px] text-slate-400">{{ 'USER_ONBOARD_MODAL.IS_LOAN_APPROVER_HINT' | translate }}</span>
-          </span>
-        </label>
-
-        <label class="flex items-start gap-2.5 cursor-pointer">
-          <input type="checkbox" formControlName="isKycApprover" class="mt-0.5 w-4 h-4 rounded" />
-          <span>
-            <span class="text-sm font-medium text-slate-800 dark:text-slate-200">{{ 'USER_ONBOARD_MODAL.IS_KYC_APPROVER' | translate }}</span>
-            <span class="block text-[11px] text-slate-400">{{ 'USER_ONBOARD_MODAL.IS_KYC_APPROVER_HINT' | translate }}</span>
-          </span>
-        </label>
-
-        <label class="flex items-start gap-2.5 cursor-pointer">
-          <input type="checkbox" formControlName="isVoucherApprover" class="mt-0.5 w-4 h-4 rounded" data-testid="onboard-voucher-approver" />
-          <span>
-            <span class="text-sm font-medium text-slate-800 dark:text-slate-200">{{ 'USER_ONBOARD_MODAL.IS_VOUCHER_APPROVER' | translate }}</span>
-            <span class="block text-[11px] text-slate-400">{{ 'USER_ONBOARD_MODAL.IS_VOUCHER_APPROVER_HINT' | translate }}</span>
-          </span>
-        </label>
-
-        <label class="flex items-start gap-2.5 cursor-pointer">
-          <input type="checkbox" formControlName="isAdjustmentApprover" class="mt-0.5 w-4 h-4 rounded" data-testid="onboard-adjustment-approver" />
-          <span>
-            <span class="text-sm font-medium text-slate-800 dark:text-slate-200">{{ 'USER_ONBOARD_MODAL.IS_ADJUSTMENT_APPROVER' | translate }}</span>
-            <span class="block text-[11px] text-slate-400">{{ 'USER_ONBOARD_MODAL.IS_ADJUSTMENT_APPROVER_HINT' | translate }}</span>
-          </span>
-        </label>
-
-        <label class="flex items-start gap-2.5 cursor-pointer">
-          <input type="checkbox" formControlName="isManager" class="mt-0.5 w-4 h-4 rounded" />
-          <span>
-            <span class="text-sm font-medium text-slate-800 dark:text-slate-200">{{ 'USER_ONBOARD_MODAL.IS_MANAGER' | translate }}</span>
-            <span class="block text-[11px] text-slate-400">{{ 'USER_ONBOARD_MODAL.IS_MANAGER_HINT' | translate }}</span>
-          </span>
-        </label>
+      <div class="flex items-center gap-2.5 pt-1">
+        <span class="w-6 h-6 rounded-full bg-primary-600 text-white text-[11px] font-bold flex items-center justify-center shrink-0">5</span>
+        <h3 class="text-sm font-bold text-slate-800 dark:text-slate-100 flex items-center gap-1.5"><i class="pi pi-verified text-xs text-primary-500"></i>{{ 'USER_DUTIES.TITLE' | translate }}</h3>
+        <span class="flex-1 h-px bg-slate-100 dark:bg-slate-800"></span>
+      </div>
+      <div class="animate-fade-in-up" data-testid="onboard-duties">
+        <p class="text-[11px] text-slate-500 dark:text-slate-400 mb-2">{{ 'USER_DUTIES.SUBTITLE' | translate }}</p>
+        <app-user-duties [form]="userForm" [rolePermissions]="resolvedRole?.permissions"></app-user-duties>
       </div>
 
       <div class="flex items-start gap-3 p-4 rounded-2xl bg-blue-50 dark:bg-blue-900/20 border border-blue-100 dark:border-blue-900/40 animate-fade-in-up">
         <i class="pi pi-envelope text-blue-600 dark:text-blue-400 mt-0.5 shrink-0 text-sm"></i>
         <p class="text-xs text-blue-700 dark:text-blue-300 leading-relaxed">
-          {{ 'BANKS.FORM.ADMIN_SETUP_LINK_NOTICE' | translate }}
+          {{ 'USER_ONBOARD_MODAL.SETUP_LINK_NOTICE' | translate }}
         </p>
       </div>
 

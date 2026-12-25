@@ -22,16 +22,19 @@ import { TxnFlowChartComponent } from '../../../shared/components/charts/txn-flo
 import { DonutChartComponent } from '../../../shared/components/charts/donut-chart/donut-chart.component';
 import { TrendAreaChartComponent } from '../../../shared/components/charts/trend-area-chart/trend-area-chart.component';
 import { PositionSummaryComponent } from '../../../shared/components/dashboard/position-summary/position-summary.component';
-import { DepositFlowComponent } from '../../../shared/components/dashboard/deposit-flow/deposit-flow.component';
+import { ProductFlowComponent } from '../../../shared/components/dashboard/product-flow/product-flow.component';
+import { FollowUpsComponent } from '../../../shared/components/dashboard/follow-ups/follow-ups.component';
+import { PigmyTodayComponent } from '../../../shared/components/dashboard/pigmy-today/pigmy-today.component';
 import { ChartExpandModalComponent, ExpandableChartKind } from '../../../shared/components/charts/chart-expand-modal/chart-expand-modal.component';
 import { ButtonComponent } from '../../../shared/components/ui/button/button.component';
-import { CashFlowComponent } from '../../../shared/components/dashboard/cash-flow/cash-flow.component';
 import { NavZoneDirective } from '../../../shared/directives/nav-zone.directive';
 import { NavConfirmDialogComponent } from '../../../shared/components/nav-confirm/nav-confirm-dialog.component';
 import { formatCurrencyExact } from '../../../shared/utils/format.util';
 import { bucketDayRange, growthTotal, loanFigureFor, loanFlowPoints, loanTotals, txnTotals } from '../../../shared/utils/dashboard-chart.util';
 import { TrendPoint } from '../../../shared/components/charts/trend-area-chart/trend-area-chart.component';
 import { TxnFlowPoint } from '../../../shared/components/charts/txn-flow-chart/txn-flow-chart.component';
+
+import { CashCountModalComponent } from '../../../shared/components/modals/cash-count-modal/cash-count-modal.component';
 
 @Component({
   selector: 'app-branch-dashboard',
@@ -40,8 +43,8 @@ import { TxnFlowPoint } from '../../../shared/components/charts/txn-flow-chart/t
     CommonModule, FormsModule, RouterLink, TranslateModule, TooltipModule, HasPermissionDirective,
     CustomerSearchModalComponent, QuickTransactionModalComponent,
     QuickTransferModalComponent,
-    CustomerOnboardModalComponent, TxnFlowChartComponent, DonutChartComponent, TrendAreaChartComponent, PositionSummaryComponent, DepositFlowComponent,
-    ChartExpandModalComponent, ButtonComponent, CustomerAccountsComponent, NavZoneDirective, NavConfirmDialogComponent, CashFlowComponent,
+    CustomerOnboardModalComponent, TxnFlowChartComponent, DonutChartComponent, TrendAreaChartComponent, PositionSummaryComponent, ProductFlowComponent, FollowUpsComponent, PigmyTodayComponent,
+    ChartExpandModalComponent, ButtonComponent, CashCountModalComponent, CustomerAccountsComponent, NavZoneDirective, NavConfirmDialogComponent,
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './branch-dashboard.component.html',
@@ -73,12 +76,20 @@ export class BranchDashboardComponent implements OnInit, OnDestroy {
   showTxnModal    = false;
   activeTxnType: TxnType = 'CREDIT';
   showNewCustomer = false;
+  showCashCount = false;
 
   /** Same gating as the platform/bank dashboard: a branch user who can act
    * on approvals gets the full financial-analytics view; a pure data-entry
    * Staff member gets the lighter Quick-Actions-only view instead. */
+  /** Money figures and charts (Home page → "Money figures & charts" permission). */
+  get canFinance(): boolean { return this.authService.hasPermission('dashboard', 'finance'); }
+  /** "Who to call today" card (Home page → "Follow-ups" permission). */
+  get canFollowUps(): boolean { return this.authService.hasPermission('dashboard', 'followUps'); }
+  /** Each card also needs the data it shows. */
+  can(resource: string): boolean { return this.authService.hasPermission(resource, 'read'); }
+
   get isBranchDecisionMaker(): boolean {
-    return this.authService.hasPermission('loans', 'approve') || this.authService.hasPermission('customers', 'approve');
+    return this.canFinance;
   }
 
   readonly PERIODS = ['1D','1W','1M','3M','6M','1Y'];
@@ -105,8 +116,8 @@ export class BranchDashboardComponent implements OnInit, OnDestroy {
     this.userName = p?.firstName || '';
     if (!this.bankId || !this.branchId) return;
     this.loadStats();
-    this.loadRecentCustomers();
-    if (this.isBranchDecisionMaker) this.loadCharts();
+    if (this.can('customers')) this.loadRecentCustomers();
+    if (this.canFinance) this.loadCharts();
 
     // Live: pending-approval count, KPI stats, the recent-customers list, and
     // every analytics chart all stay current without a manual refresh.
@@ -115,8 +126,8 @@ export class BranchDashboardComponent implements OnInit, OnDestroy {
       .subscribe((event) => {
         if (event.branchId && event.branchId !== this.branchId) return;
         this.loadStats();
-        if (event.resource === 'customers') this.loadRecentCustomers();
-        if (this.isBranchDecisionMaker) this.loadCharts();
+        if (event.resource === 'customers' && this.can('customers')) this.loadRecentCustomers();
+        if (this.canFinance) this.loadCharts();
       });
   }
 
@@ -173,8 +184,10 @@ export class BranchDashboardComponent implements OnInit, OnDestroy {
   /** A chart point click resolves to the calendar-day range that bucket
    * covers — jump straight to this branch's (already date-filterable)
    * transactions table. */
-  onChartPointClick(range: { dateFrom: string; dateTo: string }) {
-    this.router.navigate(['/branch/transactions'], { queryParams: range });
+  /** A point on Deposits vs Withdrawals → that day's deposits, or withdrawals. */
+  onChartPointClick(e: { dateFrom: string; dateTo: string; series: 0 | 1 | null }) {
+    if (e.series === null) return;
+    this.router.navigate(['/figures', e.series === 0 ? 'FLOW_PAID_IN' : 'FLOW_TAKEN_OUT'], { queryParams: { from: e.dateFrom, to: e.dateTo } });
   }
 
   formatCurrency(v: number | null | undefined): string { return formatCurrencyExact(v); }
@@ -196,14 +209,9 @@ export class BranchDashboardComponent implements OnInit, OnDestroy {
   loanTotals() { return loanTotals(this.chartData()?.loanDisbursed); }
   txnTotals() { return txnTotals(this.chartData()?.txnVolume); }
 
-  onLoanFlowClick(e: { dateFrom: string; dateTo: string; index: number }) {
-    const key = loanFigureFor(this.loanFlowPoints()[e.index]);
+  onLoanFlowClick(e: { dateFrom: string; dateTo: string; index: number; series: 0 | 1 | null }) {
+    const key = e.series === 0 ? 'LOANS_GIVEN' : e.series === 1 ? 'LOANS_RECOVERED' : loanFigureFor(this.loanFlowPoints()[e.index]);
     this.router.navigate(['/figures', key], { queryParams: { from: e.dateFrom, to: e.dateTo } });
-  }
-
-  onAccountTypeSliceClick(slice: { key?: string }) {
-    // The figure page lists exactly what the slice counts (accounts not closed).
-    if (slice.key) this.router.navigate(['/figures', 'ACCOUNT_MIX'], { queryParams: { type: slice.key } });
   }
 
   onKycSliceClick(slice: { key?: string }) {
@@ -268,13 +276,6 @@ export class BranchDashboardComponent implements OnInit, OnDestroy {
     if (h < 12) return 'linear-gradient(135deg, #16255a 0%, #1b36a8 100%)'; // morning
     if (h < 17) return 'linear-gradient(135deg, #101c3d 0%, #1e42d6 100%)'; // afternoon
     return 'linear-gradient(135deg, #101c3d 0%, #1c3184 100%)';             // evening
-  }
-
-  accountTypeChartData(): any[] {
-    const raw: {type:string, count:number}[] = this.dashData?.accountTypeBreakdown || [];
-    if (!raw.length) return [];
-    const hexes = ['#60a5fa','#a78bfa','#34d399','#fbbf24','#fb7185','#22d3ee'];
-    return raw.map((r, i) => ({ key: r.type, label: r.type ? this.translate.instant('DROPDOWN_VALUES.ACCOUNT_TYPES.' + r.type) : 'Unknown', count: r.count, hex: hexes[i % hexes.length] }));
   }
 
   kycItems(): any[] {
@@ -377,5 +378,5 @@ export class BranchDashboardComponent implements OnInit, OnDestroy {
     this.cdr.detectChanges();
   }
   onTxnPosted() { this.loadStats(); }
-  onCustomerCreated() { this.loadStats(); this.loadRecentCustomers(); }
+  onCustomerCreated() { this.loadStats(); if (this.can('customers')) this.loadRecentCustomers(); }
 }

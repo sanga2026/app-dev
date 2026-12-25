@@ -1,3 +1,4 @@
+import { NumberSeriesService } from '../number-ranges/number-series.service';
 import { Injectable, Logger } from '@nestjs/common';
 import { alertMoney, personName } from '../notifications/alert-values';
 import { InjectRepository } from '@nestjs/typeorm';
@@ -188,7 +189,7 @@ export class VoucherApprovalService {
     }
 
     return runInTransaction(async () => {
-      const requestNumber = await this.nextRequestNumber(bankId, input.entryDate);
+      const requestNumber = await this.nextRequestNumber(bankId, input.entryDate, input.branchId ?? null);
       const saved = await this.requestRepo.save(
         this.requestRepo.create({
           bankId,
@@ -758,34 +759,12 @@ export class VoucherApprovalService {
   }
 
   /** VR-<FY>-<seq>, per bank, restarting each financial year like the journal. */
-  /**
-   * VR-<FY>-<seq>, from MAX + 1 under an advisory lock.
-   *
-   * Never COUNT(*) + 1. A count answers "how many are there", which stops
-   * being the next free number the moment a row leaves: a soft-deleted
-   * request drops out of the count while the partial unique index still
-   * lets a LIVE row hold that number, so the next voucher is refused by the
-   * index — somebody's legitimate voucher rejected over bookkeeping in the
-   * numbering. Two makers raising at the same instant produce the same
-   * collision.
-   *
-   * withDeleted(), because a retired request still owns its number for as
-   * long as anyone might quote it. The lock is transaction-scoped, so it
-   * releases on commit or rollback with no unlock path to forget.
-   */
-  private async nextRequestNumber(bankId: string, entryDate?: string): Promise<string> {
-    const d = new Date(this.dateOnly(entryDate));
-    const fy = d.getMonth() >= 3 ? d.getFullYear() : d.getFullYear() - 1;
-    const prefix = `VR-${fy}-`;
-    const mgr = this.dataSource.manager;
-    await mgr.query('SELECT pg_advisory_xact_lock(hashtext($1))', [`gl-voucher-req:${bankId}:${fy}`]);
-    const row = await mgr
-      .createQueryBuilder(VoucherRequestEntity, 'r')
-      .withDeleted()
-      .select(`COALESCE(MAX(NULLIF(regexp_replace(r."requestNumber", '^.*-', ''), '')::int), 0)`, 'max')
-      .where('r."bankId" = :bankId', { bankId })
-      .andWhere('r."requestNumber" LIKE :p', { p: `${prefix}%` })
-      .getRawOne<{ max: string }>();
-    return `${prefix}${String(Number(row?.max ?? 0) + 1).padStart(6, '0')}`;
+  /** Branch number series (created lazily: only needs the database). */
+  private _series?: NumberSeriesService;
+  private get series(): NumberSeriesService { return (this._series ??= new NumberSeriesService(this.dataSource)); }
+
+  /** VR number from the branch's yearly series (head office: VR-<year>-n). */
+  private async nextRequestNumber(bankId: string, entryDate?: string, branchId: string | null = null): Promise<string> {
+    return this.series.next(bankId, 'VOUCHER_REQUEST', { branchId, date: this.dateOnly(entryDate) });
   }
 }

@@ -20,6 +20,7 @@ import { PromotionsService } from '../../../../../../shared/services/promotions.
 import { BranchSubscriptionDetail, PlanOption, BillingCycle, SubscriptionPayment, SubscriptionPaymentType, BankOffer } from '../../../../../../shared/models/bank.model';
 import { BILLING_CYCLE_OPTIONS } from '../../../../../../shared/constants/billing-cycle-options.constant';
 import { AuditTrailComponent } from '../../../../../../shared/components/ui/audit-trail/audit-trail.component';
+import { PagerComponent } from '../../../../../../shared/components/ui/pager/pager.component';
 
 /**
  * BRANCH SUBSCRIPTION (BILLING) TAB
@@ -47,7 +48,7 @@ import { AuditTrailComponent } from '../../../../../../shared/components/ui/audi
 @Component({
   selector: 'app-branch-subscription',
   standalone: true,
-  imports: [PayOnlineComponent, CommonModule, FormsModule, TranslateModule, ButtonComponent, ConfirmModalComponent, AuditTrailComponent, SubscriptionBillsComponent, BillSummaryCardComponent, SearchSelectComponent],
+  imports: [PayOnlineComponent, CommonModule, FormsModule, TranslateModule, ButtonComponent, ConfirmModalComponent, AuditTrailComponent, SubscriptionBillsComponent, BillSummaryCardComponent, SearchSelectComponent, PagerComponent],
   templateUrl: './branch-subscription.component.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
@@ -96,14 +97,17 @@ export class BranchSubscriptionComponent implements OnChanges, OnInit, OnDestroy
   /** Head office of this bank, or anyone in this branch, can pay online. */
   public canPay(): boolean {
     const p: any = this.authService.getUserProfile();
+    if (!this.authService.hasPermission('billing', 'pay')) return false;
     if (!p?.bankId || p.bankId !== this.bankId) return false;
     return !p.branchId || p.branchId === this.branchId;
   }
-  /** Head office, the platform, or this branch's own manager. */
+  /** Anyone with the "Change plan" permission who can reach this branch
+   * (the platform, head office, or someone at this branch). */
   public canChangePlan(): boolean {
     const p: any = this.authService.getUserProfile();
+    if (!this.authService.hasPermission('billing', 'changePlan')) return false;
     if (this.isPlatform() || this.canManage()) return true;
-    return p?.roleType === 'BRANCH_MANAGER' && p.branchId === this.branchId && p.bankId === this.bankId;
+    return p?.branchId === this.branchId && p?.bankId === this.bankId;
   }
   public planSummary: any = null;
   public fetchPlanSummary() {
@@ -265,7 +269,36 @@ export class BranchSubscriptionComponent implements OnChanges, OnInit, OnDestroy
       });
   }
 
+  /** When a plan change starts: at the end of the period (default — the
+   *  period already running stays on the plan it started on) or now. */
+  public changeWhen: 'RENEWAL' | 'NOW' = 'RENEWAL';
+  /** The plan change waiting for the end of the period, if any. */
+  public get pending(): any { return (this.detail as any)?.pending ?? null; }
+  /** What the branch owes right now (bills raised and not paid). */
+  public get amountDue(): number { return Number(this.paymentStatus?.outstanding ?? 0); }
+  public isCancellingPending = false;
+  public showCancelPending = false;
+
+  public cancelPending() {
+    this.isCancellingPending = true;
+    this.http.delete<any>(`${this.baseUrl}/subscription/pending`)
+      .pipe(takeUntil(this.destroy$), finalize(() => { this.isCancellingPending = false; this.showCancelPending = false; this.cdr.markForCheck(); }))
+      .subscribe({
+        next: (res) => {
+          this.messageService.add({ severity: 'success', summary: this.translate.instant('COMMON.SUCCESS'), detail: res.message });
+          this.fetchSubscription();
+        },
+        error: (err) => this.messageService.add({ severity: 'error', summary: this.translate.instant('COMMON.ERROR'), detail: err?.error?.message || this.translate.instant('BANK_DETAIL.SUBSCRIPTION.PLAN_CHANGE_FAILED') }),
+      });
+  }
+
+  public goPaymentsPage(p: number) {
+    this.paymentOffset = (p - 1) * this.paymentLimit;
+    this.fetchPayments();
+  }
+
   public openChangePlanModal() {
+    this.changeWhen = 'RENEWAL';
     this.selectedPlanId = this.detail?.subscription.planId ?? null;
     this.selectedBillingCycle = this.detail?.subscription.billingCycle ?? 'MONTHLY';
     this.promoCodeInput = '';
@@ -294,7 +327,7 @@ export class BranchSubscriptionComponent implements OnChanges, OnInit, OnDestroy
     if (!this.selectedPlanId) return;
     this.isChangingPlan = true;
     const promoCode = this.promoCodeInput.trim() || undefined;
-    this.http.patch<any>(`${this.baseUrl}/subscription`, { planId: this.selectedPlanId, billingCycle: this.selectedBillingCycle, promoCode })
+    this.http.patch<any>(`${this.baseUrl}/subscription`, { planId: this.selectedPlanId, billingCycle: this.selectedBillingCycle, promoCode, when: this.changeWhen })
       .pipe(takeUntil(this.destroy$), finalize(() => { this.isChangingPlan = false; this.cdr.markForCheck(); }))
       .subscribe({
         next: (res) => {

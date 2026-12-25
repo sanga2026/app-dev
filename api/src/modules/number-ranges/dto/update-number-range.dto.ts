@@ -6,6 +6,7 @@ import {
   Max,
   MaxLength,
   IsObject,
+  IsBoolean,
 } from 'class-validator';
 
 // Hand-declared rather than PartialType(OmitType(CreateNumberRangeDto, [...]))
@@ -42,6 +43,7 @@ export class UpdateNumberRangeDto {
   @IsOptional()
   @IsInt({ message: 'endNumber must be a whole number.' })
   @Min(0, { message: 'endNumber cannot be negative.' })
+  @Max(2000000000, { message: 'endNumber is too large.' })
   endNumber?: number;
 
   @IsOptional()
@@ -53,4 +55,15 @@ export class UpdateNumberRangeDto {
   @IsOptional()
   @IsObject()
   metadata?: Record<string, any>;
+
+  /** The number the next item gets (must be higher than the last issued). */
+  @IsOptional()
+  @IsInt({ message: 'nextNumber must be a whole number.' })
+  @Min(1, { message: 'nextNumber must be at least 1.' })
+  @Max(2000000000, { message: 'nextNumber is too large.' })
+  nextNumber?: number;
+
+  @IsOptional() @IsBoolean() showBranch?: boolean;
+  @IsOptional() @IsBoolean() showYear?: boolean;
+  @IsOptional() @IsBoolean() resetEachYear?: boolean;
 }

@@ -1,3 +1,4 @@
+import { NumberSeriesService } from '../number-ranges/number-series.service';
 import { Injectable, Logger } from '@nestjs/common';
 import { DataSource, EntityManager, IsNull } from 'typeorm';
 import { CodedBadRequestException } from '../../common/utils/coded-exception.util';
@@ -76,6 +77,11 @@ export class JournalService {
   private readonly logger = new Logger(JournalService.name);
 
   constructor(private readonly dataSource: DataSource) {}
+
+  /** Branch number series (created lazily: only needs the database). */
+  private _series?: NumberSeriesService;
+  private get series(): NumberSeriesService { return (this._series ??= new NumberSeriesService(this.dataSource)); }
+
 
   /**
    * Resolve a bank's ledger heads once and hand back a lookup. Callers that
@@ -328,7 +334,7 @@ export class JournalService {
       branchId: input.branchId ?? null,
       entryDate,
       docNo: await this.nextDocNo(mgr, input.bankId, input.branchId ?? null, entryDate),
-      entryNumber: await this.nextEntryNumber(mgr, input.bankId, entryDate),
+      entryNumber: await this.nextEntryNumber(mgr, input.bankId, entryDate, input.branchId ?? null),
       voucherType: input.voucherType ?? VoucherType.JOURNAL,
       source: input.source ?? JournalSource.AUTO,
       sourceType: input.sourceType ?? null,
@@ -417,7 +423,7 @@ export class JournalService {
       branchId: original.branchId,
       entryDate,
       docNo: await this.nextDocNo(mgr, original.bankId, original.branchId, entryDate),
-      entryNumber: await this.nextEntryNumber(mgr, original.bankId, entryDate),
+      entryNumber: await this.nextEntryNumber(mgr, original.bankId, entryDate, original.branchId ?? null),
       voucherType: original.voucherType,
       source: JournalSource.REVERSAL,
       sourceType: original.sourceType,
@@ -493,48 +499,16 @@ export class JournalService {
     return Number(row?.max ?? 0) + 1;
   }
 
-  /** JV-<FY>-<seq>, unique for the life of the bank. The financial year runs
-   *  1 April to 31 March, matching the society's own books.
-   *
-   *  A high-water mark, deliberately not a count. Counting assumes the
-   *  sequence has no gaps and that only one entry is ever being posted at a
-   *  time, and neither holds: a soft-deleted entry keeps its number in the
-   *  audit trail but drops out of a COUNT, so the next entry would be handed
-   *  a number already issued and die on UQ_JE_NUMBER_PER_BANK; and two
-   *  tellers posting at the same moment would both read the same count.
-   *
-   *  So: serialize on an advisory lock keyed to this bank's financial year,
-   *  then take MAX of the numeric suffix. The lock is transaction-scoped —
-   *  it lifts at COMMIT with nothing to release — and only ever contends
-   *  between two posts into the same bank's same year at the same instant.
-   *  `withDeleted()` keeps a removed entry's number spent, so a gap is left
-   *  as a gap rather than re-used under a number an audit trail still cites.
-   */
+  /** JV number, unique for the life of the bank — see NumberSeriesService. */
   private async nextEntryNumber(
     mgr: EntityManager,
     bankId: string,
     entryDate: string,
+    branchId: string | null = null,
   ): Promise<string> {
-    const d = new Date(entryDate);
-    const fyStart = d.getMonth() >= 3 ? d.getFullYear() : d.getFullYear() - 1;
-    const prefix = `JV-${fyStart}-`;
-
-    await mgr.query('SELECT pg_advisory_xact_lock(hashtext($1))', [
-      `gl-entry-no:${bankId}:${fyStart}`,
-    ]);
-
-    const row = await mgr
-      .createQueryBuilder(JournalEntryEntity, 'je')
-      .withDeleted()
-      .select(
-        `COALESCE(MAX(NULLIF(regexp_replace(je."entryNumber", '^.*-', ''), '')::int), 0)`,
-        'max',
-      )
-      .where('je."bankId" = :bankId', { bankId })
-      .andWhere('je."entryNumber" LIKE :prefix', { prefix: `${prefix}%` })
-      .getRawOne<{ max: string }>();
-
-    return `${prefix}${String(Number(row?.max ?? 0) + 1).padStart(6, '0')}`;
+    // The branch's own JV series (JV-003-2026-000001); head office keeps the
+    // bank's JV-2026-000856 look. One counter per financial year, row-locked.
+    return this.series.next(bankId, 'JOURNAL', { branchId, date: entryDate, manager: mgr });
   }
 
   /**

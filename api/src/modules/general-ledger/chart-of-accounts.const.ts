@@ -232,8 +232,18 @@ export const SEED_ACCOUNTS: SeedAccount[] = [
   { groupType: GlGroupType.ASSET, groupCode: 6, code: 58, nameEn: 'Head Office / Inter-Branch A/c', nameKn: 'ಮುಖ್ಯ ಕಚೇರಿ / ಅಂತರ-ಶಾಖೆ ಖಾತೆ',
     systemKey: 'INTER_BRANCH' },
 
+  // Investment heads (Dec 2026). Interest the society has EARNED on a deposit
+  // but not yet been paid, and the tax an institution kept back from that
+  // interest — both are money owed TO the society, so both are receivables.
+  { groupType: GlGroupType.ASSET, groupCode: 6, code: 59, nameEn: 'Interest Accrued on Investments', nameKn: 'ಗುಂತಾಣಿಗಳ ಮೇಲಿನ ಬರತಕ್ಕ ಬಡ್ಡಿ',
+    systemKey: 'INVESTMENT_INTEREST_ACCRUED' },
+  { groupType: GlGroupType.ASSET, groupCode: 6, code: 60, nameEn: 'TDS Receivable', nameKn: 'ಮೂಲದಲ್ಲಿ ಕಡಿತಗೊಂಡ ತೆರಿಗೆ (ಬರತಕ್ಕದ್ದು)',
+    systemKey: 'TDS_RECEIVABLE' },
+
   // ── Income ───────────────────────────────────────────────────────────
   { groupType: GlGroupType.INCOME, groupCode: 1, code: 80, nameEn: 'Interest on Investments', nameKn: 'ಗುಂತಾಣಿ ಬಡ್ಡಿ', systemKey: 'INCOME_INVESTMENT_INTEREST' },
+  { groupType: GlGroupType.INCOME, groupCode: 1, code: 79, nameEn: 'Dividend Received', nameKn: 'ಲಾಭಾಂಶ ಸ್ವೀಕೃತಿ', systemKey: 'INCOME_DIVIDEND' },
+  { groupType: GlGroupType.INCOME, groupCode: 1, code: 100, nameEn: 'Profit on Sale of Investments', nameKn: 'ಗುಂತಾಣಿ ಮಾರಾಟದ ಲಾಭ', systemKey: 'INCOME_INVESTMENT_GAIN' },
   { groupType: GlGroupType.INCOME, groupCode: 2, code: 81, nameEn: 'Interest on Member Loans', nameKn: 'ಸಾಲದ ಬಡ್ಡಿ', systemKey: 'INCOME_LOAN_INTEREST' },
   { groupType: GlGroupType.INCOME, groupCode: 2, code: 82, nameEn: 'Penal Interest', nameKn: 'ದಂಡ ಬಡ್ಡಿ', systemKey: 'INCOME_PENAL_INTEREST' },
   // Heads their P&L already carries that our app does not yet collect.
@@ -255,6 +265,7 @@ export const SEED_ACCOUNTS: SeedAccount[] = [
   { groupType: GlGroupType.EXPENDITURE, groupCode: 2, code: 94, nameEn: 'Audit Fees & Professional Charges', nameKn: 'ಲೆಕ್ಕಪರಿಶೋಧನಾ ಶುಲ್ಕ', systemKey: 'EXPENSE_AUDIT' },
   { groupType: GlGroupType.EXPENDITURE, groupCode: 3, code: 95, nameEn: 'Agent Commission', nameKn: 'ಏಜೆಂಟ್ ಕಮಿಷನ್', systemKey: 'EXPENSE_AGENT_COMMISSION' },
   { groupType: GlGroupType.EXPENDITURE, groupCode: 3, code: 96, nameEn: 'Other Expenses', nameKn: 'ಇತರೆ ಖರ್ಚು', systemKey: 'EXPENSE_OTHER' },
+  { groupType: GlGroupType.EXPENDITURE, groupCode: 3, code: 101, nameEn: 'Loss on Investments', nameKn: 'ಗುಂತಾಣಿ ನಷ್ಟ', systemKey: 'EXPENSE_INVESTMENT_LOSS' },
   { groupType: GlGroupType.EXPENDITURE, groupCode: 4, code: 97, nameEn: 'Provision for Bad & Doubtful Debts', nameKn: 'ಸಂಶಯಾಸ್ಪದ ಸಾಲ ಮೀಸಲು ವೆಚ್ಚ', systemKey: 'EXPENSE_BDDR_PROVISION' },
   { groupType: GlGroupType.EXPENDITURE, groupCode: 4, code: 98, nameEn: 'Depreciation', nameKn: 'ಸವಕಳಿ', systemKey: 'EXPENSE_DEPRECIATION' },
 ];

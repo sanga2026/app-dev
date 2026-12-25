@@ -107,9 +107,9 @@ export class SystemLogsComponent implements OnInit {
   }
   get statusSelectOptions(): SearchSelectOption[] {
     return [
+      { value: '', label: this.translate.instant('SYSTEM_LOGS.ALL_STATUS') },
       { value: 'ACTIVE', label: this.translate.instant('SYSTEM_LOGS.STATUS.ACTIVE') },
       ...this.statuses.map((s) => ({ value: s, label: this.translate.instant('SYSTEM_LOGS.STATUS.' + s) })),
-      { value: '', label: this.translate.instant('SYSTEM_LOGS.ALL_STATUS') },
     ];
   }
   get assigneeSelectOptions(): SearchSelectOption[] {
@@ -146,7 +146,8 @@ export class SystemLogsComponent implements OnInit {
   filterSeverity = '';
   filterCategory = '';
   /** ACTIVE = open or being worked on; '' = every status. */
-  filterStatus = 'ACTIVE';
+  // Every filter starts on All (2026-12-24).
+  filterStatus = '';
   filterAssignee = '';
   filterBankId: string | null = null;
   filterBranchId: string | null = null;
@@ -181,9 +182,28 @@ export class SystemLogsComponent implements OnInit {
     if (id) this.openDetail({ id });
   }
 
+  /** Bank/branch, dates, kind and search: shared by the list and the chips,
+   *  so a chip's count matches the list it opens. */
+  private scopeParams(): HttpParams {
+    let params = new HttpParams();
+    if (this.filterCategory) params = params.set('category', this.filterCategory);
+    if (this.isPlatformTier) {
+      if (this.filterBranchId) params = params.set('branchId', this.filterBranchId);
+      else if (this.filterBankId) params = params.set('bankId', this.filterBankId);
+    } else if (this.isBankTier && this.filterBranchId) {
+      params = params.set('branchId', this.filterBranchId);
+    }
+    if (this.filterDateFrom) params = params.set('dateFrom', new Date(this.filterDateFrom + 'T00:00:00').toISOString());
+    if (this.filterDateTo) params = params.set('dateTo', new Date(this.filterDateTo + 'T23:59:59.999').toISOString());
+    if (this.search.trim()) params = params.set('search', this.search.trim());
+    return params;
+  }
+
+  private summarySeq = 0;
   loadSummary() {
-    this.http.get<any>('/system-logs/summary').subscribe({
-      next: (r) => { this.summary = r.data ?? r; this.cdr.detectChanges(); },
+    const seq = ++this.summarySeq;
+    this.http.get<any>('/system-logs/summary', { params: this.scopeParams() }).subscribe({
+      next: (r) => { if (seq !== this.summarySeq) return; this.summary = r.data ?? r; this.cdr.detectChanges(); },
       error: () => {},
     });
   }
@@ -193,7 +213,7 @@ export class SystemLogsComponent implements OnInit {
     this.filterAssignee = '';
     this.filterSeverity = '';
     if (kind === 'OPEN' || kind === 'IN_PROGRESS') this.filterStatus = kind;
-    else this.filterStatus = 'ACTIVE';
+    else this.filterStatus = '';
     if (kind === 'MINE') this.filterAssignee = 'me';
     if (kind === 'UNASSIGNED') this.filterAssignee = 'none';
     if (kind === 'CRITICAL') this.filterSeverity = 'CRITICAL';
@@ -206,14 +226,22 @@ export class SystemLogsComponent implements OnInit {
     this.onFilterChange();
   }
 
+  private searchTimer: ReturnType<typeof setTimeout> | null = null;
+  /** Typing in search waits 300 ms, so one word is one request. */
+  onSearchChange() {
+    if (this.searchTimer) clearTimeout(this.searchTimer);
+    this.searchTimer = setTimeout(() => { this.searchTimer = null; this.onFilterChange(); }, 300);
+  }
+
   onFilterChange() {
     this.offset = 0;
     this.logs = [];
     this.load();
+    this.loadSummary();
   }
 
   hasActiveFilters(): boolean {
-    return !!this.search || !!this.filterSeverity || !!this.filterCategory || this.filterStatus !== 'ACTIVE' || !!this.filterAssignee
+    return !!this.search || !!this.filterSeverity || !!this.filterCategory || !!this.filterStatus || !!this.filterAssignee
       || !!this.filterBankId || !!this.filterBranchId
       || this.filterDateFrom !== SystemLogsComponent.daysAgo(7)
       || this.filterDateTo !== SystemLogsComponent.daysAgo(0);
@@ -223,7 +251,7 @@ export class SystemLogsComponent implements OnInit {
     this.search = '';
     this.filterSeverity = '';
     this.filterCategory = '';
-    this.filterStatus = 'ACTIVE';
+    this.filterStatus = '';
     this.filterAssignee = '';
     this.filterBankId = null;
     this.filterBranchId = null;
@@ -232,26 +260,20 @@ export class SystemLogsComponent implements OnInit {
     this.onFilterChange();
   }
 
+  private listSeq = 0;
   load(loadMore = false) {
     this.loading = true;
     const offset = loadMore ? this.offset : 0;
-    let params = new HttpParams().set('limit', this.limit).set('offset', offset);
+    let params = this.scopeParams().set('limit', this.limit).set('offset', offset);
     if (this.filterSeverity) params = params.set('severity', this.filterSeverity);
-    if (this.filterCategory) params = params.set('category', this.filterCategory);
     if (this.filterStatus) params = params.set('status', this.filterStatus);
     if (this.canWork && this.filterAssignee) params = params.set('assignee', this.filterAssignee);
-    if (this.isPlatformTier) {
-      if (this.filterBranchId) params = params.set('branchId', this.filterBranchId);
-      else if (this.filterBankId) params = params.set('bankId', this.filterBankId);
-    } else if (this.isBankTier && this.filterBranchId) {
-      params = params.set('branchId', this.filterBranchId);
-    }
-    if (this.filterDateFrom) params = params.set('dateFrom', new Date(this.filterDateFrom + 'T00:00:00').toISOString());
-    if (this.filterDateTo) params = params.set('dateTo', new Date(this.filterDateTo + 'T23:59:59.999').toISOString());
-    if (this.search) params = params.set('search', this.search);
 
+    // A slower older reply (filters changed meanwhile) must not replace the new list.
+    const seq = ++this.listSeq;
     this.http.get<any>('/system-logs', { params }).subscribe({
       next: (r) => {
+        if (seq !== this.listSeq) return;
         const data = r.data ?? r ?? [];
         this.logs = loadMore ? [...this.logs, ...data] : data;
         this.total = r.total ?? this.logs.length;
@@ -259,7 +281,7 @@ export class SystemLogsComponent implements OnInit {
         this.loading = false;
         this.cdr.detectChanges();
       },
-      error: () => { this.loading = false; this.cdr.detectChanges(); },
+      error: () => { if (seq !== this.listSeq) return; this.loading = false; this.cdr.detectChanges(); },
     });
   }
 

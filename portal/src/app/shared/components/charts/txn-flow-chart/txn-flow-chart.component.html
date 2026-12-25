@@ -1,3 +1,18 @@
+    <!-- Show both lines, or only one: the chart and a click then follow it. -->
+    <div *ngIf="points.length" class="flex items-center justify-end gap-1.5 mb-1 flex-wrap" data-testid="series-toggle">
+      <button type="button" (click)="setShow('BOTH')" data-testid="series-both"
+              class="text-[11px] font-semibold px-2.5 py-1 rounded-full border transition-all"
+              [ngClass]="show === 'BOTH' ? 'bg-slate-800 text-white border-slate-800 dark:bg-white dark:text-slate-900 dark:border-white' : 'border-slate-200 dark:border-slate-700 text-slate-500 hover:border-slate-400'">
+        {{ 'CHARTS_COMMON.SHOW_BOTH' | translate }}
+      </button>
+      <button type="button" *ngFor="let i of [0, 1]" (click)="setShow($any(i))" [attr.data-testid]="'series-' + i"
+              class="inline-flex items-center gap-1.5 text-[11px] font-semibold px-2.5 py-1 rounded-full border transition-all"
+              [ngClass]="show === i ? 'bg-slate-800 text-white border-slate-800 dark:bg-white dark:text-slate-900 dark:border-white' : 'border-slate-200 dark:border-slate-700 text-slate-500 hover:border-slate-400'"
+              [attr.aria-pressed]="show === i">
+        <span class="w-2 h-2 rounded-full" [style.background]="colors[i]"></span>
+        {{ 'CHARTS_COMMON.ONLY' | translate:{ name: seriesNames[i] } }}
+      </button>
+    </div>
     <div class="relative">
       <div *ngIf="loading" class="absolute inset-0 z-10 flex items-center justify-center bg-white/60 dark:bg-slate-900/60 backdrop-blur-[1px] rounded-xl">
         <i class="pi pi-spin pi-spinner text-2xl text-primary-500"></i>

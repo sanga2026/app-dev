@@ -2,6 +2,7 @@ import { ChangeDetectionStrategy, ChangeDetectorRef, Component, Input, OnChanges
 import { CommonModule } from '@angular/common';
 import { HttpClient } from '@angular/common/http';
 import { TranslateModule } from '@ngx-translate/core';
+import { PagerComponent } from '../pager/pager.component';
 import { Subject, takeUntil } from 'rxjs';
 import { PdfPreviewService } from '../../../services/pdf-preview.service';
 import { formatCurrencyExact } from '../../../utils/format.util';
@@ -33,7 +34,7 @@ export interface SubscriptionBill {
 @Component({
   selector: 'app-subscription-bills',
   standalone: true,
-  imports: [CommonModule, TranslateModule],
+  imports: [CommonModule, TranslateModule, PagerComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './subscription-bills.component.html',
 })
@@ -56,17 +57,21 @@ export class SubscriptionBillsComponent implements OnChanges, OnDestroy {
   loading = false;
   open: string | null = null;
 
-  ngOnChanges() { if (this.basePath) this.load(); }
+  page = 1;
+  readonly pageSize = 10;
+
+  ngOnChanges() { if (this.basePath) { this.page = 1; this.load(); } }
+  goTo(p: number) { this.page = p; this.open = null; this.load(); }
   ngOnDestroy() { this.destroy$.next(); this.destroy$.complete(); }
 
-  load(more = false) {
+  load() {
     this.loading = true;
-    const offset = more ? this.bills.length : 0;
-    this.http.get<any>(`${this.basePath}/bills?limit=12&offset=${offset}`)
+    const offset = (this.page - 1) * this.pageSize;
+    this.http.get<any>(`${this.basePath}/bills?limit=${this.pageSize}&offset=${offset}`)
       .pipe(takeUntil(this.destroy$))
       .subscribe({
         next: (r) => {
-          this.bills = more ? [...this.bills, ...(r.data ?? [])] : (r.data ?? []);
+          this.bills = r.data ?? [];
           this.summary = r.summary ?? null;
           this.total = r.meta?.total ?? this.bills.length;
           this.loading = false;

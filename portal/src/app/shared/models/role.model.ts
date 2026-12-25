@@ -35,6 +35,8 @@ export interface PermissionActionDef {
    * toggle. Purely a display hint; the real escalation guard is still
    * RolesService.validatePrivilegeEscalation() on the backend. */
   sensitive?: boolean;
+  /** Only the platform can use this switch; bank roles never show or count it. */
+  platformOnly?: boolean;
 }
 
 export interface PermissionResourceDef {
@@ -60,7 +62,7 @@ export interface NavResourceDef {
 export const PERMISSION_RESOURCES: PermissionResourceDef[] = [
   // ── Banking Operations ───────────────────────────────────────────────────
   {
-    key: 'banks', label: 'Banks', group: 'Banking Operations',
+    key: 'banks', label: 'Banks', group: 'Bank & Branches',
     actions: [
       { key: 'read',   label: 'View',   icon: 'pi-eye',         description: 'View bank profiles and their configuration.' },
       { key: 'create', label: 'Create', icon: 'pi-plus-circle', description: 'Onboard a new bank onto the platform.' },
@@ -71,7 +73,7 @@ export const PERMISSION_RESOURCES: PermissionResourceDef[] = [
     ],
   },
   {
-    key: 'branches', label: 'Branches', group: 'Banking Operations',
+    key: 'branches', label: 'Branches', group: 'Bank & Branches',
     actions: [
       { key: 'read',   label: 'View',   icon: 'pi-eye',         description: "View a bank's branch network." },
       { key: 'create', label: 'Create', icon: 'pi-plus-circle', description: 'Open a new branch.' },
@@ -82,7 +84,15 @@ export const PERMISSION_RESOURCES: PermissionResourceDef[] = [
     ],
   },
   {
-    key: 'accounting', label: 'Accounting', group: 'Banking Operations',
+    key: 'billing', label: 'Billing (own bank / branch)', group: 'Bank & Branches',
+    actions: [
+      { key: 'read',       label: 'View bill',    icon: 'pi-eye',         description: "See the plan, the bills, payments and invoices of your own bank or branch, and get the bill reminders." },
+      { key: 'pay',        label: 'Pay bill',     icon: 'pi-wallet',      description: 'Pay a bill online (UPI, card, net banking).' },
+      { key: 'changePlan', label: 'Change plan',  icon: 'pi-sync',        description: 'Change the plan or how often it is billed, cancel a planned change, and add an offer code.' },
+    ],
+  },
+  {
+    key: 'accounting', label: 'Accounting', group: 'Accounts & Cash',
     actions: [
       { key: 'read',   label: 'View',   icon: 'pi-eye',         description: 'View accounts, balances and transaction history.' },
       { key: 'create', label: 'Create', icon: 'pi-plus-circle', description: 'Open new accounts and post Credit/Debit transactions.' },
@@ -100,7 +110,7 @@ export const PERMISSION_RESOURCES: PermissionResourceDef[] = [
     ],
   },
   {
-    key: 'general-ledger', label: 'General Ledger', group: 'Banking Operations',
+    key: 'general-ledger', label: 'General Ledger', group: 'Ledger',
     actions: [
       { key: 'read', label: 'View', icon: 'pi-eye',
         description: "View the chart of accounts, the day book, and the society's own statements — trial balance, profit & loss and balance sheet." },
@@ -129,25 +139,34 @@ export const PERMISSION_RESOURCES: PermissionResourceDef[] = [
     ],
   },
   {
+    key: 'gl-catalogue', label: 'GL catalogue (shared chart)', group: 'Ledger',
+    actions: [
+      { key: 'read',   label: 'View',   icon: 'pi-eye',         description: 'See the platform\'s shared list of ledger headings and heads that banks adopt.' },
+      { key: 'create', label: 'Create', icon: 'pi-plus-circle', description: 'Add a heading or head every bank can adopt (platform).' },
+      { key: 'update', label: 'Edit',   icon: 'pi-pencil',      description: 'Change a shared heading or head, or the number range reserved for them (platform).' },
+      { key: 'delete', label: 'Delete', icon: 'pi-trash',       description: 'Remove a shared heading or head no bank uses (platform).' },
+    ],
+  },
+  {
     // Platform-native template data, NOT a bank's books -- which is why it is
     // its own resource rather than an action on 'general-ledger'. That
     // resource is platform-restricted precisely because a society's books
     // must be unreachable from the platform tier; the shared chart everybody
     // inherits is the opposite kind of thing and has to be reachable.
-    key: 'gl-catalogue', label: 'GL Catalogue (shared chart)', group: 'Platform Administration',
+    key: 'gl-catalogue', label: 'GL Catalogue (shared chart)', group: 'Ledger',
     actions: [
       { key: 'read', label: 'View', icon: 'pi-eye',
         description: 'Browse the standard chart of accounts the platform ships — the groups and ledger heads every society inherits, in every language they are maintained in. A bank needs this to see what it is adopting.' },
-      { key: 'create', label: 'Add Head or Group', icon: 'pi-plus-circle', sensitive: true,
+      { key: 'create', label: 'Add Head or Group', icon: 'pi-plus-circle', sensitive: true, platformOnly: true,
         description: 'Add a ledger head or balance-sheet heading to the shared chart. Anything added here reaches every society that adopts from the catalogue, so it is a decision about all of them at once, not one of them.' },
-      { key: 'update', label: 'Edit and Translate', icon: 'pi-pencil', sensitive: true,
+      { key: 'update', label: 'Edit and Translate', icon: 'pi-pencil', sensitive: true, platformOnly: true,
         description: 'Rename a shared head in any language, move it between headings, retire it, and set where the platform-reserved number band stops. Renaming never overwrites wording a society has chosen for itself — a bank that renamed a head keeps its own name and only receives languages it has no name for yet.' },
-      { key: 'delete', label: 'Remove from Catalogue', icon: 'pi-trash', sensitive: true,
+      { key: 'delete', label: 'Remove from Catalogue', icon: 'pi-trash', sensitive: true, platformOnly: true,
         description: 'Delete a shared head outright. Only possible while no society has adopted it; after that the honest operation is to retire it, which stops it being offered without disturbing books already using it.' },
     ],
   },
   {
-    key: 'investments', label: 'Investments', group: 'Banking Operations',
+    key: 'investments', label: 'Investments', group: 'Accounts & Cash',
     actions: [
       { key: 'read', label: 'View', icon: 'pi-eye',
         description: "See where the society's own funds are placed — with which institution, on what terms, maturing when, and what they have earned." },
@@ -160,7 +179,7 @@ export const PERMISSION_RESOURCES: PermissionResourceDef[] = [
     ],
   },
   {
-    key: 'working-date', label: 'Back-dated Working Date', group: 'Banking Operations',
+    key: 'working-date', label: 'Back-dated Working Date', group: 'Accounts & Cash',
     actions: [
       { key: 'read',   label: 'View',   icon: 'pi-eye', description: 'See which date the current sign-in is working on.' },
       { key: 'update', label: 'Switch to a past date', icon: 'pi-calendar', sensitive: true,
@@ -168,7 +187,7 @@ export const PERMISSION_RESOURCES: PermissionResourceDef[] = [
     ],
   },
   {
-    key: 'account-products', label: 'Account Products', group: 'Banking Operations',
+    key: 'account-products', label: 'Account Products', group: 'Accounts & Cash',
     actions: [
       { key: 'read',   label: 'View',   icon: 'pi-eye',         description: "View the bank's deposit/savings account product catalog." },
       { key: 'create', label: 'Create', icon: 'pi-plus-circle', description: 'Define a new deposit/savings account product.' },
@@ -177,7 +196,7 @@ export const PERMISSION_RESOURCES: PermissionResourceDef[] = [
     ],
   },
   {
-    key: 'document-templates', label: 'Forms & Reports', group: 'Banking Operations',
+    key: 'document-templates', label: 'Forms & Reports', group: 'Setup',
     actions: [
       { key: 'read',   label: 'View',   icon: 'pi-eye',         description: 'See the standard and the bank’s own forms (passbook, statements, certificates) and preview them.' },
       { key: 'create', label: 'Create', icon: 'pi-plus-circle', description: 'Design a new form or copy a standard one.' },
@@ -186,7 +205,7 @@ export const PERMISSION_RESOURCES: PermissionResourceDef[] = [
     ],
   },
   {
-    key: 'help-articles', label: 'Help articles', group: 'Banking Operations',
+    key: 'help-articles', label: 'Help articles', group: 'Setup',
     actions: [
       { key: 'read',   label: 'View',   icon: 'pi-eye',         description: 'Read and search the Help articles (everyone can, even without this).' },
       { key: 'create', label: 'Create', icon: 'pi-plus-circle', description: 'Write a new Help article (the platform: for every bank; a bank: for its own staff).' },
@@ -195,7 +214,7 @@ export const PERMISSION_RESOURCES: PermissionResourceDef[] = [
     ],
   },
   {
-    key: 'message-templates', label: 'Communication (email, SMS & WhatsApp)', group: 'Banking Operations',
+    key: 'message-templates', label: 'Communication (email, SMS & WhatsApp)', group: 'Support & Communication',
     actions: [
       { key: 'read',   label: 'View',   icon: 'pi-eye',         description: 'See the messages sent to customers, staff and banks, their wording and what went out.' },
       { key: 'create', label: 'Create', icon: 'pi-plus-circle', description: 'Write a new message or copy a standard one.' },
@@ -205,10 +224,11 @@ export const PERMISSION_RESOURCES: PermissionResourceDef[] = [
   },
   // ── Loan Operations ──────────────────────────────────────────────────────
   {
-    key: 'loans', label: 'Loan Applications', group: 'Loan Operations',
+    key: 'loans', label: 'Loan Applications', group: 'Loans',
     actions: [
       { key: 'read',     label: 'View',     icon: 'pi-eye',          description: "View loan applications and their status." },
       { key: 'create',   label: 'Initiate', icon: 'pi-plus-circle',  description: 'Submit a new loan application.' },
+      { key: 'update',   label: 'Edit',     icon: 'pi-pencil',       description: 'Correct a pending, rejected or withdrawn application (product, amount, tenure, guarantors) and save its custom field values.' },
       { key: 'approve',  label: 'Approve',  icon: 'pi-check-circle', description: 'Approve a pending loan application.' },
       { key: 'reject',   label: 'Reject',   icon: 'pi-times-circle', description: 'Reject a pending loan application.' },
       { key: 'disburse', label: 'Disburse', icon: 'pi-send',         description: "Release approved loan funds to the customer's account." },
@@ -226,7 +246,7 @@ export const PERMISSION_RESOURCES: PermissionResourceDef[] = [
     ],
   },
   {
-    key: 'bank-products', label: 'Loan Products', group: 'Loan Operations',
+    key: 'bank-products', label: 'Loan Products', group: 'Loans',
     actions: [
       { key: 'read',   label: 'View',   icon: 'pi-eye',         description: "View the bank's loan product catalog (rates, tenure/amount bounds)." },
       { key: 'create', label: 'Create', icon: 'pi-plus-circle', description: 'Define a new loan product.' },
@@ -235,7 +255,7 @@ export const PERMISSION_RESOURCES: PermissionResourceDef[] = [
     ],
   },
   {
-    key: 'loan-approval-limits', label: 'Loan Approval Limits', group: 'Loan Operations',
+    key: 'loan-approval-limits', label: 'Loan Approval Limits', group: 'Loans',
     actions: [
       { key: 'read',   label: 'View',   icon: 'pi-eye',         description: 'View the branch\'s approver lists: loan limits, KYC, voucher and ledger adjustment approvers.' },
       { key: 'create', label: 'Create', icon: 'pi-plus-circle', description: 'Add an approver to one of the branch\'s lists (branch users: their own branch only, never themselves for ledger adjustments).' },
@@ -245,7 +265,7 @@ export const PERMISSION_RESOURCES: PermissionResourceDef[] = [
   },
   // ── Customer Management ──────────────────────────────────────────────────
   {
-    key: 'customers', label: 'Customers', group: 'Customer Management',
+    key: 'customers', label: 'Customers', group: 'Customers',
     actions: [
       { key: 'read',    label: 'View',    icon: 'pi-eye',          description: 'View customer profiles and KYC documents.' },
       { key: 'create',  label: 'Onboard', icon: 'pi-user-plus',    description: 'Onboard a new customer.' },
@@ -256,11 +276,12 @@ export const PERMISSION_RESOURCES: PermissionResourceDef[] = [
         key: 'resubmitKyc', label: 'Resubmit KYC', icon: 'pi-replay',
         description: "Send a rejected customer back for another KYC review once their details have been corrected. This is the maker's side of the workflow — it belongs with the staff who fix the data, not with the approver who rejected it.",
       },
+      { key: 'delete',  label: 'Delete',  icon: 'pi-trash',        description: 'Delete a customer record that has no accounts or loans (for example one onboarded by mistake).' },
     ],
   },
   // ── Access Management ─────────────────────────────────────────────────────
   {
-    key: 'users', label: 'Users & Staff', group: 'Access Management',
+    key: 'users', label: 'Users & Staff', group: 'People & Access',
     actions: [
       { key: 'read',           label: 'View',           icon: 'pi-eye',         description: 'View staff/admin profiles.' },
       { key: 'create',         label: 'Create',         icon: 'pi-plus-circle', description: 'Onboard a new staff or admin user.' },
@@ -270,7 +291,7 @@ export const PERMISSION_RESOURCES: PermissionResourceDef[] = [
     ],
   },
   {
-    key: 'roles', label: 'Roles & Permissions', group: 'Access Management',
+    key: 'roles', label: 'Roles & Permissions', group: 'People & Access',
     actions: [
       { key: 'read',   label: 'View',   icon: 'pi-eye',         description: "View custom roles and their permission matrix." },
       { key: 'create', label: 'Create', icon: 'pi-plus-circle', description: 'Create a new custom role.' },
@@ -287,7 +308,7 @@ export const PERMISSION_RESOURCES: PermissionResourceDef[] = [
     ],
   },
   {
-    key: 'hierarchy', label: 'Hierarchy & Scope', group: 'Access Management',
+    key: 'hierarchy', label: 'Hierarchy & Scope', group: 'People & Access',
     actions: [
       {
         key: 'managerTier', label: 'Manager Tier', icon: 'pi-sitemap',
@@ -297,11 +318,15 @@ export const PERMISSION_RESOURCES: PermissionResourceDef[] = [
         key: 'platformIdentity', label: 'Platform Identity', icon: 'pi-globe', sensitive: true,
         description: 'Marks this role as a platform-level identity (like Platform Owner/Support) rather than an ordinary bank org-chart role — hides it from bank-scoped role pickers. Should almost never be set on a bank-custom role.',
       },
+      {
+        key: 'branchLevel', label: 'Must belong to a branch', icon: 'pi-building',
+        description: 'Users with this role must belong to a branch (like the standard Auditor). Someone without a branch cannot be given this role.',
+      },
     ],
   },
   // ── Support Operations ───────────────────────────────────────────────────
   {
-    key: 'tickets', label: 'Support Tickets', group: 'Support Operations',
+    key: 'tickets', label: 'Support Tickets', group: 'Support & Communication',
     actions: [
       { key: 'read',   label: 'View',   icon: 'pi-eye',         description: 'View support tickets.' },
       { key: 'create', label: 'Create', icon: 'pi-plus-circle', description: 'Raise a new support ticket.' },
@@ -314,16 +339,24 @@ export const PERMISSION_RESOURCES: PermissionResourceDef[] = [
     ],
   },
   {
-    key: 'chat', label: 'Staff Chat', group: 'Support Operations',
+    key: 'chat', label: 'Staff Chat', group: 'Support & Communication',
     actions: [
       { key: 'read',   label: 'View',   icon: 'pi-eye',         description: 'Open the staff chat panel — see colleagues, unread counts, and message history.' },
       { key: 'create', label: 'Send',   icon: 'pi-plus-circle', description: 'Send a direct message (text/attachments) to a same-bank colleague.' },
       { key: 'update', label: 'Edit',   icon: 'pi-pencil',      description: 'Edit the text of one of your own messages.' },
       { key: 'delete', label: 'Delete', icon: 'pi-trash',       description: 'Delete one of your own messages.' },
+      {
+        key: 'helpDesk', label: 'Platform help desk', icon: 'pi-headphones',
+        description: "Platform roles only: people with this role are listed in every bank's chat as platform help, so bank staff can write to them.",
+      },
+      {
+        key: 'platformContact', label: 'Platform can contact', icon: 'pi-comments',
+        description: 'Bank roles: platform support and billing staff can start a chat with people holding this role (for support and bill follow-ups).',
+      },
     ],
   },
   {
-    key: 'support-access', label: 'Support Access Grants', group: 'Support Operations',
+    key: 'support-access', label: 'Support Access Grants', group: 'Support & Communication',
     actions: [
       { key: 'read',   label: 'View',   icon: 'pi-eye',         description: "View support-access grant requests/history — your own (platform tier) or your bank/branch's incoming queue." },
       { key: 'create', label: 'Create', icon: 'pi-plus-circle', description: 'Open a new time-boxed support-access grant request (platform tier only — enforced regardless of this flag for anyone else).' },
@@ -332,7 +365,7 @@ export const PERMISSION_RESOURCES: PermissionResourceDef[] = [
   },
   // ── Administration ────────────────────────────────────────────────────────
   {
-    key: 'custom-fields', label: 'Custom Fields', group: 'Administration',
+    key: 'custom-fields', label: 'Custom Fields', group: 'Setup',
     actions: [
       { key: 'read',   label: 'View',   icon: 'pi-eye',         description: 'View bank-defined custom data fields (e.g. extra KYC attributes).' },
       { key: 'create', label: 'Create', icon: 'pi-plus-circle', description: 'Define a new custom field.' },
@@ -341,7 +374,7 @@ export const PERMISSION_RESOURCES: PermissionResourceDef[] = [
     ],
   },
   {
-    key: 'geography', label: 'Geography Master', group: 'Administration',
+    key: 'geography', label: 'Geography Master', group: 'Setup',
     actions: [
       { key: 'read',   label: 'View',   icon: 'pi-eye',         description: 'View the country/state/city master list.' },
       { key: 'create', label: 'Create', icon: 'pi-plus-circle', description: 'Add a new geography entry.' },
@@ -350,7 +383,7 @@ export const PERMISSION_RESOURCES: PermissionResourceDef[] = [
     ],
   },
   {
-    key: 'currencies', label: 'Currencies', group: 'Administration',
+    key: 'currencies', label: 'Currencies', group: 'Setup',
     actions: [
       { key: 'read',   label: 'View',   icon: 'pi-eye',         description: 'View the supported currency list.' },
       { key: 'create', label: 'Create', icon: 'pi-plus-circle', description: 'Add a new currency.' },
@@ -359,7 +392,7 @@ export const PERMISSION_RESOURCES: PermissionResourceDef[] = [
     ],
   },
   {
-    key: 'master-data', label: 'Document Types', group: 'Administration',
+    key: 'master-data', label: 'Document Types', group: 'Setup',
     actions: [
       { key: 'read',   label: 'View',   icon: 'pi-eye',         description: 'View document types used for KYC verification across forms.' },
       { key: 'create', label: 'Create', icon: 'pi-plus-circle', description: 'Add a new document type.' },
@@ -368,7 +401,7 @@ export const PERMISSION_RESOURCES: PermissionResourceDef[] = [
     ],
   },
   {
-    key: 'number-ranges', label: 'Number Ranges', group: 'Banking Operations',
+    key: 'number-ranges', label: 'Number Ranges', group: 'Setup',
     actions: [
       { key: 'read',   label: 'View',   icon: 'pi-eye',         description: 'View the numbering sequences used to auto-generate account/loan/staff IDs.' },
       { key: 'create', label: 'Create', icon: 'pi-plus-circle', description: 'Add a new numbering sequence.' },
@@ -376,15 +409,16 @@ export const PERMISSION_RESOURCES: PermissionResourceDef[] = [
     ],
   },
   {
-    key: 'global-settings', label: 'Global Settings', group: 'Administration',
+    key: 'global-settings', label: 'Global Settings', group: 'Setup',
     actions: [
+      { key: 'read',   label: 'View',   icon: 'pi-eye',         description: 'View platform-wide configuration, including email/SMS delivery status.' },
       { key: 'create', label: 'Create', icon: 'pi-plus-circle', description: 'Add a new platform-wide configuration value.' },
       { key: 'update', label: 'Edit',   icon: 'pi-pencil',      description: 'Edit a platform-wide configuration value (page size limits, upload size, etc.). Viewing settings is already open to every authenticated user, so there is no separate View toggle.' },
       { key: 'delete', label: 'Delete', icon: 'pi-trash',       description: 'Remove a supported platform language.' },
     ],
   },
   {
-    key: 'messages', label: 'System Messages', group: 'Administration',
+    key: 'messages', label: 'System Messages', group: 'Support & Communication',
     actions: [
       { key: 'read',   label: 'View',   icon: 'pi-eye',         description: 'View the catalog of coded system/error messages shown across the app.' },
       { key: 'create', label: 'Create', icon: 'pi-plus-circle', description: 'Add a new coded message.' },
@@ -393,7 +427,7 @@ export const PERMISSION_RESOURCES: PermissionResourceDef[] = [
     ],
   },
   {
-    key: 'feature-access', label: 'Feature Access', group: 'Administration',
+    key: 'feature-access', label: 'Feature Access', group: 'Setup',
     actions: [
       { key: 'read',   label: 'View',   icon: 'pi-eye',    description: "View which optional features (Chat, Custom Fields, etc.) are excluded per bank. Enforced regardless of this flag on any but a Platform Owner's own account — checking it has no effect for any other role." },
       { key: 'update', label: 'Edit',   icon: 'pi-pencil', description: "Change which optional features are excluded per bank. Enforced regardless of this flag on any but a Platform Owner's own account — checking it has no effect for any other role." },
@@ -401,7 +435,7 @@ export const PERMISSION_RESOURCES: PermissionResourceDef[] = [
   },
   // ── Platform Billing ─────────────────────────────────────────────────────
   {
-    key: 'promotions', label: 'Offers', group: 'Platform Billing',
+    key: 'promotions', label: 'Offers', group: 'Platform',
     actions: [
       { key: 'read',   label: 'View',   icon: 'pi-eye',         description: 'View discount/promotional-pricing campaigns for bank subscriptions.' },
       { key: 'create', label: 'Create', icon: 'pi-plus-circle', description: 'Create a new promotion.' },
@@ -409,7 +443,7 @@ export const PERMISSION_RESOURCES: PermissionResourceDef[] = [
     ],
   },
   {
-    key: 'platform-billing', label: 'Bills, payments & revenue', group: 'Platform Billing',
+    key: 'platform-billing', label: 'Bills, payments & revenue', group: 'Platform',
     actions: [
       { key: 'read',   label: 'View',   icon: 'pi-eye',    description: "See every bank's and branch's bills, payments, refunds and the platform's revenue. Platform roles only; bank users always see their own bills." },
       { key: 'create', label: 'Run reminders', icon: 'pi-send', description: 'Run the billing reminder job now.' },
@@ -418,7 +452,7 @@ export const PERMISSION_RESOURCES: PermissionResourceDef[] = [
     ],
   },
   {
-    key: 'subscription-plans', label: 'Subscription Plans', group: 'Platform Billing',
+    key: 'subscription-plans', label: 'Subscription Plans', group: 'Platform',
     actions: [
       { key: 'read',   label: 'View',   icon: 'pi-eye',         description: "View the platform's subscription plan catalog. Enforced regardless of this flag on any but a Platform Owner's own account — checking it has no effect for any other role." },
       { key: 'create', label: 'Create', icon: 'pi-plus-circle', description: "Create a new subscription plan. Enforced regardless of this flag on any but a Platform Owner's own account — checking it has no effect for any other role." },
@@ -427,32 +461,34 @@ export const PERMISSION_RESOURCES: PermissionResourceDef[] = [
   },
   // ── Analytics & Audit ────────────────────────────────────────────────────
   {
-    key: 'audit', label: 'Audit Logs', group: 'Analytics & Audit',
+    key: 'audit', label: 'Audit Logs', group: 'Reports & Audit',
     actions: [
       { key: 'read', label: 'View Others\' Logs', icon: 'pi-eye', description: "View OTHER users' access/audit logs. Everyone can already view their own regardless of this." },
     ],
   },
   {
-    key: 'notifications', label: 'Notifications', group: 'Analytics & Audit',
+    key: 'notifications', label: 'Notifications', group: 'Home & Dashboard',
     actions: [
       { key: 'read', label: 'View', icon: 'pi-eye', description: 'View the in-app notification inbox.' },
     ],
   },
   {
-    key: 'dashboard', label: 'Dashboard Stats', group: 'Analytics & Audit',
+    key: 'dashboard', label: 'Home page', group: 'Home & Dashboard',
     actions: [
-      { key: 'read', label: 'View', icon: 'pi-eye', description: 'View the role-scoped dashboard analytics (stats/charts) — both the bank-wide Dashboard page and a branch role\'s own Branch Home header widgets depend on this.' },
+      { key: 'read', label: 'View', icon: 'pi-eye', description: 'Open the Home page: the greeting, quick actions and the counts this role may see (each count also needs its own permission, e.g. Loans → View for loan figures).' },
+      { key: 'finance', label: 'Money figures & charts', icon: 'pi-chart-line', description: "See the money position, deposits and withdrawals, transactions, loans given and recovered, customer growth and the figure pages behind them." },
+      { key: 'followUps', label: 'Follow-ups', icon: 'pi-list-check', description: "See today's follow-ups: deposits maturing, loans overdue and KYC waiting." },
     ],
   },
   {
-    key: 'reports', label: 'Reports', group: 'Analytics & Audit',
+    key: 'reports', label: 'Reports', group: 'Reports & Audit',
     actions: [
       { key: 'read',   label: 'View',   icon: 'pi-eye',        description: 'View bank/branch reports (interest summary, loan-interest summary, NPA/overdue register).' },
       { key: 'export', label: 'Export', icon: 'pi-download',   description: 'Download a report as PDF (interest summary, loan certificate, NPA register, balance confirmation).' },
     ],
   },
   {
-    key: 'system-jobs', label: 'System Jobs', group: 'Analytics & Audit',
+    key: 'system-jobs', label: 'System Jobs', group: 'Reports & Audit',
     actions: [
       { key: 'read',   label: 'View',   icon: 'pi-eye',         description: "View a bank's interest-crediting / deposit-renewal job schedules and run history." },
       { key: 'create', label: 'Run Now', icon: 'pi-play',       description: "Manually trigger a bank's interest-crediting or deposit-renewal job right now, outside its schedule." },
@@ -461,28 +497,28 @@ export const PERMISSION_RESOURCES: PermissionResourceDef[] = [
     ],
   },
   {
-    key: 'system-logs', label: 'System Logs', group: 'Analytics & Audit',
+    key: 'system-logs', label: 'System Logs', group: 'Reports & Audit',
     actions: [
       { key: 'read',   label: 'View',   icon: 'pi-eye',    description: 'View system logs in scope: a branch sees only its own, a bank its own and its branches, the platform everything.' },
       { key: 'update', label: 'Work on', icon: 'pi-check', description: 'Platform team only: assign entries, change their status, add notes, close repeats, and choose what is recorded.' },
     ],
   },
   {
-    key: 'system-maintenance', label: 'System (office server)', group: 'Analytics & Audit',
+    key: 'system-maintenance', label: 'System (office server)', group: 'Reports & Audit',
     actions: [
       { key: 'read',   label: 'View',   icon: 'pi-eye',      description: 'View the licence, updates, backups and download the support file (office-server installations).' },
       { key: 'update', label: 'Manage', icon: 'pi-cog',      description: 'Install a licence file, upload and install updates, start a backup, resend waiting messages.' },
     ],
   },
   {
-    key: 'platform-customers', label: 'Customers & Office Servers', group: 'Analytics & Audit',
+    key: 'platform-customers', label: 'Customers & Office Servers', group: 'Platform',
     actions: [
       { key: 'read',   label: 'View',   icon: 'pi-eye', description: 'Platform only: customer analytics (cloud vs office server), bank admins, office servers, licences and releases.' },
       { key: 'update', label: 'Manage', icon: 'pi-cog', description: 'Platform only: issue office-server licences and publish or withdraw releases.' },
     ],
   },
   {
-    key: 'record-locks', label: 'Record Locks', group: 'Analytics & Audit',
+    key: 'record-locks', label: 'Record Locks', group: 'Reports & Audit',
     actions: [
       { key: 'read',   label: 'View',   icon: 'pi-eye',          description: 'View every record currently locked for editing in scope, and whether each is stale.' },
       { key: 'update', label: 'Force-Release', icon: 'pi-lock-open', description: 'Force-release a stale lock so someone else can resume editing.' },
@@ -497,6 +533,35 @@ export const PERMISSION_RESOURCES: PermissionResourceDef[] = [
  * depending on each other. Takes a plain value object (not a FormGroup)
  * so it works equally against `roleForm.get('permissions')?.value` and a
  * plain API payload. */
+/** Which switches a role editor shows: bank roles leave out the Platform section and platform-only switches. */
+export type PermissionScope = 'bank' | 'platform';
+
+export function actionsInScope(res: PermissionResourceDef, scope: PermissionScope): PermissionActionDef[] {
+  return scope === 'platform' ? res.actions : res.actions.filter(a => !a.platformOnly);
+}
+
+export function resourcesInScope(scope: PermissionScope): PermissionResourceDef[] {
+  return PERMISSION_RESOURCES.filter(r => scope === 'platform' || r.group !== 'Platform');
+}
+
+/**
+ * Permissions switched on / available, counted the same way everywhere
+ * (role cards, the role summary and the editor). Level settings are not
+ * permissions and are left out; stored keys the catalogue no longer has are ignored.
+ */
+export function permissionTally(perms: Record<string, any> | null | undefined, scope: PermissionScope): { granted: number; total: number } {
+  let granted = 0, total = 0;
+  for (const r of resourcesInScope(scope)) {
+    if (r.key === 'hierarchy') continue;
+    const set = perms?.[r.key];
+    for (const a of actionsInScope(r, scope)) {
+      total++;
+      if (set === true || (set && typeof set === 'object' && set[a.key] === true)) granted++;
+    }
+  }
+  return { granted, total };
+}
+
 export function getSensitiveGrantLabels(
   permissionsValue: Record<string, Record<string, boolean>> | null | undefined,
   resources: PermissionResourceDef[] = PERMISSION_RESOURCES,
@@ -545,6 +610,7 @@ export const NAVIGATION_RESOURCES: NavResourceDef[] = [
   { key: 'banks',                 label: 'Manage Bank Products',         order: 90 },
   { key: 'bank-management',       label: 'Banks (multi-tenant list)',    order: 100 },
   { key: 'bank-profile',          label: 'Bank Profile (own bank)',      order: 110 },
+  { key: 'branch-profile',        label: 'Branch Profile (own branch)',  order: 112 },
   { key: 'promotions',            label: 'Offers',                      order: 120 },
   { key: 'number-ranges',         label: 'Number Ranges',                order: 130 },
   { key: 'geography',             label: 'Geography',                   order: 140 },

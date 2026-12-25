@@ -1,0 +1,95 @@
+<!-- Today's follow-ups: three short lists of who to call today. -->
+<section class="rounded-3xl bg-white dark:bg-slate-900 ring-1 ring-slate-200/70 dark:ring-slate-800 shadow-sm p-5" data-testid="follow-ups">
+  <header class="flex items-center justify-between gap-3 mb-4">
+    <div class="flex items-center gap-3">
+      <span class="w-10 h-10 rounded-2xl bg-amber-50 dark:bg-amber-900/30 text-amber-600 dark:text-amber-300 flex items-center justify-center">
+        <i class="pi pi-bell"></i>
+      </span>
+      <div>
+        <h3 class="text-base font-bold text-slate-900 dark:text-white">{{ 'FOLLOW_UPS.TITLE' | translate }}</h3>
+        <p class="text-xs text-slate-500 dark:text-slate-400">{{ 'FOLLOW_UPS.SUBTITLE' | translate }}</p>
+      </div>
+    </div>
+    <button type="button" (click)="load()" [disabled]="loading" [attr.aria-label]="'COMMON.ACTIONS.REFRESH' | translate"
+            class="w-9 h-9 rounded-xl text-slate-400 hover:text-primary-600 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors">
+      <i class="pi pi-refresh text-sm" [class.pi-spin]="loading"></i>
+    </button>
+  </header>
+
+  <div *ngIf="loading && !data" class="grid gap-3 md:grid-cols-3">
+    <div *ngFor="let i of [1,2,3]" class="h-36 rounded-2xl bg-slate-100 dark:bg-slate-800 animate-pulse"></div>
+  </div>
+
+  <p *ngIf="failed && !data" class="text-sm text-red-600 dark:text-red-400">{{ 'FOLLOW_UPS.LOAD_FAILED' | translate }}</p>
+
+  <p *ngIf="allClear" class="flex items-center gap-2 text-sm text-emerald-700 dark:text-emerald-300" data-testid="follow-ups-clear">
+    <i class="pi pi-check-circle"></i> {{ 'FOLLOW_UPS.ALL_CLEAR' | translate }}
+  </p>
+
+  <div *ngIf="data && !allClear" class="grid gap-3 md:grid-cols-3">
+    <!-- Deposits maturing soon -->
+    <div class="rounded-2xl ring-1 ring-violet-100 dark:ring-violet-900/40 bg-violet-50/40 dark:bg-violet-900/10 p-4 animate-fade-in-up" data-testid="follow-ups-maturing">
+      <div class="flex items-baseline justify-between gap-2">
+        <p class="text-xs font-semibold uppercase tracking-wide text-violet-700 dark:text-violet-300">{{ 'FOLLOW_UPS.MATURING' | translate }}</p>
+        <span class="text-xs font-bold text-violet-700 dark:text-violet-300">{{ data.maturing.count }}</span>
+      </div>
+      <p class="mt-1 text-lg font-bold tabular-nums text-slate-900 dark:text-white" [appMoneyUp]="data.maturing.amount"></p>
+      <p *ngIf="!data.maturing.count" class="mt-2 text-xs text-slate-500">{{ 'FOLLOW_UPS.NONE_MATURING' | translate }}</p>
+      <ul class="mt-2 space-y-1">
+        <li *ngFor="let r of data.maturing.rows">
+          <a [routerLink]="['/branch/accounts', r.accountId]" data-testid="follow-up-row"
+             class="flex items-center justify-between gap-2 rounded-lg px-2 py-1.5 -mx-2 hover:bg-white dark:hover:bg-slate-800 transition-colors">
+            <span class="min-w-0">
+              <span class="block text-sm font-semibold text-slate-800 dark:text-slate-100 truncate">{{ r.customerName || r.accountNumber }}</span>
+              <span class="block text-[11px] text-slate-500 font-mono">{{ r.accountNumber }}</span>
+            </span>
+            <span class="text-right shrink-0">
+              <span class="block text-xs font-semibold text-slate-700 dark:text-slate-200 tabular-nums">₹{{ r.amount | number:'1.2-2':'en-IN' }}</span>
+              <span class="block text-[11px]" [ngClass]="r.days <= 1 ? 'text-amber-600 font-semibold' : 'text-slate-500'">
+                {{ (r.days === 0 ? 'FOLLOW_UPS.TODAY' : 'FOLLOW_UPS.IN_DAYS') | translate: { days: r.days } }}
+              </span>
+            </span>
+          </a>
+        </li>
+      </ul>
+    </div>
+
+    <!-- Loans past their due date -->
+    <div class="rounded-2xl ring-1 ring-red-100 dark:ring-red-900/40 bg-red-50/40 dark:bg-red-900/10 p-4 animate-fade-in-up" style="animation-delay: 60ms" data-testid="follow-ups-overdue">
+      <div class="flex items-baseline justify-between gap-2">
+        <p class="text-xs font-semibold uppercase tracking-wide text-red-700 dark:text-red-300">{{ 'FOLLOW_UPS.OVERDUE' | translate }}</p>
+        <span class="text-xs font-bold text-red-700 dark:text-red-300">{{ data.overdueLoans.count }}</span>
+      </div>
+      <p class="mt-1 text-lg font-bold tabular-nums text-slate-900 dark:text-white" [appMoneyUp]="data.overdueLoans.amount"></p>
+      <p *ngIf="!data.overdueLoans.count" class="mt-2 text-xs text-slate-500">{{ 'FOLLOW_UPS.NONE_OVERDUE' | translate }}</p>
+      <ul class="mt-2 space-y-1">
+        <li *ngFor="let r of data.overdueLoans.rows">
+          <a [routerLink]="['/branch/accounts', r.accountId]" data-testid="follow-up-row"
+             class="flex items-center justify-between gap-2 rounded-lg px-2 py-1.5 -mx-2 hover:bg-white dark:hover:bg-slate-800 transition-colors">
+            <span class="min-w-0">
+              <span class="block text-sm font-semibold text-slate-800 dark:text-slate-100 truncate">{{ r.customerName || r.accountNumber }}</span>
+              <span class="block text-[11px] text-slate-500 font-mono">{{ r.accountNumber }}</span>
+            </span>
+            <span class="text-right shrink-0">
+              <span class="block text-xs font-semibold text-slate-700 dark:text-slate-200 tabular-nums">₹{{ r.amount | number:'1.2-2':'en-IN' }}</span>
+              <span class="block text-[11px] text-red-600 dark:text-red-400 font-semibold">{{ 'FOLLOW_UPS.DAYS_LATE' | translate: { days: r.days } }}</span>
+            </span>
+          </a>
+        </li>
+      </ul>
+    </div>
+
+    <!-- KYC waiting -->
+    <a routerLink="/branch/customers" [queryParams]="{ kycStatus: 'PENDING' }" data-testid="follow-ups-kyc"
+       class="rounded-2xl ring-1 ring-teal-100 dark:ring-teal-900/40 bg-teal-50/40 dark:bg-teal-900/10 p-4 animate-fade-in-up hover:ring-teal-300 transition-shadow flex flex-col" style="animation-delay: 120ms">
+      <p class="text-xs font-semibold uppercase tracking-wide text-teal-700 dark:text-teal-300">{{ 'FOLLOW_UPS.KYC' | translate }}</p>
+      <p class="mt-1 text-3xl font-bold tabular-nums text-slate-900 dark:text-white">{{ data.kycPending }}</p>
+      <p class="mt-1 text-xs text-slate-500 dark:text-slate-400">
+        {{ (data.kycPending ? 'FOLLOW_UPS.KYC_HINT' : 'FOLLOW_UPS.NONE_KYC') | translate }}
+      </p>
+      <span *ngIf="data.kycPending" class="mt-auto pt-3 text-xs font-semibold text-teal-700 dark:text-teal-300 inline-flex items-center gap-1">
+        {{ 'FOLLOW_UPS.OPEN_LIST' | translate }} <i class="pi pi-arrow-right text-[10px]"></i>
+      </span>
+    </a>
+  </div>
+</section>

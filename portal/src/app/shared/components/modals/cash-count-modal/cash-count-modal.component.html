@@ -1,0 +1,182 @@
+<app-modal-shell [visible]="visible" (visibleChange)="$event ? null : close()" size="xl" [dismissible]="!saving"
+                 [showFooter]="tab === 'count'" contentClass="!p-0"
+                 [headerTitle]="'CASH_COUNT.TITLE' | translate" [headerSubtitle]="'CASH_COUNT.SUBTITLE' | translate" headerIcon="pi-wallet">
+
+  <!-- Tabs: today's count | earlier counts -->
+  <div class="flex items-center gap-1 px-6 pt-4 border-b border-slate-100 dark:border-slate-800" role="tablist">
+    <button type="button" role="tab" [attr.aria-selected]="tab === 'count'" data-testid="cash-count-tab-count"
+            (click)="tab = 'count'"
+            class="px-4 py-2 text-sm font-semibold border-b-2 -mb-px transition-colors"
+            [ngClass]="tab === 'count' ? 'border-primary-500 text-primary-600 dark:text-primary-400' : 'border-transparent text-slate-500 hover:text-slate-700'">
+      {{ 'CASH_COUNT.TAB_COUNT' | translate }}
+    </button>
+    <button type="button" role="tab" [attr.aria-selected]="tab === 'history'" data-testid="cash-count-tab-history"
+            (click)="showHistory()"
+            class="px-4 py-2 text-sm font-semibold border-b-2 -mb-px transition-colors"
+            [ngClass]="tab === 'history' ? 'border-primary-500 text-primary-600 dark:text-primary-400' : 'border-transparent text-slate-500 hover:text-slate-700'">
+      {{ 'CASH_COUNT.TAB_HISTORY' | translate }}
+    </button>
+  </div>
+
+  <div *ngIf="error" class="mx-6 mt-4 px-4 py-3 rounded-xl bg-red-50 dark:bg-red-900/20 text-sm text-red-700 dark:text-red-300" data-testid="cash-count-error">
+    <i class="pi pi-exclamation-circle mr-1"></i>{{ error }}
+  </div>
+
+  <!-- ── Today's count ── -->
+  <div *ngIf="tab === 'count'" class="p-6">
+    <div *ngIf="loading" class="py-16 text-center text-slate-400"><i class="pi pi-spin pi-spinner text-2xl"></i></div>
+
+    <div *ngIf="!loading && denominations.length" class="grid grid-cols-1 lg:grid-cols-5 gap-6">
+      <!-- Count sheet -->
+      <div class="lg:col-span-3 space-y-5">
+        <div class="flex items-center justify-between">
+          <p class="text-xs text-slate-500">{{ 'CASH_COUNT.HOW_TO' | translate }}</p>
+          <div class="flex items-center gap-2">
+            <button *ngIf="lastCount" type="button" (click)="copyLast()" data-testid="cash-count-copy-last"
+                    class="text-xs font-semibold text-primary-600 hover:underline">
+              <i class="pi pi-copy text-[11px] mr-1"></i>{{ 'CASH_COUNT.COPY_LAST' | translate }}
+            </button>
+            <button type="button" (click)="clear()" class="text-xs font-semibold text-slate-500 hover:underline">
+              {{ 'CASH_COUNT.CLEAR' | translate }}
+            </button>
+          </div>
+        </div>
+
+        <ng-container *ngFor="let group of groups">
+          <div>
+            <p class="text-[11px] font-bold uppercase tracking-widest text-slate-400 mb-2">{{ group.title | translate }}</p>
+            <div class="rounded-2xl border border-slate-100 dark:border-slate-800 divide-y divide-slate-100 dark:divide-slate-800 overflow-hidden">
+              <div *ngFor="let d of group.rows; trackBy: trackKey" class="flex items-center gap-3 px-4 py-2 bg-white dark:bg-slate-900">
+                <span class="w-16 font-bold text-slate-800 dark:text-slate-100 tabular-nums">₹{{ d.value }}</span>
+                <span class="text-slate-400">×</span>
+                <input type="number" min="0" step="1" inputmode="numeric"
+                       class="input flex-1 min-w-0 text-right tabular-nums"
+                       [attr.aria-label]="('CASH_COUNT.PIECES_OF' | translate: { value: d.value })"
+                       [attr.data-testid]="'cash-count-' + d.key"
+                       [(ngModel)]="pieces[d.key]" (ngModelChange)="onPiecesChange()" placeholder="0">
+                <span class="w-32 shrink-0 text-right font-semibold tabular-nums"
+                      [ngClass]="lineTotal(d) ? 'text-slate-800 dark:text-slate-100' : 'text-slate-300 dark:text-slate-600'">
+                  {{ money(lineTotal(d)) }}
+                </span>
+              </div>
+            </div>
+          </div>
+        </ng-container>
+
+        <div>
+          <label class="text-[11px] font-bold uppercase tracking-widest text-slate-400 mb-2 block" for="cash-count-note">{{ 'CASH_COUNT.NOTE' | translate }}</label>
+          <textarea id="cash-count-note" rows="2" maxlength="500" class="input w-full" [(ngModel)]="note"
+                    [placeholder]="'CASH_COUNT.NOTE_PLACEHOLDER' | translate" data-testid="cash-count-note"></textarea>
+        </div>
+      </div>
+
+      <!-- Live summary -->
+      <div class="lg:col-span-2">
+        <div class="lg:sticky lg:top-0 space-y-4">
+          <div class="rounded-2xl p-5 bg-gradient-to-br from-primary-500 to-primary-700 text-white shadow-lg shadow-primary-500/20">
+            <p class="text-white/70 text-[11px] font-bold uppercase tracking-widest">{{ 'CASH_COUNT.COUNTED' | translate }}</p>
+            <p class="text-3xl font-extrabold tabular-nums mt-1" data-testid="cash-count-total">{{ money(total) }}</p>
+            <div class="mt-4 pt-4 border-t border-white/20 flex items-center justify-between text-sm">
+              <span class="text-white/70">{{ 'CASH_COUNT.BOOK' | translate }}</span>
+              <span class="font-bold tabular-nums" data-testid="cash-count-book">{{ money(bookBalance) }}</span>
+            </div>
+          </div>
+
+          <!-- Match / excess / short -->
+          <div *ngIf="total > 0" data-testid="cash-count-result"
+               class="rounded-2xl p-4 border flex items-start gap-3"
+               [ngClass]="difference === 0 ? 'bg-emerald-50 border-emerald-200 dark:bg-emerald-900/20 dark:border-emerald-800'
+                        : difference > 0 ? 'bg-amber-50 border-amber-200 dark:bg-amber-900/20 dark:border-amber-800'
+                        : 'bg-red-50 border-red-200 dark:bg-red-900/20 dark:border-red-800'">
+            <i class="pi text-lg mt-0.5"
+               [ngClass]="difference === 0 ? 'pi-check-circle text-emerald-600' : difference > 0 ? 'pi-arrow-up-right text-amber-600' : 'pi-arrow-down-right text-red-600'"></i>
+            <div>
+              <p class="font-bold text-sm"
+                 [ngClass]="difference === 0 ? 'text-emerald-800 dark:text-emerald-300' : difference > 0 ? 'text-amber-800 dark:text-amber-300' : 'text-red-800 dark:text-red-300'">
+                {{ (difference === 0 ? 'CASH_COUNT.MATCH' : difference > 0 ? 'CASH_COUNT.EXCESS' : 'CASH_COUNT.SHORT') | translate: { amount: money(difference < 0 ? -difference : difference) } }}
+              </p>
+              <p class="text-xs text-slate-500 mt-1">
+                {{ (difference === 0 ? 'CASH_COUNT.MATCH_HINT' : 'CASH_COUNT.DIFF_HINT') | translate }}
+              </p>
+            </div>
+          </div>
+
+          <div *ngIf="lastCount" class="rounded-2xl p-4 bg-slate-50 dark:bg-slate-800/50 text-xs text-slate-500" data-testid="cash-count-last">
+            {{ 'CASH_COUNT.LAST_TODAY' | translate: { time: (lastCount.createdAt | date:'shortTime'), name: lastCount.countedByName || '—', amount: money(lastCount.countedTotal) } }}
+          </div>
+
+          <div *ngIf="confirming" class="rounded-2xl p-4 border-2 border-primary-300 dark:border-primary-700 bg-primary-50/60 dark:bg-primary-900/20 text-sm" data-testid="cash-count-confirm">
+            <p class="font-bold text-slate-800 dark:text-slate-100">{{ 'CASH_COUNT.CONFIRM_TITLE' | translate }}</p>
+            <p class="text-slate-600 dark:text-slate-300 mt-1 text-xs">{{ 'CASH_COUNT.CONFIRM_BODY' | translate: { total: money(total), date: (countDate | date:'d MMM y') } }}</p>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ── Earlier counts ── -->
+  <div *ngIf="tab === 'history'" class="p-6">
+    <div *ngIf="historyLoading" class="py-16 text-center text-slate-400"><i class="pi pi-spin pi-spinner text-2xl"></i></div>
+    <div *ngIf="!historyLoading && !history.length" class="py-16 text-center text-slate-400 text-sm" data-testid="cash-count-history-empty">
+      <i class="pi pi-inbox text-3xl block mb-2"></i>{{ 'CASH_COUNT.HISTORY_EMPTY' | translate }}
+    </div>
+    <div *ngIf="!historyLoading && history.length" class="rounded-2xl border border-slate-100 dark:border-slate-800 overflow-hidden">
+      <table class="w-full text-sm">
+        <thead class="bg-slate-50 dark:bg-slate-800/60 text-[11px] uppercase tracking-widest text-slate-400">
+          <tr>
+            <th class="text-left px-4 py-2">{{ 'CASH_COUNT.COL_WHEN' | translate }}</th>
+            <th class="text-left px-4 py-2">{{ 'CASH_COUNT.COL_BY' | translate }}</th>
+            <th class="text-right px-4 py-2">{{ 'CASH_COUNT.COUNTED' | translate }}</th>
+            <th class="text-right px-4 py-2">{{ 'CASH_COUNT.BOOK' | translate }}</th>
+            <th class="text-right px-4 py-2">{{ 'CASH_COUNT.COL_DIFF' | translate }}</th>
+          </tr>
+        </thead>
+        <tbody>
+          <ng-container *ngFor="let c of history">
+            <tr class="border-t border-slate-100 dark:border-slate-800 cursor-pointer hover:bg-slate-50 dark:hover:bg-slate-800/40"
+                (click)="toggle(c.id)" data-testid="cash-count-history-row">
+              <td class="px-4 py-2.5">
+                <i class="pi text-[10px] text-slate-400 mr-1" [ngClass]="expandedId === c.id ? 'pi-chevron-down' : 'pi-chevron-right'"></i>
+                {{ c.countDate | date:'d MMM y' }} <span class="text-slate-400 text-xs">{{ c.createdAt | date:'shortTime' }}</span>
+              </td>
+              <td class="px-4 py-2.5">{{ c.countedByName || '—' }}</td>
+              <td class="px-4 py-2.5 text-right tabular-nums">{{ money(c.countedTotal) }}</td>
+              <td class="px-4 py-2.5 text-right tabular-nums">{{ money(c.bookBalance) }}</td>
+              <td class="px-4 py-2.5 text-right tabular-nums font-bold"
+                  [ngClass]="c.difference === 0 ? 'text-emerald-600' : c.difference > 0 ? 'text-amber-600' : 'text-red-600'">
+                {{ c.difference === 0 ? ('CASH_COUNT.MATCHED' | translate) : (c.difference > 0 ? '+' : '') + money(c.difference) }}
+              </td>
+            </tr>
+            <tr *ngIf="expandedId === c.id" class="bg-slate-50/60 dark:bg-slate-800/30">
+              <td colspan="5" class="px-6 py-3">
+                <div class="flex flex-wrap gap-2">
+                  <span *ngFor="let l of c.lines" class="px-2.5 py-1 rounded-lg bg-white dark:bg-slate-900 border border-slate-100 dark:border-slate-700 text-xs tabular-nums">
+                    {{ (l.d.kind === 'COIN' ? 'CASH_COUNT.COIN_SHORT' : 'CASH_COUNT.NOTE_SHORT') | translate: { value: l.d.value } }} × {{ l.n }} = {{ money(l.n * l.d.value) }}
+                  </span>
+                </div>
+                <p *ngIf="c.note" class="text-xs text-slate-500 mt-2"><i class="pi pi-comment text-[10px] mr-1"></i>{{ c.note }}</p>
+              </td>
+            </tr>
+          </ng-container>
+        </tbody>
+      </table>
+      <div class="flex items-center justify-between px-4 py-2 border-t border-slate-100 dark:border-slate-800 text-xs text-slate-500">
+        <span>{{ 'CASH_COUNT.SHOWING' | translate: { from: historyOffset + 1, to: historyOffset + history.length, total: historyTotal } }}</span>
+        <div class="flex gap-2">
+          <app-button size="sm" variant="secondary" icon="pi-chevron-left" [iconOnly]="true" [label]="'COMMON.ACTIONS.BACK' | translate"
+                      [disabled]="historyOffset === 0" (onClick)="loadHistory(historyOffset - historyLimit)"></app-button>
+          <app-button size="sm" variant="secondary" icon="pi-chevron-right" [iconOnly]="true" [label]="'COMMON.ACTIONS.NEXT' | translate"
+                      [disabled]="historyOffset + history.length >= historyTotal" (onClick)="loadHistory(historyOffset + historyLimit)"></app-button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <ng-container modal-footer>
+    <app-button customClass="w-full sm:w-auto" variant="secondary" [label]="'COMMON.CANCEL' | translate" [disabled]="saving" (onClick)="close()"></app-button>
+    <app-button *ngIf="!confirming" customClass="w-full sm:w-auto" icon="pi-arrow-right" iconPos="right" data-testid="cash-count-review"
+                [label]="'CASH_COUNT.REVIEW' | translate" [disabled]="loading || total <= 0 || !piecesValid" (onClick)="review()"></app-button>
+    <app-button *ngIf="confirming" customClass="w-full sm:w-auto" icon="pi-check" data-testid="cash-count-save"
+                [label]="(saving ? 'CASH_COUNT.SAVING' : 'CASH_COUNT.SAVE') | translate" [loading]="saving" [disabled]="saving" (onClick)="save()"></app-button>
+  </ng-container>
+</app-modal-shell>

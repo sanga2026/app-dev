@@ -31,7 +31,6 @@ import { AuthService } from '../../auth/auth.service';
     HasPermissionDirective, LoadingSkeletonComponent, ConfirmModalComponent, RecordCountComponent,
     InfiniteScrollDirective, SearchSelectComponent, ButtonComponent, ModalShellComponent,
   ],
-  providers: [MessageService],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './custom-fields.component.html',
 })
@@ -289,7 +288,17 @@ export class CustomFieldsComponent implements OnInit, OnDestroy {
           this.deletingItem = null;
           this.load();
         },
-        error: (err) => this.msg.add({ severity: 'error', summary: this.translate.instant('COMMON.ERROR'), detail: err.error?.message || this.translate.instant('COMMON.TOASTS.OPERATION_FAILED') }),
+        error: (err) => {
+          const m = Array.isArray(err.error?.message) ? err.error.message[0] : err.error?.message;
+          this.msg.add({ severity: 'error', summary: this.translate.instant('COMMON.ERROR'), detail: m || this.translate.instant('COMMON.TOASTS.OPERATION_FAILED'), life: 8000 });
+          // Still in use: it can't be deleted without losing the values
+          // already saved, so offer the safe way out at once.
+          const field = this.deletingItem;
+          this.showDeleteModal = false;
+          this.deletingItem = null;
+          if (err.status === 409 && field?.isActive) this.toggleStatus(field);
+          this.cdr.detectChanges();
+        },
       });
   }
 

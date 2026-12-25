@@ -94,6 +94,18 @@ export class SystemLoggingService {
       const rules = await this.captureRules();
       if (!shouldCapture(rules, input)) return;
 
+      // A log about a staff member belongs to their branch: many server
+      // checks pass only the bank, which left branch staff's problems out
+      // of their branch's System Logs and listed them as head-office ones.
+      if (input.userId && (!input.branchId || !input.bankId)) {
+        const u: { bankId: string | null; branchId: string | null }[] = await this.repo.query(
+          `SELECT "bankId", "branchId" FROM users WHERE id = $1`, [input.userId]).catch(() => []);
+        const who = u?.[0];
+        if (who?.bankId && (!input.bankId || input.bankId === who.bankId)) {
+          input = { ...input, bankId: who.bankId, branchId: input.branchId ?? who.branchId ?? null };
+        }
+      }
+
       const message = input.message.slice(0, 500);
       const fingerprint = fingerprintOf({ ...input, message });
       // A repeat of an entry that is still open (or was ignored) is counted

@@ -50,7 +50,6 @@ const DEFAULT_CATEGORIES = [
     InfiniteScrollDirective, RecordCountComponent, ButtonComponent, ModalShellComponent,
     SearchSelectComponent,
   ],
-  providers: [MessageService],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './system-messages.component.html',
 })

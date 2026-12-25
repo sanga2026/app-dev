@@ -143,6 +143,7 @@
                 {{ (d.emailSent ? 'LOAN_REMINDER_RUNS.DETAIL.EMAIL_SENT' : 'LOAN_REMINDER_RUNS.DETAIL.EMAIL_NOT_SENT') | translate }} ·
                 {{ 'LOAN_REMINDER_RUNS.DETAIL.STAFF_COUNT' | translate:{ count: d.staffNotifiedCount } }}
               </p>
+              <div class="flex flex-wrap gap-1.5 mt-2"><button type="button" (click)="goLoan(d)" class="inline-flex items-center gap-1 px-2 py-1 rounded-md text-[11px] font-semibold text-primary-600 dark:text-primary-300 bg-primary-50 dark:bg-primary-900/30 hover:bg-primary-100 dark:hover:bg-primary-900/50"><i class="pi pi-file text-[10px]"></i>{{ 'SYSTEM_JOBS.RUN_LINKS.LOAN' | translate }}</button><button type="button" *ngIf="d.accountId" (click)="goAccount(d)" class="inline-flex items-center gap-1 px-2 py-1 rounded-md text-[11px] font-semibold text-primary-600 dark:text-primary-300 bg-primary-50 dark:bg-primary-900/30 hover:bg-primary-100 dark:hover:bg-primary-900/50"><i class="pi pi-wallet text-[10px]"></i>{{ 'SYSTEM_JOBS.RUN_LINKS.LOAN_ACCOUNT' | translate }}</button></div>
             </div>
           </div>
           <div *ngIf="detailsTotalPages > 1" class="flex items-center justify-between mt-2">

@@ -95,6 +95,21 @@ export class LoanSettleModalComponent implements OnChanges, OnDestroy {
   // old dedicated "Full Payoff & Close" option did.
   repaymentAmount: number | null = null;
   repaymentNote = '';
+  /** How the borrower paid. Cash at the counter goes to Cash in Hand; the
+   *  electronic ones land in the branch's bank account (Balance with Apex /
+   *  Scheduled Banks) — the API picks the head from this. */
+  channel = 'BRANCH';
+  readonly channelOptions = [
+    { value: 'BRANCH', label: 'LOAN_SETTLE_MODAL.CHANNEL.CASH' },
+    { value: 'UPI', label: 'DROPDOWN_VALUES.TXN_CHANNELS.UPI' },
+    { value: 'NEFT', label: 'DROPDOWN_VALUES.TXN_CHANNELS.NEFT' },
+    { value: 'IMPS', label: 'DROPDOWN_VALUES.TXN_CHANNELS.IMPS' },
+    { value: 'RTGS', label: 'DROPDOWN_VALUES.TXN_CHANNELS.RTGS' },
+    { value: 'ONLINE', label: 'DROPDOWN_VALUES.TXN_CHANNELS.ONLINE' },
+  ];
+  get channelLabel(): string {
+    return this.channelOptions.find((c) => c.value === this.channel)?.label ?? 'LOAN_SETTLE_MODAL.CHANNEL.CASH';
+  }
 
   // Mandatory only when the corresponding *Deviates getter is true (i.e.
   // the entered amount doesn't match the server-calculated figure) — see
@@ -136,6 +151,7 @@ export class LoanSettleModalComponent implements OnChanges, OnDestroy {
           // with both the label above it and the resulting transaction.
           this.repaymentAmount = this.closeTarget;
           this.repaymentNote = '';
+          this.channel = 'BRANCH';
           this.repaymentReason = '';
           this.interestReason = '';
           this.principalReason = '';
@@ -312,11 +328,11 @@ export class LoanSettleModalComponent implements OnChanges, OnDestroy {
     const request$ = (this.mode === 'FULL' && !this.isFullPayoff)
       // A lower amount always routes here (recordRepayment) and never needs
       // a reason — see repaymentDeviates' own comment.
-      ? this.http.patch<any>(`/maker-checker/repay/${this.loanApplicationId}`, { amount: this.repaymentAmount, note: this.repaymentNote || undefined })
+      ? this.http.patch<any>(`/maker-checker/repay/${this.loanApplicationId}`, { amount: this.repaymentAmount, note: this.repaymentNote || undefined, channel: this.channel })
       : this.http.patch<any>(`/maker-checker/settle/${this.loanApplicationId}`,
-          this.mode === 'INTEREST_ONLY' ? { mode: this.mode, amount: this.interestAmount, reason: this.interestDeviates ? this.interestReason.trim() : undefined }
-          : this.mode === 'PRINCIPAL_ONLY' ? { mode: this.mode, amount: this.principalAmount, reason: this.principalDeviates ? this.principalReason.trim() : undefined }
-          : { mode: this.mode, amount: this.repaymentAmount, reason: this.repaymentDeviates ? this.repaymentReason.trim() : undefined });
+          this.mode === 'INTEREST_ONLY' ? { mode: this.mode, amount: this.interestAmount, reason: this.interestDeviates ? this.interestReason.trim() : undefined, channel: this.channel }
+          : this.mode === 'PRINCIPAL_ONLY' ? { mode: this.mode, amount: this.principalAmount, reason: this.principalDeviates ? this.principalReason.trim() : undefined, channel: this.channel }
+          : { mode: this.mode, amount: this.repaymentAmount, reason: this.repaymentDeviates ? this.repaymentReason.trim() : undefined, channel: this.channel });
 
     request$
       .pipe(takeUntil(this.destroy$), finalize(() => { this.saving = false; this.cdr.detectChanges(); }))

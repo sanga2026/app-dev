@@ -49,7 +49,11 @@ export class CustomFieldsService {
       params.push(field.bankId);
       sql += ` AND "bankId" = $2`;
     }
-    const rows = await this.dataSource.query(sql, params);
+    // A platform template (no bank) is used across every bank, which the
+    // caller's own view would hide.
+    const rows = field.bankId
+      ? await this.dataSource.query(sql, params)
+      : await this.dataSource.query(`SELECT custom_field_in_use_count($1, $2) AS n`, [field.entityType, field.fieldKey]);
     return Number(rows?.[0]?.n ?? 0);
   }
 

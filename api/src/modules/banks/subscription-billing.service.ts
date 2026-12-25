@@ -572,7 +572,7 @@ export class SubscriptionBillingService {
       if (!due && credit <= 0.004) break;
       // Money paid in advance never buys a period past a planned plan
       // switch: that period is billed on the new plan, once it applies.
-      if (!due && ref.kind === 'BANK' && (ref.sub as any).pendingFrom
+      if (!due && (ref.sub as any).pendingFrom
           && new Date(ref.sub.nextBillingDate) > new Date((ref.sub as any).pendingFrom)) break;
       // A bank-level plan that has ended (branches now on their own plans)
       // raises no bill for any period after its end.
@@ -728,6 +728,31 @@ export class SubscriptionBillingService {
     delete (sub as any).plan;
     await this.bankSubRepo.save(sub);
     this.logger.log(`[PLAN_SWITCH_APPLIED] bank ${sub.bankId} now on plan ${planId} (${billingCycle})`);
+    return true;
+  }
+
+  async applyBranchPendingIfDue(sub: BranchSubscriptionEntity, now: Date): Promise<boolean> {
+    if (!sub.pendingTerms || !sub.pendingFrom) return false;
+    const from = new Date(sub.pendingFrom);
+    if (now < from) return false;
+    if (new Date(sub.nextBillingDate).getTime() <= from.getTime()) {
+      await this.settle({ kind: 'BRANCH', sub } as any, from, null);
+    }
+    const fresh = await this.branchSubRepo.findOne({ where: { id: sub.id } });
+    if (!fresh?.pendingTerms) return false;
+    const { planId, billingCycle, ...terms } = fresh.pendingTerms as any;
+    const advancedPast = new Date(fresh.nextBillingDate).getTime() > from.getTime();
+    Object.assign(fresh, terms, { planId, billingCycle, subscribedAt: from });
+    if (advancedPast) fresh.nextBillingDate = addMonths(from, PLAN_CYCLE_MONTHS[billingCycle] ?? 1);
+    fresh.pendingTerms = null;
+    fresh.pendingFrom = null;
+    fresh.pendingRequestedBy = null;
+    fresh.pendingRequestedAt = null;
+    fresh.lastReminderStage = null;
+    fresh.lastReminderSentAt = null;
+    await this.branchSubRepo.save(fresh);
+    this.logger.log(`[BRANCH_PLAN_SWITCH_APPLIED] branch ${sub.branchId} now on plan ${planId} (${billingCycle})`);
+    Object.assign(sub, fresh);
     return true;
   }
 

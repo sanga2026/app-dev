@@ -183,6 +183,18 @@ export class ChartExpandModalComponent implements OnChanges, OnDestroy {
     return this.branchScoped || !!this.auth.getUserProfile()?.bankId || /bankId=/.test(this.scopeParams);
   }
 
+  /** A point on the larger Deposits vs Withdrawals / Loans chart → its list. */
+  onFlowPointClick(kind: 'txnVolume' | 'loanDisbursed', e: { dateFrom: string; dateTo: string; series: 0 | 1 | null }) {
+    if (e.series === null || !this.canOpenFigures) return;
+    this.onVisibleChange(false);
+    const key = kind === 'txnVolume'
+      ? (e.series === 0 ? 'FLOW_PAID_IN' : 'FLOW_TAKEN_OUT')
+      : (e.series === 0 ? 'LOANS_GIVEN' : 'LOANS_RECOVERED');
+    const q = this.figureQuery({ from: e.dateFrom, to: e.dateTo });
+    delete q['period'];
+    this.router.navigate(['/figures', key], { queryParams: q });
+  }
+
   onLoanSliceClick(slice: DonutSlice) {
     // Close first, so the "open this page?" question is not hidden behind this dialog.
     this.onVisibleChange(false);

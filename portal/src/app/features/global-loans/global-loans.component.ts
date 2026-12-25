@@ -109,6 +109,7 @@ export class GlobalLoansComponent implements OnInit, OnDestroy {
     { label: 'DASHBOARD.LOAN_STATUS.PENDING', value: 'PENDING' },
     { label: 'DASHBOARD.LOAN_STATUS.APPROVED', value: 'APPROVED' },
     { label: 'DASHBOARD.LOAN_STATUS.DISBURSED', value: 'DISBURSED' },
+    { label: 'DASHBOARD.LOAN_STATUS.CLOSED', value: 'CLOSED' },
     { label: 'DASHBOARD.LOAN_STATUS.REJECTED', value: 'REJECTED' },
     // A branch taking its own application back, which is NOT a rejection —
     // see MakerCheckerService.withdrawRequest(). Its own filter because
@@ -263,14 +264,15 @@ export class GlobalLoansComponent implements OnInit, OnDestroy {
 
     this.loadLoanTypeOptions();
     this.fetch(false);
+    this.loadStats();
 
     this.realtimeService.onResource('loans')
       .pipe(debounceTime(500), takeUntil(this.destroy$))
       .subscribe((event) => {
         if (this.isBranchScoped) {
-          if (!event.branchId || event.branchId === this.myBranchId) this.fetch(false);
+          if (!event.branchId || event.branchId === this.myBranchId) { this.fetch(false); this.loadStats(); }
         } else if (!event.bankId || event.bankId === this.selectedBankId || !this.selectedBankId) {
-          this.fetch(false);
+          this.fetch(false); this.loadStats();
         }
       });
   }
@@ -330,8 +332,63 @@ export class GlobalLoansComponent implements OnInit, OnDestroy {
     this.persistFilters();
     this.loadLoanTypeOptions();
     this.fetch(false);
+    this.loadStats();
   }
-  onBranchFilterChange(branchId: string | null) { this.selectedBranchId = branchId; this.persistFilters(); this.fetch(false); }
+  onBranchFilterChange(branchId: string | null) { this.selectedBranchId = branchId; this.persistFilters(); this.fetch(false); this.loadStats(); }
+
+  /**
+   * Tiles above the list: how many loans sit in each stage, and what is
+   * still owed on the paid-out ones. Counts follow the bank/branch picked,
+   * not the status filter, so every tile keeps its number while you click
+   * between them. One call; refreshed on live loan changes.
+   */
+  statTiles: { status: string; label: string; icon: string; tone: string; count: number; amount: number | null }[] = [];
+  statsTotal = 0;
+  private statsSeq = 0;
+  loadStats() {
+    if (this.isPlatformViewer && !this.selectedBankId) { this.statTiles = []; this.cdr.markForCheck(); return; }
+    let params = new HttpParams();
+    if (!this.isBranchScoped) {
+      if (this.selectedBankId) params = params.set('bankId', this.selectedBankId);
+      if (this.selectedBranchId) params = params.set('branchId', this.selectedBranchId);
+    }
+    const seq = ++this.statsSeq;
+    this.http.get<any>('/loans/onboarding/stats', { params })
+      .pipe(takeUntil(this.destroy$))
+      .subscribe({
+        next: (r) => {
+          if (seq !== this.statsSeq) return;
+          const rows: any[] = (r?.data ?? r)?.vaultSummary ?? [];
+          const by = (st: string) => rows.find((x) => x.status === st) ?? { count: 0, totalPortfolio: 0, outstanding: 0 };
+          const tile = (status: string, icon: string, tone: string, money: 'asked' | 'owed') => {
+            const row = by(status);
+            return { status, label: 'DASHBOARD.LOAN_STATUS.' + status, icon, tone, count: row.count,
+                     amount: money === 'owed' ? row.outstanding : row.totalPortfolio };
+          };
+          this.statTiles = [
+            tile('PENDING', 'pi-hourglass', 'amber', 'asked'),
+            tile('APPROVED', 'pi-check-circle', 'blue', 'asked'),
+            tile('DISBURSED', 'pi-wallet', 'emerald', 'owed'),
+            tile('CLOSED', 'pi-lock', 'slate', 'asked'),
+            tile('REJECTED', 'pi-times-circle', 'rose', 'asked'),
+          ];
+          this.statsTotal = rows.reduce((a, x) => a + (x.count || 0), 0);
+          this.cdr.markForCheck();
+        },
+        error: () => { if (seq === this.statsSeq) { this.statTiles = []; this.cdr.markForCheck(); } },
+      });
+  }
+
+  /** A tile filters the list to its stage; clicking the chosen one again shows all. */
+  pickStatTile(status: string) { this.setStatusFilter(this.activeStatus === status ? '' : status); }
+  trackTile = (_: number, t: { status: string }) => t.status;
+  readonly toneClass: Record<string, string> = {
+    amber: 'bg-amber-50 text-amber-600 dark:bg-amber-900/30 dark:text-amber-300',
+    blue: 'bg-primary-50 text-primary-600 dark:bg-primary-900/30 dark:text-primary-300',
+    emerald: 'bg-emerald-50 text-emerald-600 dark:bg-emerald-900/30 dark:text-emerald-300',
+    slate: 'bg-slate-100 text-slate-500 dark:bg-slate-800 dark:text-slate-300',
+    rose: 'bg-rose-50 text-rose-600 dark:bg-rose-900/30 dark:text-rose-300',
+  };
 
   hasActiveFilters(): boolean {
     return !!this.state.searchQuery || !!this.activeStatus || !!this.loanTypeFilter

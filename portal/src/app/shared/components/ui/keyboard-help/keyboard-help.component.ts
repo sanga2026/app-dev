@@ -21,6 +21,7 @@ export class KeyboardHelpComponent {
       { keys: ['Alt', 'M'], text: 'KEYBOARD.PAGE' },
       { keys: ['Alt', 'B'], text: 'KEYBOARD.COLLAPSE' },
       { keys: ['/'], text: 'KEYBOARD.SEARCH' },
+      { keys: ['Ctrl', 'K'], text: 'KEYBOARD.QUICK_SEARCH' },
       { keys: ['Tab'], text: 'KEYBOARD.TAB' },
     ] },
     { title: 'KEYBOARD.GROUP.LISTS', rows: [

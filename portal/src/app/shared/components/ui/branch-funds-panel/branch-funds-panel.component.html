@@ -18,7 +18,8 @@
       <p class="text-slate-400 font-medium leading-tight">{{ 'LOAN_APPLICATION.FUNDS.CASH_IN_HAND' | translate }}</p>
       <p class="font-semibold text-slate-800 dark:text-slate-200 whitespace-nowrap tabular-nums mt-0.5">₹{{ funds.cash | number:'1.2-2' }}</p>
     </div>
-    <div>
+    <!-- The branch's own account at an outside bank (DCC, SBI…); hidden when it holds nothing. -->
+    <div *ngIf="funds.bank">
       <p class="text-slate-400 font-medium leading-tight">{{ 'LOAN_APPLICATION.FUNDS.AT_BANK' | translate }}</p>
       <p class="font-semibold text-slate-800 dark:text-slate-200 whitespace-nowrap tabular-nums mt-0.5">₹{{ funds.bank | number:'1.2-2' }}</p>
     </div>

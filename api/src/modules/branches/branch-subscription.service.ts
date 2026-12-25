@@ -372,8 +372,21 @@ export class BranchSubscriptionService {
         );
       }
 
+      // A switch whose day has come applies before the page shows the plan.
+      if (subscription.pendingTerms && await this.applyPendingIfDue(subscription, new Date()).catch((e) => {
+        this.logger.warn(`[BRANCH_PLAN_SWITCH_APPLY] ${branchId}: ${getErrorMessage(e)}`); return false;
+      })) {
+        return this.getForBranch(branchId);
+      }
       const charge = this.calculateCharge(subscription);
-      return { success: true, data: { subscription, charge } };
+      const pt = subscription.pendingTerms as any;
+      const pendingPlan = pt ? await this.planRepo.findOne({ where: { id: pt.planId }, select: ['id', 'name', 'code'] }) : null;
+      const pending = pt ? {
+        planId: pt.planId, planName: pendingPlan?.name ?? '', billingCycle: pt.billingCycle,
+        from: subscription.pendingFrom, requestedAt: subscription.pendingRequestedAt,
+        cycleTotal: Math.max(0, cycleBaseOf(pt) - Number(pt.promotionDiscountAmount ?? 0)),
+      } : null;
+      return { success: true, data: { subscription, charge, pending } };
     } catch (error) {
       if (error instanceof HttpException) throw error;
       this.logger.error(
@@ -497,6 +510,7 @@ export class BranchSubscriptionService {
     billingCycle: BillingCycle | undefined,
     requesterId: string,
     promoCode?: string | null,
+    when: 'NOW' | 'RENEWAL' = 'RENEWAL',
   ) {
     try {
       const plan = await this.assertActivePlan(planId);
@@ -515,6 +529,9 @@ export class BranchSubscriptionService {
       const effectiveCycle =
         billingCycle ?? subscription.billingCycle ?? BillingCycle.MONTHLY;
       const subscribedAt = new Date();
+      if (existing && existing.planId === plan.id && existing.billingCycle === effectiveCycle && !promoCode) {
+        throw new CodedBadRequestException('BILLING.SAME_PLAN_BRANCH', 'The branch is already on this plan and billing frequency.');
+      }
       const promotionSnapshot =
         await this.bankSubscriptionService.resolvePromotionSnapshot(
           plan,
@@ -527,7 +544,33 @@ export class BranchSubscriptionService {
       // The deposit stays what the branch agreed when it opened.
       const terms = branchPlanTerms(plan, effectiveCycle);
       if (existing) terms.onboardingFee = existing.onboardingFee ?? terms.onboardingFee;
+
+      // "When this period ends": the current plan runs to the end of the
+      // period it is in (already paid for or billed), the new one from then.
+      if (existing && when === 'RENEWAL' && subscribedAt < new Date(existing.nextBillingDate)) {
+        existing.pendingTerms = { ...terms, ...promotionSnapshot } as any;
+        existing.pendingFrom = new Date(existing.nextBillingDate);
+        existing.pendingRequestedBy = requesterId;
+        existing.pendingRequestedAt = subscribedAt;
+        existing.updatedBy = requesterId;
+        delete (existing as any).updater;
+        delete (existing as any).creator;
+        delete (existing as any).plan;
+        const saved = await this.subscriptionRepo.save(existing);
+        await this.bankSubscriptionService.noteOfferUse(promotionSnapshot, {
+          bankId, branchId, kind: 'BRANCH', newCustomer: false, billingCycle: effectiveCycle, userId: requesterId, previousPromotionId,
+        });
+        const date = saved.pendingFrom!.toISOString().slice(0, 10);
+        this.logger.log(`[BRANCH_PLAN_SWITCH_PLANNED]: branch ${branchId} -> ${plan.code} (${effectiveCycle}) from ${date} by ${requesterId}`);
+        return {
+          success: true,
+          ...codedMessage('BILLING.PLAN_SWITCH_PLANNED', `${plan.name} starts on ${date}, when the current period ends.`, { planName: plan.name, date }),
+          data: saved,
+        };
+      }
+
       Object.assign(subscription, {
+        pendingTerms: null, pendingFrom: null, pendingRequestedBy: null, pendingRequestedAt: null,
         ...terms,
         ...promotionSnapshot,
         subscribedAt,
@@ -564,6 +607,31 @@ export class BranchSubscriptionService {
         'Failed to change subscription plan.',
       );
     }
+  }
+
+  /** Drop a plan change planned for the end of the period. */
+  async cancelPendingSwitch(branchId: string, requesterId: string) {
+    const sub = await this.subscriptionRepo.findOne({ where: { branchId } });
+    if (!sub?.pendingTerms) {
+      throw new CodedBadRequestException('BILLING.NO_PLANNED_SWITCH', 'There is no planned plan change to cancel.');
+    }
+    sub.pendingTerms = null;
+    sub.pendingFrom = null;
+    sub.pendingRequestedBy = null;
+    sub.pendingRequestedAt = null;
+    sub.updatedBy = requesterId;
+    await this.subscriptionRepo.save(sub);
+    this.logger.log(`[BRANCH_PLAN_SWITCH_CANCELLED]: branch ${branchId} by ${requesterId}`);
+    return { success: true, ...codedMessage('BILLING.PLAN_SWITCH_CANCELLED', 'The planned plan change is cancelled. The current plan carries on.') };
+  }
+
+  /**
+   * Apply a planned switch whose day has come (page load, the daily billing
+   * run). The period that ended is billed on the old plan first; the next
+   * period is the new plan's first.
+   */
+  applyPendingIfDue(sub: BranchSubscriptionEntity, now: Date): Promise<boolean> {
+    return this.billing.applyBranchPendingIfDue(sub, now);
   }
 
   /** Base tier fee (less the snapshotted promotion discount) — no overage

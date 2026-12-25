@@ -103,4 +103,11 @@ export interface InterestCreditingRunDetailItem {
   balanceAfter?: number; // new currentBalance (deposits) / new interestOutstanding (loans)
   amount: number;
   customerName?: string | null;
+  /** For links from Run details (2026-12-24): the account (deposit, or the
+   *  loan's own account), the loan, and the interest transaction's reference. */
+  accountId?: string | null;
+  loanId?: string | null;
+  txnReference?: string | null;
+  bankId?: string | null;
+  branchId?: string | null;
 }

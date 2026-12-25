@@ -43,7 +43,6 @@ import { enumSelectOptions } from '../../../shared/utils/select-options.util';
     HasPermissionDirective, LoadingSkeletonComponent, ConfirmModalComponent,
     ButtonComponent, ModalShellComponent, SearchSelectComponent,
   ],
-  providers: [MessageService],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './promotions.component.html',
 })

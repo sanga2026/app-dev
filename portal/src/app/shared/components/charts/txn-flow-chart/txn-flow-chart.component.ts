@@ -1,6 +1,6 @@
 import {
   Component, Input, Output, EventEmitter, OnChanges, OnDestroy, AfterViewInit, SimpleChanges,
-  ElementRef, ViewChild, inject, ChangeDetectionStrategy,
+  ElementRef, ViewChild, inject, ChangeDetectionStrategy, ChangeDetectorRef,
 } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { TranslateModule } from '@ngx-translate/core';
@@ -61,9 +61,49 @@ export class TxnFlowChartComponent implements AfterViewInit, OnChanges, OnDestro
   @Input() colors: [string, string] = ['#10b981', '#ef4444'];
   @Input() countNouns: [string, string] = ['entries', 'entries'];
 
-  /** Emits the calendar-day range (IST) the clicked bucket covers — ready to
-   * drop straight into the transactions table's dateFrom/dateTo filter. */
-  @Output() pointClick = new EventEmitter<{ dateFrom: string; dateTo: string; index: number }>();
+  /** Emits the calendar-day range (IST) the clicked bucket covers, and which
+   * line was clicked: 0 (first), 1 (second) or null when the day has neither.
+   * With both lines shown, the line nearer the click (or the only one with
+   * money that day) is the one reported. */
+  @Output() pointClick = new EventEmitter<{ dateFrom: string; dateTo: string; index: number; series: 0 | 1 | null }>();
+
+  /** Which lines are shown: both, or only the first / only the second. */
+  show: 'BOTH' | 0 | 1 = 'BOTH';
+  private cdr = inject(ChangeDetectorRef);
+
+  setShow(v: 'BOTH' | 0 | 1) {
+    if (this.show === v) return;
+    this.show = v;
+    this.cdr.markForCheck();
+    if (!this.chart) return;
+    const [a, b] = this.seriesNames;
+    if (v === 'BOTH') { this.chart.showSeries(a); this.chart.showSeries(b); }
+    else if (v === 0) { this.chart.showSeries(a); this.chart.hideSeries(b); }
+    else { this.chart.hideSeries(a); this.chart.showSeries(b); }
+  }
+
+  private seriesAt(event: any, cfg: any, idx: number): 0 | 1 | null {
+    if (this.show !== 'BOTH') return this.show;
+    const p = this.points[idx];
+    const c = p?.creditAmt ?? 0;
+    const d = p?.debitAmt ?? 0;
+    if (!c && !d) return null;
+    if (!d) return 0;
+    if (!c) return 1;
+    // Both have money that day: the line nearer the click.
+    try {
+      const g = cfg?.globals;
+      const rect = this.chartEl.nativeElement.getBoundingClientRect();
+      const y = (event.clientY - rect.top) - (g?.translateY ?? 0);
+      const max = Array.isArray(g?.maxY) ? g.maxY[0] : g?.maxY;
+      const min = Array.isArray(g?.minY) ? g.minY[0] : (g?.minY ?? 0);
+      if (g?.gridHeight && Number.isFinite(max)) {
+        const v = max - (y / g.gridHeight) * (max - min);
+        return Math.abs(v - c) <= Math.abs(v - d) ? 0 : 1;
+      }
+    } catch { /* fall through */ }
+    return c >= d ? 0 : 1;
+  }
 
   private authService = inject(AuthService);
   private destroy$ = new Subject<void>();
@@ -87,6 +127,7 @@ export class TxnFlowChartComponent implements AfterViewInit, OnChanges, OnDestro
 
   ngOnChanges(changes: SimpleChanges) {
     if (!this.viewReady) return;
+    if (changes['seriesNames'] && !changes['seriesNames'].isFirstChange()) this.show = 'BOTH';
     if (changes['points'] || changes['loading'] || changes['seriesNames'] || changes['colors']) this.render();
   }
 
@@ -152,7 +193,7 @@ export class TxnFlowChartComponent implements AfterViewInit, OnChanges, OnDestro
             const dateFrom = istDateOnly(p.bucketStart);
             const inclusiveEnd = new Date(new Date(p.bucketEnd).getTime() - 1);
             const dateTo = istDateOnly(inclusiveEnd.toISOString());
-            this.pointClick.emit({ dateFrom, dateTo, index: idx });
+            this.pointClick.emit({ dateFrom, dateTo, index: idx, series: this.seriesAt(event, cfg, idx) });
           },
         },
       },
@@ -186,7 +227,7 @@ export class TxnFlowChartComponent implements AfterViewInit, OnChanges, OnDestro
         labels: { formatter: (v: number) => formatCurrencyRounded(v), style: { fontSize: '11px' } },
         min: 0, forceNiceScale: true,
       },
-      legend: { position: 'top', horizontalAlign: 'right', fontSize: '12px', markers: { size: 6 } },
+      legend: { show: false },
       tooltip: {
         shared: true,
         intersect: false,
@@ -203,11 +244,15 @@ export class TxnFlowChartComponent implements AfterViewInit, OnChanges, OnDestro
       theme: { mode: isDark ? 'dark' : 'light' },
     };
 
+    const keep = this.show;
     if (this.chart) {
       this.pendingRender = this.chart.updateOptions(options, true, true);
     } else {
       this.chart = new ApexCharts(this.chartEl.nativeElement, options);
       this.pendingRender = this.chart.render();
+    }
+    if (keep !== 'BOTH') {
+      this.pendingRender.then(() => { this.show = 'BOTH'; this.setShow(keep); });
     }
   }
 }

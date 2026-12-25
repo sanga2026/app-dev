@@ -120,6 +120,10 @@ export class CreateUserDto {
 
   @IsOptional()
   @IsBoolean()
+  isPigmyCollector?: boolean;
+
+  @IsOptional()
+  @IsBoolean()
   isManager?: boolean;
 
   /* =========================================================================

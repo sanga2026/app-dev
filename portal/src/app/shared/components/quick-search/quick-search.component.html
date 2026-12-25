@@ -1,0 +1,47 @@
+<!-- Quick search: a light overlay with one box and the results under it. -->
+<div *ngIf="visible" class="fixed inset-0 z-[1300] flex items-start justify-center pt-[12vh] px-4" data-testid="quick-search">
+  <div class="absolute inset-0 bg-slate-900/40 backdrop-blur-sm animate-fade-in" (click)="close()"></div>
+
+  <div class="relative w-full max-w-xl rounded-2xl bg-white dark:bg-slate-900 shadow-2xl ring-1 ring-slate-200 dark:ring-slate-700 overflow-hidden animate-fade-in-up"
+       role="dialog" aria-modal="true" [attr.aria-label]="'QUICK_SEARCH.TITLE' | translate">
+    <div class="flex items-center gap-3 px-4 h-14 border-b border-slate-100 dark:border-slate-800">
+      <i class="pi text-slate-400" [class.pi-search]="!loading" [class.pi-spinner]="loading" [class.pi-spin]="loading"></i>
+      <input #box type="text" [(ngModel)]="term" (ngModelChange)="onType()" (keydown)="onKey($event)"
+             data-testid="quick-search-input" autocomplete="off" spellcheck="false" maxlength="60"
+             [placeholder]="'QUICK_SEARCH.PLACEHOLDER' | translate"
+             class="flex-1 bg-transparent outline-none text-base text-slate-900 dark:text-white placeholder:text-slate-400">
+      <kbd class="hidden sm:inline-flex h-6 px-2 items-center rounded-md border border-slate-200 dark:border-slate-700 text-[11px] font-semibold text-slate-500">Esc</kbd>
+    </div>
+
+    <div class="max-h-[50vh] overflow-y-auto py-2">
+      <p *ngIf="!searched && !loading" class="px-5 py-6 text-sm text-slate-500 dark:text-slate-400 text-center">
+        {{ 'QUICK_SEARCH.HINT' | translate }}
+      </p>
+      <p *ngIf="searched && !hits.length && !loading" class="px-5 py-6 text-sm text-slate-500 dark:text-slate-400 text-center" data-testid="quick-search-empty">
+        {{ 'QUICK_SEARCH.NONE' | translate: { term: term } }}
+      </p>
+
+      <button *ngFor="let h of hits; let i = index" type="button" (click)="open(h)" (mouseenter)="active = i"
+              data-testid="quick-search-hit" [attr.data-kind]="h.kind"
+              class="w-full flex items-center gap-3 px-4 py-2.5 text-left transition-colors"
+              [ngClass]="i === active ? 'bg-primary-50 dark:bg-primary-900/30' : ''">
+        <span class="w-9 h-9 rounded-xl flex items-center justify-center shrink-0"
+              [ngClass]="h.kind === 'customer' ? 'bg-teal-50 text-teal-600 dark:bg-teal-900/30 dark:text-teal-300' : 'bg-blue-50 text-blue-600 dark:bg-blue-900/30 dark:text-blue-300'">
+          <i class="pi text-sm" [class.pi-user]="h.kind === 'customer'" [class.pi-wallet]="h.kind === 'account'"></i>
+        </span>
+        <span class="min-w-0 flex-1">
+          <span class="block text-sm font-semibold text-slate-900 dark:text-white truncate" [class.font-mono]="h.kind === 'account'">{{ h.title }}</span>
+          <span class="block text-xs text-slate-500 dark:text-slate-400 truncate">{{ h.subtitle }}</span>
+        </span>
+        <span class="text-[11px] font-semibold uppercase tracking-wide text-slate-400">
+          {{ (h.kind === 'customer' ? 'QUICK_SEARCH.CUSTOMER' : 'QUICK_SEARCH.ACCOUNT') | translate }}
+        </span>
+      </button>
+    </div>
+
+    <div class="flex items-center gap-4 px-4 h-10 border-t border-slate-100 dark:border-slate-800 text-[11px] text-slate-500 dark:text-slate-400">
+      <span><kbd class="font-semibold">↑ ↓</kbd> {{ 'QUICK_SEARCH.MOVE' | translate }}</span>
+      <span><kbd class="font-semibold">Enter</kbd> {{ 'QUICK_SEARCH.OPEN' | translate }}</span>
+    </div>
+  </div>
+</div>

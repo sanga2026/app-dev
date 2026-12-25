@@ -49,7 +49,7 @@ import { LifecycleReasonComponent, emptyReason, reasonComplete } from '../../../
 // same explanation inline (PermissionMatrixComponent's platform-identity
 // banner) so a checked-but-still-gated box doesn't read as broken.
 const PLATFORM_GRANT_GATED_TAB_IDS = new Set([
-  'users', 'branches', 'loansproducts', 'roles', 'numberranges', 'transactions', 'accountproducts',
+  'users', 'branches', 'loansproducts', 'roles', 'numberranges', 'accountproducts',
 ]);
 
 @Component({
@@ -116,7 +116,7 @@ private router = inject(Router);
    * BanksController.deploy()/undeploy(). A Bank Admin still sees the
    * checklist and everything they need to fix; they just can't flip the
    * switch themselves. */
-  public isPlatformOwner(): boolean {
+  public isPlatformLevel(): boolean {
     return this.authService.getUserProfile()?.hierarchyLevel === 'L1';
   }
 
@@ -219,7 +219,6 @@ private readonly allBankTabs = [
     { id: 'roles',           label: 'BANK_DETAIL.TABS.ROLES',            icon: 'pi-key',         resource: 'roles',        action: 'read' },
     { id: 'numberranges',    label: 'BANK_DETAIL.TABS.NUMBER_SEQUENCES', icon: 'pi-hashtag',     resource: 'number-ranges',  action: 'read' },
     { id: 'accountproducts', label: 'BANK_DETAIL.TABS.ACCOUNT_PRODUCTS', icon: 'pi-th-large',    resource: 'account-products', action: 'read' },
-    { id: 'transactions',    label: 'BANK_DETAIL.TABS.TXN',              icon: 'pi-sync',        resource: 'accounting',   action: 'read' },
     { id: 'licences',        label: 'BANK_DETAIL.TABS.LICENCES',         icon: 'pi-key',         resource: 'platform-customers', action: 'read' },
     { id: 'lifecycle',       label: 'BANK_DETAIL.TABS.LIFECYCLE',        icon: 'pi-history',     resource: 'banks',        action: 'read' },
   ];
@@ -237,7 +236,7 @@ private readonly allBankTabs = [
 
   /** Where it runs can only be changed by the platform team on the cloud. */
   get canChangeHosting(): boolean {
-    return this.isPlatformOwner() && !this.deployment.isOnPremise() && this.authService.hasPermission('banks', 'update');
+    return this.isPlatformLevel() && !this.deployment.isOnPremise() && this.authService.hasPermission('banks', 'update');
   }
 
   // ── Change where the bank runs (cloud ⇄ office server) ─────────────
@@ -295,9 +294,13 @@ private readonly allBankTabs = [
       });
   }
 
-  /** A platform user without billing access never sees a bank's bills. */
+  /** Bills need billing access: platform-billing for platform users,
+   * Billing → View bill for the bank's own people. */
   private hidesMoney(tabId: string): boolean {
-    return tabId === 'subscription' && this.isPlatformOwner() && !this.authService.hasPermission('platform-billing', 'read');
+    if (tabId !== 'subscription') return false;
+    return this.isPlatformLevel()
+      ? !this.authService.hasPermission('platform-billing', 'read')
+      : !this.authService.hasPermission('billing', 'read');
   }
 
   public visibleTabs: any[] = [];

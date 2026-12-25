@@ -1,0 +1,18 @@
+<div *ngIf="total > 0" class="flex items-center justify-between gap-3 flex-wrap pt-3 mt-3 border-t border-slate-100 dark:border-slate-800" data-testid="pager">
+  <p class="text-[11px] text-slate-500" data-testid="pager-range">{{ 'PAGER.SHOWING' | translate: { from: from, to: to, total: total } }}</p>
+  <div *ngIf="pages > 1" class="flex items-center gap-1">
+    <button type="button" (click)="go(page - 1)" [disabled]="disabled || page === 1" [attr.aria-label]="'PAGER.PREV' | translate"
+            class="w-8 h-8 rounded-lg text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-40 disabled:cursor-not-allowed transition-colors">
+      <i class="pi pi-chevron-left text-[10px]"></i>
+    </button>
+    <button *ngFor="let n of numbers" type="button" (click)="go(n)" [disabled]="disabled" [attr.aria-current]="n === page ? 'page' : null"
+            class="min-w-8 h-8 px-2 rounded-lg text-xs font-semibold tabular-nums transition-colors"
+            [class.bg-primary-600]="n === page" [class.text-white]="n === page"
+            [class.text-slate-600]="n !== page" [class.dark:text-slate-300]="n !== page" [class.hover:bg-slate-100]="n !== page"
+            [class.dark:hover:bg-slate-800]="n !== page" data-testid="pager-page">{{ n }}</button>
+    <button type="button" (click)="go(page + 1)" [disabled]="disabled || page >= pages" [attr.aria-label]="'PAGER.NEXT' | translate"
+            class="w-8 h-8 rounded-lg text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-40 disabled:cursor-not-allowed transition-colors" data-testid="pager-next">
+      <i class="pi pi-chevron-right text-[10px]"></i>
+    </button>
+  </div>
+</div>

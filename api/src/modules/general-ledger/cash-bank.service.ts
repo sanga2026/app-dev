@@ -103,6 +103,16 @@ export class CashBankService {
   }
 
   /**
+   * The branch drawer's Cash in Hand balance, for the day-end cash count.
+   * Same rule as the overview: one branch's own postings only.
+   */
+  async cashInHand(bankId: string, branchId: string): Promise<number> {
+    const mgr = this.dataSource.manager;
+    const cash = await this.cashHead(bankId, mgr);
+    return this.balanceOf(cash.id, branchId, mgr);
+  }
+
+  /**
    * The cash book and the bank book side by side, plus what has moved between
    * them lately — the two pages a secretary actually turns to.
    */

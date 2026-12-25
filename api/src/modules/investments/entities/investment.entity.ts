@@ -25,7 +25,20 @@ export enum InstrumentType {
   /** Shares held in the apex/district central cooperative bank. */
   INSTITUTIONAL_SHARES = 'INSTITUTIONAL_SHARES',
   MUTUAL_FUND = 'MUTUAL_FUND',
+  RECURRING_DEPOSIT = 'RECURRING_DEPOSIT',
+  BONDS_DEBENTURES = 'BONDS_DEBENTURES',
+  TREASURY_BILL = 'TREASURY_BILL',
+  POST_OFFICE = 'POST_OFFICE',
   OTHER = 'OTHER',
+}
+
+/** How often the institution pays interest out. Drives "next payout due". */
+export enum InterestPayout {
+  MONTHLY = 'MONTHLY',
+  QUARTERLY = 'QUARTERLY',
+  HALF_YEARLY = 'HALF_YEARLY',
+  YEARLY = 'YEARLY',
+  AT_MATURITY = 'AT_MATURITY',
 }
 
 export enum InvestmentStatus {
@@ -33,6 +46,8 @@ export enum InvestmentStatus {
   MATURED = 'MATURED',
   /** Encashed before maturity. */
   CLOSED_EARLY = 'CLOSED_EARLY',
+  /** Rolled into a new investment at maturity — see renewedToId. */
+  RENEWED = 'RENEWED',
 }
 
 @Entity('investments')
@@ -98,4 +113,48 @@ export class InvestmentEntity extends BaseBankingEntity {
 
   @Column({ type: 'text', nullable: true })
   notes: string | null;
+
+  /** The ledger institution it is placed with (gl_counterparties), if recorded. */
+  @Column('uuid', { nullable: true })
+  institutionId: string | null;
+
+  /** The asset head the money sits in. Null = the standard Investments head. */
+  @Column('uuid', { nullable: true })
+  glAccountId: string | null;
+
+  /** Where its interest or dividend is credited. Null = Interest on Investments. */
+  @Column('uuid', { nullable: true })
+  incomeGlAccountId: string | null;
+
+  @Column({ type: 'varchar', length: 20, nullable: true })
+  interestPayout: InterestPayout | null;
+
+  /** Shares, mutual-fund units, bonds held. */
+  @Column('decimal', { precision: 18, scale: 4, nullable: true })
+  units: number | null;
+
+  /** A recurring deposit's monthly instalment. */
+  @Column('decimal', { precision: 18, scale: 2, nullable: true })
+  instalmentAmount: number | null;
+
+  /** Memo only — never posted. What it would fetch today. */
+  @Column('decimal', { precision: 18, scale: 2, nullable: true })
+  marketValue: number | null;
+
+  @Column({ type: 'date', nullable: true })
+  marketValueOn: string | null;
+
+  /** Interest booked as earned but not yet received (sits in Interest Accrued). */
+  @Column('decimal', { precision: 18, scale: 2, default: 0 })
+  interestAccrued: number;
+
+  /** Tax the institution kept back from interest, claimable from income tax. */
+  @Column('decimal', { precision: 18, scale: 2, default: 0 })
+  tdsDeducted: number;
+
+  @Column('uuid', { nullable: true })
+  renewedFromId: string | null;
+
+  @Column('uuid', { nullable: true })
+  renewedToId: string | null;
 }

@@ -5,7 +5,7 @@ import { ActivatedRoute, Router } from '@angular/router';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { TranslateModule, TranslateService } from '@ngx-translate/core';
-import { AuthService, UserSession } from '../../features/auth/auth.service';
+import { AuthService, UserSession, TrustedDevice } from '../../features/auth/auth.service';
 import { GlobalSettingsService } from '../../core/services/global-settings.service';
 import { RecordCountComponent } from '../../shared/components/ui/record-count/record-count.component';
 import { AppValidators } from '../../core/utils/app-validators.util';
@@ -43,6 +43,9 @@ export interface UserProfile {
   isManager: boolean;
   isLoanApprover: boolean;
   isKycApprover: boolean;
+  isVoucherApprover: boolean;
+  isAdjustmentApprover: boolean;
+  isPigmyCollector: boolean;
   tenantName: string;
   isDarkMode: boolean;
   isSidebarCollapsed: boolean;
@@ -122,6 +125,9 @@ export class ProfileComponent implements OnInit, OnDestroy {
   // -- Lists & Data State --
   public accessLogs: any[] = [];
   public sessions: UserSession[] = [];
+  /** Devices allowed to sign in without approval (Active sessions tab). */
+  public devices: TrustedDevice[] = [];
+  public devicesLoading = false;
 
   // -- Hierarchy State --
   public showHierarchyModal = false;
@@ -156,6 +162,7 @@ export class ProfileComponent implements OnInit, OnDestroy {
     id: '', username: '', firstName: '', middleName: '', lastName: '', email: '',
     phoneNumber: '', countryCode: '+91', role: '', tenantName: '',
     hierarchyLevel: null, isManager: false, isLoanApprover: false, isKycApprover: false,
+    isVoucherApprover: false, isAdjustmentApprover: false, isPigmyCollector: false,
     isDarkMode: false, isSidebarCollapsed: false, language: 'en',
     dashboardLayout: 'compact', navLayout: 'sidebar', emailAlerts: false, smsAlerts: false, inAppAlerts: true,
     soundEnabled: true, soundPreset: 'chime',
@@ -224,6 +231,9 @@ export class ProfileComponent implements OnInit, OnDestroy {
       isManager: !!sessionUser.isManager,
       isLoanApprover: !!sessionUser.isLoanApprover,
       isKycApprover: !!sessionUser.isKycApprover,
+      isVoucherApprover: !!sessionUser.isVoucherApprover,
+      isAdjustmentApprover: !!sessionUser.isAdjustmentApprover,
+      isPigmyCollector: !!sessionUser.isPigmyCollector,
       tenantName: sessionUser.tenantName || 'Default Bank',
       language: sessionUser.preferences?.language || 'en',
       dashboardLayout: this.authService.dashboardLayout$.value,
@@ -260,6 +270,7 @@ export class ProfileComponent implements OnInit, OnDestroy {
       case 'sessions':
         if (this.sessions.length === 0) {
           this.loadInitialSessions();
+          this.loadDevices();
         }
         break;
     }
@@ -442,6 +453,30 @@ export class ProfileComponent implements OnInit, OnDestroy {
    * 7. DATA FETCHING (LOGS & SESSIONS)
    * ========================================================================= */
   
+  public loadDevices(): void {
+    this.devicesLoading = true;
+    this.authService.getTrustedDevices()
+      .pipe(takeUntil(this.destroy$), finalize(() => { this.devicesLoading = false; this.cdr.markForCheck(); }))
+      .subscribe({ next: (r) => { this.devices = r?.data ?? []; }, error: () => { this.devices = []; } });
+  }
+
+  public onRemoveDevice(d: TrustedDevice): void {
+    if (this.devicesLoading) return;
+    this.devicesLoading = true;
+    this.authService.removeTrustedDevice(d.id)
+      .pipe(takeUntil(this.destroy$), finalize(() => { this.devicesLoading = false; this.cdr.markForCheck(); }))
+      .subscribe({
+        next: () => {
+          this.showDirectToast('success', 'MESSAGES.SUCCESS_TITLE', this.translate.instant('PROFILE.DEVICES.REMOVED', { name: d.label }));
+          this.loadDevices();
+          this.loadInitialSessions();
+        },
+        error: (err) => this.showDirectToast('error', 'COMMON.ERROR', err.error?.message),
+      });
+  }
+
+  public trackByDeviceId(_: number, d: TrustedDevice) { return d.id; }
+
   public loadInitialSessions(): void {
     this.sessionsOffset = 0;
     this.sessions = [];
@@ -497,6 +532,7 @@ export class ProfileComponent implements OnInit, OnDestroy {
         next: () => {
           this.showDirectToast('success', 'MESSAGES.SUCCESS_TITLE', this.translate.instant('MESSAGES.SESSION_REVOKED'));
           this.loadInitialSessions();
+          this.loadDevices(); // signing a session out also stops trusting its device
         },
         error: (err) => {
           this.showDirectToast('error', 'COMMON.ERROR', err.error?.message);

@@ -53,9 +53,12 @@ import { seedSystemMessagesBatch33 } from './52-system-messages-batch33.seed';
 import { seedSystemMessagesBatch34 } from './53-system-messages-batch34.seed';
 import { seedSystemMessagesBatch35 } from './57-system-messages-batch35.seed';
 import { seedSystemMessagesBatch36 } from './59-system-messages-batch36.seed';
+import { seedRolesByPermission } from './63-roles-by-permission.seed';
+import { seedBranchNumberRanges } from './64-branch-number-ranges.seed';
 import { seedChatConversations } from './58-chat-conversations.seed';
 import { seedOfferUses } from './60-offer-uses.seed';
 import { seedBranchJobSchedules } from './61-branch-job-schedules.seed';
+import { seedSystemLogBranches } from './62-system-log-branches.seed';
 import { seedSystemLogsWorkflow } from './54-system-logs-workflow.seed';
 import { seedTicketWorkflow } from './55-ticket-workflow.seed';
 import { seedPlanFeatures } from './56-plan-features.seed';
@@ -187,9 +190,12 @@ async function runSeeds() {
     await seedChatConversations();
     await seedOfferUses();
     await seedBranchJobSchedules();
+    await seedSystemLogBranches();
     await seedSystemLogsWorkflow();
     await seedTicketWorkflow();
     await seedPlanFeatures();
+    await seedRolesByPermission();
+    await seedBranchNumberRanges();
     // After every message batch, so it can fill Hindi on all of them.
     await seedSystemMessagesHindi();
 

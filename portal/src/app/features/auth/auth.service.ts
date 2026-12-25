@@ -46,6 +46,8 @@ export interface PendingLoginResponse {
   device: string;
   ipAddress: string;
   expiresInSeconds: number;
+  /** SELF: your other signed-in device; MANAGER: your branch manager / bank admin. */
+  approver?: 'SELF' | 'MANAGER';
 }
 
 export type PendingLoginStatus =
@@ -58,6 +60,16 @@ export interface UserSession {
   device: string;
   ipAddress: string;
   lastActive: string;
+  isCurrent: boolean;
+  /** Signed in from a trusted device (stays signed in until signed out). */
+  trusted?: boolean;
+}
+
+export interface TrustedDevice {
+  id: string;
+  label: string;
+  createdAt: string;
+  lastUsedAt: string | null;
   isCurrent: boolean;
 }
 
@@ -82,8 +94,13 @@ export class AuthService {
 
   private readonly TOKEN_KEY = 'auth_token';
   private readonly USER_KEY = 'auth_user';
-  // Refresh token stored in sessionStorage — not persisted across browser close, reduces XSS risk
+  // Renewal token: kept across browser restarts (2026-12-24). Every web
+  // sign-in is from a trusted (approved) device, which stays signed in until
+  // the user signs out or removes it in Profile -> Active sessions. The token
+  // rotates on every renewal and a replayed old one ends the session.
   private readonly REFRESH_KEY = 'auth_refresh_token';
+  /** This browser's own random device key. Never cleared on sign-out. */
+  private readonly DEVICE_KEY = 'device_key';
 
   public sidebarState$ = new BehaviorSubject<boolean>(false);
   public isDarkMode$ = new BehaviorSubject<boolean>(false);
@@ -120,7 +137,19 @@ export class AuthService {
   /* ── Authentication ─────────────────────────────────────────────────── */
 
   login(identifier: string, password: string): Observable<LoginResponse | PendingLoginResponse> {
-    return this.http.post<LoginResponse | PendingLoginResponse>(`${environment.apiUrl}/auth/login`, { identifier, password });
+    return this.http.post<LoginResponse | PendingLoginResponse>(`${environment.apiUrl}/auth/login`, { identifier, password, deviceKey: this.deviceKey() });
+  }
+
+  /** The browser's device key, made on first use (32 random hex chars). */
+  deviceKey(): string {
+    let k = localStorage.getItem(this.DEVICE_KEY);
+    if (!k || !/^[A-Za-z0-9_-]{16,100}$/.test(k)) {
+      const b = new Uint8Array(16);
+      crypto.getRandomValues(b);
+      k = Array.from(b, (x) => x.toString(16).padStart(2, '0')).join('');
+      localStorage.setItem(this.DEVICE_KEY, k);
+    }
+    return k;
   }
 
   /** Polled by LoginComponent while a sign-in is waiting on approval from
@@ -146,7 +175,7 @@ export class AuthService {
     localStorage.setItem(this.TOKEN_KEY, token);
     localStorage.setItem(this.USER_KEY, JSON.stringify(userProfile));
     if (refreshToken) {
-      sessionStorage.setItem(this.REFRESH_KEY, refreshToken);
+      localStorage.setItem(this.REFRESH_KEY, refreshToken);
     }
     this.initializeStates();
     this.realtimeService.connect(token);
@@ -177,7 +206,8 @@ export class AuthService {
     localStorage.removeItem(this.USER_KEY);
     // Support view ends with the sign-in (see SupportViewService).
     localStorage.removeItem('supportView');
-    sessionStorage.removeItem(this.REFRESH_KEY);
+    localStorage.removeItem(this.REFRESH_KEY);
+    sessionStorage.removeItem(this.REFRESH_KEY); // from before 2026-12-24
   }
 
   /* ── Token Management ───────────────────────────────────────────────── */
@@ -200,9 +230,11 @@ export class AuthService {
         // their profile on this PC (not the token) so they can carry on
         // working offline until their offline pass ends. Back online, the
         // first request without a token signs them out as usual.
+        // Still signed in: the renewal token gets a new access token on the
+        // first request (the API interceptor does it on a 401).
+        if (this.getRefreshToken()) return true;
         if (this.holdsOfflinePass(payload.sub ?? payload.id)) {
           localStorage.removeItem(this.TOKEN_KEY);
-          sessionStorage.removeItem(this.REFRESH_KEY);
         } else {
           this.clearAllStorage();
         }
@@ -235,7 +267,7 @@ export class AuthService {
   }
 
   getRefreshToken(): string | null {
-    return sessionStorage.getItem(this.REFRESH_KEY);
+    return localStorage.getItem(this.REFRESH_KEY) ?? sessionStorage.getItem(this.REFRESH_KEY);
   }
 
   isRefreshing(): boolean {
@@ -273,13 +305,6 @@ export class AuthService {
 
   /* ── Permission Checks ──────────────────────────────────────────────── */
 
-  /** True when the current user's roleType is PLATFORM_OWNER — informational only, does NOT bypass PBAC */
-  public isPlatformOwner(): boolean {
-    const profile = this.getUserProfile();
-    const role = profile?.roleType || profile?.role || '';
-    return typeof role === 'string' && role.toUpperCase() === 'PLATFORM_OWNER';
-  }
-
   /**
    * PBAC check — always respects the permissions matrix for ALL users including PLATFORM_OWNER.
    *
@@ -290,7 +315,7 @@ export class AuthService {
    *
    * Data access rule:
    *   - Checked strictly against resource.action in the matrix
-   *   - Empty matrix (no keys at all) → PLATFORM_OWNER gets full access as bootstrap fallback
+   *   - Empty matrix (no keys at all) → nothing (no role name ever grants access)
    */
   public hasPermission(resource: string, action: string): boolean {
     const userProfile = this.getUserProfile();
@@ -325,7 +350,7 @@ export class AuthService {
     }
 
     // Empty matrix fallback: only PLATFORM_OWNER gets access (bootstrap / first-run)
-    return this.isPlatformOwner();
+    return false;
   }
 
   /**
@@ -344,19 +369,13 @@ export class AuthService {
    * fallback there. This mirrors that exactly so the UI never offers a
    * checkbox the backend will reject.
    */
-  public canGrantNavPermission(navKey: string): boolean {
-    const userProfile = this.getUserProfile();
-    if (!userProfile) return false;
-    let userPermissions = userProfile.permissions || userProfile.role?.permissions;
-    if (typeof userPermissions === 'string') {
-      try { userPermissions = JSON.parse(userPermissions); }
-      catch { userPermissions = {}; }
-    }
-    if (!userPermissions || Object.keys(userPermissions).length === 0) {
-      return this.isPlatformOwner();
-    }
-    return userPermissions['navigation']?.[navKey] === true;
+  public canGrantNavPermission(_navKey: string): boolean {
+    // Menu visibility is a display setting, not a permission: anyone who may
+    // edit a role may show or hide its menu items (the server no longer
+    // treats them as grants — see RolesService.validatePrivilegeEscalation).
+    return !!this.getUserProfile();
   }
+
 
   /**
    * Platform-level feature exclusion (see FeatureAccessService on the
@@ -491,6 +510,15 @@ export class AuthService {
 
   revokeSession(sessionId: string): Observable<any> {
     return this.http.delete(`${environment.apiUrl}/sessions/${sessionId}`);
+  }
+
+  getTrustedDevices(): Observable<{ success: boolean; data: TrustedDevice[] }> {
+    return this.http.get<{ success: boolean; data: TrustedDevice[] }>(`${environment.apiUrl}/sessions/devices`);
+  }
+
+  /** Stop trusting a device: it is signed out and must be approved again. */
+  removeTrustedDevice(id: string): Observable<any> {
+    return this.http.delete(`${environment.apiUrl}/sessions/devices/${id}`);
   }
 
   /* ── UI State ───────────────────────────────────────────────────────── */

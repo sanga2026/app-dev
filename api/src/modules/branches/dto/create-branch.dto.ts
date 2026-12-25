@@ -112,6 +112,11 @@ export class CreateBranchDto {
   @IsBoolean()
   acceptPlanCharges?: boolean;
 
+  /** Make the branch's number series now (default yes). */
+  @IsOptional()
+  @IsBoolean()
+  setupNumberRanges?: boolean;
+
   // --- 1. TENANT HIERARCHY ---
 
   @IsOptional()

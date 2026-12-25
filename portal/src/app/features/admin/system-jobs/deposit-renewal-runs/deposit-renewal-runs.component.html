@@ -136,6 +136,7 @@
                 <span><span class="text-slate-400">{{ 'DEPOSIT_RENEWAL_RUNS.DETAIL.MATURITY' | translate }}</span> {{ d.oldMaturityDate }} → {{ d.newMaturityDate }}</span>
                 <span><span class="text-slate-400">{{ 'DEPOSIT_RENEWAL_RUNS.DETAIL.NEW_BALANCE' | translate }}</span> ₹{{ d.balanceAfter | number:'1.2-2' }}</span>
               </div>
+              <div class="flex flex-wrap gap-1.5 mt-2"><button type="button" (click)="goAccount(d)" class="inline-flex items-center gap-1 px-2 py-1 rounded-md text-[11px] font-semibold text-primary-600 dark:text-primary-300 bg-primary-50 dark:bg-primary-900/30 hover:bg-primary-100 dark:hover:bg-primary-900/50"><i class="pi pi-wallet text-[10px]"></i>{{ 'SYSTEM_JOBS.RUN_LINKS.ACCOUNT' | translate }}</button><button type="button" (click)="goAccount(d, true)" class="inline-flex items-center gap-1 px-2 py-1 rounded-md text-[11px] font-semibold text-primary-600 dark:text-primary-300 bg-primary-50 dark:bg-primary-900/30 hover:bg-primary-100 dark:hover:bg-primary-900/50"><i class="pi pi-list text-[10px]"></i>{{ 'SYSTEM_JOBS.RUN_LINKS.TRANSACTIONS' | translate }}</button></div>
             </div>
           </div>
           <div *ngIf="renewalDetailsTotalPages > 1" class="flex items-center justify-between mt-2">

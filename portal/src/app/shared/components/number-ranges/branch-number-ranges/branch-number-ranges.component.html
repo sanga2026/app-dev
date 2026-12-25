@@ -1,0 +1,174 @@
+<div class="space-y-4">
+  <!-- Header -->
+  <div class="flex flex-wrap items-start justify-between gap-3">
+    <div>
+      <h3 class="section-title">
+        {{ branchId ? ('NUMBER_RANGES.CARDS.TITLE_BRANCH' | translate:{ name: branch?.name || '' }) : ('NUMBER_RANGES.CARDS.TITLE_HEAD_OFFICE' | translate) }}
+      </h3>
+      <p class="page-subtitle">
+        {{ (branchId ? 'NUMBER_RANGES.CARDS.SUBTITLE_BRANCH' : 'NUMBER_RANGES.CARDS.SUBTITLE_HEAD_OFFICE') | translate:{ part: branch?.part || '' } }}
+      </p>
+    </div>
+  </div>
+
+  <!-- Missing series -->
+  <div *ngIf="!loading && branchId && missing.length"
+       data-testid="nr-missing"
+       class="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-200 dark:border-amber-800/40 bg-amber-50 dark:bg-amber-900/20 px-4 py-3">
+    <div class="flex items-start gap-2 text-sm text-amber-800 dark:text-amber-300">
+      <i class="pi pi-exclamation-triangle mt-0.5"></i>
+      <span>{{ 'NUMBER_RANGES.CARDS.MISSING' | translate:{ count: missing.length, list: missingLabels() } }}</span>
+    </div>
+    <app-button *appHasPermission="['number-ranges', 'create']" variant="primary" size="sm" icon="pi-bolt"
+                [loading]="settingUp" [label]="'NUMBER_RANGES.CARDS.CREATE_MISSING' | translate"
+                (onClick)="setupMissing()"></app-button>
+  </div>
+
+  <app-loading-skeleton *ngIf="loading" [lines]="5"></app-loading-skeleton>
+
+  <div *ngIf="!loading && loadError" class="rounded-xl border border-red-200 dark:border-red-800/40 bg-red-50 dark:bg-red-900/20 px-4 py-3 text-sm text-red-700 dark:text-red-400">
+    {{ loadError }}
+  </div>
+
+  <app-empty-state *ngIf="!loading && !loadError && ranges.length === 0"
+                   icon="pi-hashtag" title="NUMBER_RANGES.CARDS.EMPTY_TITLE" message="NUMBER_RANGES.CARDS.EMPTY_MESSAGE"></app-empty-state>
+
+  <!-- Cards -->
+  <div *ngIf="!loading && ranges.length" class="grid grid-cols-1 md:grid-cols-2 2xl:grid-cols-3 gap-4 stagger">
+    <div *ngFor="let r of ranges" [attr.data-type]="r.type" data-testid="nr-card"
+         class="card p-5 flex flex-col gap-4 animate-fade-in-up hover:shadow-card-md transition-shadow"
+         [class.opacity-70]="!r.isActive">
+      <!-- Title -->
+      <div class="flex items-start justify-between gap-2">
+        <div class="flex items-center gap-3 min-w-0">
+          <div class="w-10 h-10 shrink-0 rounded-xl bg-primary-50 dark:bg-primary-900/30 flex items-center justify-center">
+            <i class="pi pi-hashtag text-primary-600 dark:text-primary-400"></i>
+          </div>
+          <div class="min-w-0">
+            <p class="text-sm font-semibold text-slate-900 dark:text-white truncate">{{ typeLabel(r.type) }}</p>
+            <div class="flex flex-wrap gap-1 mt-1">
+              <span *ngIf="r.resetEachYear" class="badge badge-blue text-[10px]">{{ 'NUMBER_RANGES.CARDS.YEARLY' | translate:{ year: r.year } }}</span>
+              <span *ngIf="r.isExhausted" class="badge badge-red text-[10px]">{{ 'NUMBER_RANGES.EXHAUSTED' | translate }}</span>
+              <span *ngIf="!r.isActive" class="badge badge-gray text-[10px]">{{ 'COMMON.INACTIVE' | translate }}</span>
+            </div>
+          </div>
+        </div>
+        <button *ngIf="canEdit" type="button" (click)="openEdit(r)" data-testid="nr-edit"
+                class="btn-icon shrink-0 w-8 h-8 rounded-xl text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700" [attr.aria-label]="'NUMBER_RANGES.CARDS.EDIT' | translate" [title]="'NUMBER_RANGES.CARDS.EDIT' | translate">
+          <i class="pi pi-pencil text-sm"></i>
+        </button>
+      </div>
+
+      <!-- Last issued / next -->
+      <div class="grid grid-cols-2 gap-3">
+        <div class="rounded-xl bg-slate-50 dark:bg-slate-800/60 px-3 py-2.5 min-w-0">
+          <p class="text-[11px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">{{ 'NUMBER_RANGES.CARDS.LAST_ISSUED' | translate }}</p>
+          <p class="mt-1 font-mono text-sm text-slate-900 dark:text-white truncate" data-testid="nr-last" [title]="r.lastIssued || ''">
+            {{ r.lastIssued || ('NUMBER_RANGES.CARDS.NONE_YET' | translate) }}
+          </p>
+        </div>
+        <div class="rounded-xl bg-primary-50 dark:bg-primary-900/20 px-3 py-2.5 min-w-0">
+          <p class="text-[11px] font-semibold uppercase tracking-wide text-primary-700 dark:text-primary-300">{{ 'NUMBER_RANGES.CARDS.NEXT' | translate }}</p>
+          <p class="mt-1 font-mono text-sm font-semibold text-primary-800 dark:text-primary-200 truncate" data-testid="nr-next" [title]="r.next || ''">
+            {{ r.next || '—' }}
+          </p>
+        </div>
+      </div>
+
+      <!-- Usage -->
+      <div>
+        <div class="flex justify-between text-[11px] text-slate-500 dark:text-slate-400 mb-1.5">
+          <span>{{ 'NUMBER_RANGES.CARDS.ISSUED' | translate:{ count: (r.issued | number) } }}</span>
+          <span>{{ 'NUMBER_RANGES.CARDS.LEFT' | translate:{ count: (r.left | number) } }}</span>
+        </div>
+        <div class="w-full h-2 bg-slate-100 dark:bg-slate-800 rounded-full overflow-hidden">
+          <div class="h-full rounded-full transition-all duration-700"
+               [style.width]="(usedPct(r) < 1 && r.issued > 0 ? 1 : usedPct(r)) + '%'"
+               [class.bg-emerald-500]="usedPct(r) < 70" [class.bg-amber-500]="usedPct(r) >= 70 && usedPct(r) < 90"
+               [class.bg-red-500]="usedPct(r) >= 90"></div>
+        </div>
+      </div>
+
+      <!-- Footer -->
+      <div class="flex items-center justify-between pt-3 border-t border-slate-100 dark:border-slate-800 text-[11px] text-slate-500 dark:text-slate-400">
+        <span>{{ 'NUMBER_RANGES.CARDS.RANGE' | translate:{ from: (r.startNumber | number), to: (r.endNumber | number) } }}</span>
+        <button *ngIf="canEdit" type="button" (click)="toggle(r)" [disabled]="switching === r.id"
+                class="font-semibold hover:underline" [class.text-red-600]="r.isActive" [class.text-emerald-600]="!r.isActive">
+          {{ (r.isActive ? 'NUMBER_RANGES.CARDS.SWITCH_OFF' : 'NUMBER_RANGES.CARDS.SWITCH_ON') | translate }}
+        </button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Edit window -->
+<app-modal-shell [visible]="!!editing" (visibleChange)="!$event && closeEdit()" size="lg" [dismissible]="!saving" [showFooter]="true"
+                 [headerTitle]="editing ? ('NUMBER_RANGES.CARDS.EDIT_TITLE' | translate:{ kind: typeLabel(editing.type) }) : ''"
+                 [headerSubtitle]="'NUMBER_RANGES.CARDS.EDIT_SUBTITLE' | translate" headerIcon="pi-hashtag">
+  <div *ngIf="editing && saveError" modal-error class="flex items-start gap-2 bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800/40 rounded-xl px-3.5 py-2.5 text-sm text-red-700 dark:text-red-400">
+    <i class="pi pi-exclamation-circle mt-0.5"></i><span>{{ saveError }}</span>
+  </div>
+
+  <div *ngIf="editing && form" class="space-y-5" data-testid="nr-form">
+    <!-- Live preview -->
+    <div class="rounded-xl border border-primary-200 dark:border-primary-800/50 bg-primary-50 dark:bg-primary-900/20 px-4 py-3">
+      <p class="text-[11px] font-semibold uppercase tracking-wide text-primary-700 dark:text-primary-300">{{ 'NUMBER_RANGES.CARDS.PREVIEW' | translate }}</p>
+      <p class="mt-1 font-mono text-lg font-semibold text-primary-900 dark:text-primary-100 break-all" data-testid="nr-preview">{{ preview() }}</p>
+      <p class="mt-1 text-xs text-slate-500 dark:text-slate-400">{{ 'NUMBER_RANGES.CARDS.LAST_ISSUED' | translate }}: <span class="font-mono">{{ editing.lastIssued || ('NUMBER_RANGES.CARDS.NONE_YET' | translate) }}</span></p>
+    </div>
+
+    <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+      <div class="form-group">
+        <label class="form-label" for="nr-prefix">{{ 'NUMBER_RANGES.PREFIX_LABEL' | translate }}</label>
+        <input id="nr-prefix" class="font-mono uppercase" maxlength="10" [(ngModel)]="form.prefix" name="prefix" />
+        <p class="text-[11px] text-slate-400 dark:text-slate-500 mt-1">{{ 'NUMBER_RANGES.CARDS.PREFIX_HINT' | translate }}</p>
+      </div>
+      <div class="form-group">
+        <label class="form-label" for="nr-sep">{{ 'NUMBER_RANGES.SEPARATOR_LABEL' | translate }}</label>
+        <select id="nr-sep" [(ngModel)]="form.separator" name="separator">
+          <option *ngFor="let s of separators" [ngValue]="s">{{ s === '' ? ('NUMBER_RANGES.CARDS.NO_SEPARATOR' | translate) : s }}</option>
+        </select>
+      </div>
+      <div class="form-group">
+        <label class="form-label" for="nr-digits">{{ 'NUMBER_RANGES.CARDS.DIGITS' | translate }}</label>
+        <input id="nr-digits" type="number" min="1" max="12" [(ngModel)]="form.padding" name="padding" />
+        <p class="text-[11px] text-slate-400 dark:text-slate-500 mt-1">{{ 'NUMBER_RANGES.CARDS.DIGITS_HINT' | translate }}</p>
+      </div>
+      <div class="form-group">
+        <label class="form-label" for="nr-next">{{ 'NUMBER_RANGES.CARDS.NEXT_NUMBER' | translate }}</label>
+        <input id="nr-next" type="number" [min]="editing.currentNumber + 1" [(ngModel)]="form.nextNumber" name="nextNumber" />
+        <p class="text-[11px] text-slate-400 dark:text-slate-500 mt-1">{{ (editing.lastIssued ? 'NUMBER_RANGES.CARDS.NEXT_HINT' : 'NUMBER_RANGES.CARDS.NEXT_HINT_NONE') | translate:{ last: editing.currentNumber } }}</p>
+      </div>
+      <div class="form-group">
+        <label class="form-label" for="nr-end">{{ 'NUMBER_RANGES.CARDS.LAST_NUMBER' | translate }}</label>
+        <input id="nr-end" type="number" [(ngModel)]="form.endNumber" name="endNumber" />
+      </div>
+    </div>
+
+    <div class="space-y-3">
+      <label *ngIf="branchId" class="flex items-start gap-3 cursor-pointer">
+        <input type="checkbox" class="w-4 h-4 mt-0.5 accent-primary-600 shrink-0" [(ngModel)]="form.showBranch" name="showBranch" />
+        <span><span class="text-sm font-medium text-slate-800 dark:text-slate-200">{{ 'NUMBER_RANGES.CARDS.SHOW_BRANCH' | translate:{ part: editing.branchPart } }}</span>
+          <span class="block text-xs text-slate-500 dark:text-slate-400">{{ 'NUMBER_RANGES.CARDS.SHOW_BRANCH_HINT' | translate }}</span></span>
+      </label>
+      <label class="flex items-start gap-3 cursor-pointer">
+        <input type="checkbox" class="w-4 h-4 mt-0.5 accent-primary-600 shrink-0" [(ngModel)]="form.showYear" name="showYear" />
+        <span><span class="text-sm font-medium text-slate-800 dark:text-slate-200">{{ 'NUMBER_RANGES.CARDS.SHOW_YEAR' | translate }}</span>
+          <span class="block text-xs text-slate-500 dark:text-slate-400">{{ 'NUMBER_RANGES.CARDS.SHOW_YEAR_HINT' | translate }}</span></span>
+      </label>
+      <label class="flex items-start gap-3 cursor-pointer">
+        <input type="checkbox" class="w-4 h-4 mt-0.5 accent-primary-600 shrink-0" [(ngModel)]="form.resetEachYear" name="resetEachYear" />
+        <span><span class="text-sm font-medium text-slate-800 dark:text-slate-200">{{ 'NUMBER_RANGES.CARDS.RESET_YEAR' | translate }}</span>
+          <span class="block text-xs text-slate-500 dark:text-slate-400">{{ 'NUMBER_RANGES.CARDS.RESET_YEAR_HINT' | translate }}</span></span>
+      </label>
+    </div>
+
+    <p *ngIf="formProblem() as p" class="text-sm text-red-600 dark:text-red-400" data-testid="nr-problem">{{ p | translate:{ last: editing.currentNumber } }}</p>
+  </div>
+
+  <ng-container modal-footer>
+    <app-button variant="secondary" [label]="'COMMON.CANCEL' | translate" [disabled]="saving" (onClick)="closeEdit()"></app-button>
+    <app-button variant="primary" icon="pi-check" [loading]="saving" [disabled]="!!formProblem()"
+                [label]="'NUMBER_RANGES.CARDS.SAVE' | translate" (onClick)="save()"></app-button>
+  </ng-container>
+</app-modal-shell>

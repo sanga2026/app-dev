@@ -292,8 +292,9 @@ export class OnlinePaymentService {
       this.logger.log(`[ONLINE_PAYMENT] bank ${o.bankId}: ₹${o.amount} via ${g.name} (${source}) recorded.`);
       // Head office always; for a branch's bill, that branch's users too.
       const admins: { id: string; branchId: string | null }[] = await this.dataSource.query(
-        `SELECT id, "branchId" FROM users WHERE "bankId" = $1 AND "isActive" = true AND deleted_at IS NULL
-            AND ("branchId" IS NULL OR ($2::uuid IS NOT NULL AND "branchId" = $2::uuid AND "roleType" = 'BRANCH_MANAGER'))`, [o.bankId, o.branchId]);
+        `SELECT u.id, u."branchId" FROM users u JOIN roles r ON r.id = u."roleId"
+          WHERE u."bankId" = $1 AND u."isActive" = true AND u.deleted_at IS NULL AND (r.permissions->'billing'->>'read') = 'true'
+            AND (u."branchId" IS NULL OR ($2::uuid IS NOT NULL AND u."branchId" = $2::uuid))`, [o.bankId, o.branchId]);
       // A branch user who paid is told too, with a link to their own page.
       if (o.createdBy && !admins.some((a) => a.id === o.createdBy)) admins.push({ id: o.createdBy, branchId: o.payerBranchId });
       for (const u of admins) {

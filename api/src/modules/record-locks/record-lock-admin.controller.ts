@@ -48,7 +48,7 @@ export class RecordLockAdminController {
   @Delete(':id')
   @RequirePermissions('record-locks', 'update')
   @ApiOperation({
-    summary: 'Force-release a STALE lock (refused if still actively held)',
+    summary: 'Unlock a record now (also while it is still being edited)',
   })
   async forceRelease(
     @Param('id', ParseUUIDPipe) id: string,
@@ -57,7 +57,7 @@ export class RecordLockAdminController {
     const released = await this.recordLockService.forceRelease(id, {
       bankId: user.bankId ?? null,
       branchId: user.branchId ?? null,
-    });
+    }, user);
     return {
       success: true,
       message: `Unlocked — '${released.lockedByName}' had it open.`,

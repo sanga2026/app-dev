@@ -20,10 +20,24 @@ interface PendingLogin {
   userAgent: string;
   status: PendingLoginStatus;
   createdAt: number;
+  /** Seconds this request waits before it times out. */
+  timeoutSeconds: number;
+  /** Hash of the new device's key; trusted once approved. Null for an old
+   *  client that sends no key (approved once, but not remembered). */
+  deviceKeyHash: string | null;
+  /** SELF = the user's own signed-in device; MANAGER = their branch manager
+   *  or bank admin (nobody of their own was online). */
+  approverKind: 'SELF' | 'MANAGER';
+  /** Who may answer: the user, plus approverIds when MANAGER. */
+  approverIds: string[];
+  /** Who answered (filled on approve/decline). */
+  respondedBy?: string;
   result?: PendingLoginResult;
 }
 
 export const LOGIN_APPROVAL_TIMEOUT_SECONDS = 60;
+/** A manager may need longer to see the request. */
+export const MANAGER_APPROVAL_TIMEOUT_SECONDS = 300;
 // Resolved records stay around briefly after settling so a requester whose
 // poll cycle lands just after the decision still sees the final state
 // instead of a 404, then get swept — this is in-memory (single-instance
@@ -48,7 +62,11 @@ export class LoginApprovalService {
     device: string;
     ipAddress: string;
     userAgent: string;
+    deviceKeyHash?: string | null;
+    approverKind?: 'SELF' | 'MANAGER';
+    approverIds?: string[];
   }): PendingLogin {
+    const timeoutSeconds = params.approverKind === 'MANAGER' ? MANAGER_APPROVAL_TIMEOUT_SECONDS : LOGIN_APPROVAL_TIMEOUT_SECONDS;
     const id = crypto.randomUUID();
     const record: PendingLogin = {
       id,
@@ -59,6 +77,10 @@ export class LoginApprovalService {
       userAgent: params.userAgent,
       status: 'pending',
       createdAt: Date.now(),
+      timeoutSeconds,
+      deviceKeyHash: params.deviceKeyHash ?? null,
+      approverKind: params.approverKind ?? 'SELF',
+      approverIds: params.approverIds ?? [],
     };
     this.pending.set(id, record);
 
@@ -71,7 +93,7 @@ export class LoginApprovalService {
         );
         setTimeout(() => this.pending.delete(id), CLEANUP_DELAY_MS);
       }
-    }, LOGIN_APPROVAL_TIMEOUT_SECONDS * 1000);
+    }, timeoutSeconds * 1000);
 
     return record;
   }
@@ -82,10 +104,11 @@ export class LoginApprovalService {
 
   /** Flips a still-pending record to approved/declined. Returns null if it
    * was already resolved (or timed out) by the time this ran. */
-  resolve(id: string, approved: boolean): PendingLogin | null {
+  resolve(id: string, approved: boolean, respondedBy?: string): PendingLogin | null {
     const record = this.pending.get(id);
     if (!record || record.status !== 'pending') return null;
     record.status = approved ? 'approved' : 'declined';
+    record.respondedBy = respondedBy;
     setTimeout(() => this.pending.delete(id), CLEANUP_DELAY_MS);
     return record;
   }

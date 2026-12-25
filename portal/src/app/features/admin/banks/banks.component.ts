@@ -25,6 +25,7 @@ import { BILLING_CYCLE_OPTIONS } from '../../../shared/constants/billing-cycle-o
 import { getFieldErrorMessage } from '../../../shared/utils/validation.util';
 import { ReferenceListService } from '../../../core/services/reference-list.service';
 import { GlobalSettingsService } from '../../../core/services/global-settings.service';
+import { AuthService } from '../../auth/auth.service';
 import { PlatformLanguageService, PlatformLanguage } from '../../../core/services/platform-language.service';
 
 
@@ -86,6 +87,7 @@ export class BanksComponent implements OnInit, OnDestroy {
   private geoService = inject(GeographyService);
   private currenciesService = inject(CurrenciesService);
   private subscriptionPlansService = inject(SubscriptionPlansService);
+  private auth = inject(AuthService);
   private realtimeService = inject(RealtimeService);
   private referenceListSvc = inject(ReferenceListService);
   private globalSettings = inject(GlobalSettingsService);
@@ -297,6 +299,9 @@ export class BanksComponent implements OnInit, OnDestroy {
   public readonly billingCycles = BILLING_CYCLE_OPTIONS;
 
   private loadSubscriptionPlans() {
+    // Plan prices are billing data: a support user may list banks but not
+    // read plans, so don't ask for them (the server would refuse anyway).
+    if (!this.auth.hasPermission('subscription-plans', 'read')) return;
     this.isLoadingPlans = true;
     this.subscriptionPlansService.getAll(true)
       .pipe(takeUntil(this.destroy$), finalize(() => { this.isLoadingPlans = false; this.cdr.markForCheck(); }))

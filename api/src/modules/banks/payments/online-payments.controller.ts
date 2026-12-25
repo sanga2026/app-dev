@@ -5,7 +5,7 @@ import { SkipThrottle } from '@nestjs/throttler';
 import { IsBoolean, IsIn, IsNumber, IsOptional, IsString, IsUUID, MaxLength, Min } from 'class-validator';
 import { JwtAuthGuard } from '../../auth/guards/jwt-auth.guard';
 import { PermissionsGuard } from '../../access-control/guards/permissions.guard';
-import { SkipPermissionCheck } from '../../../common/decorators/skip-permission-check.decorator';
+import { RequirePermissions } from '../../../common/decorators/require-permissions.decorator';
 import { CurrentUser } from '../../../common/decorators/current-user.decorator';
 import { UserEntity } from '../../users/entities/user.entity';
 import { TenantScope } from '../../../common/utils/tenant-scope.util';
@@ -92,7 +92,7 @@ export class OnlinePaymentsController {
 
   @Get(':id/subscription/pay-online')
   @PlatformMoney('read')
-  @SkipPermissionCheck()
+  @RequirePermissions('billing', 'read')
   @ApiOperation({ summary: 'Whether online payment is on, and what can be paid now' })
   async options(@Param('id', ParseUUIDPipe) id: string, @CurrentUser() user: UserEntity, @Query('branchId') branchId?: string) {
     if (!TenantScope.isPlatformUser(user) && user.bankId !== id) {
@@ -106,7 +106,7 @@ export class OnlinePaymentsController {
 
   @Post(':id/subscription/pay-online')
   @PlatformMoney('update')
-  @SkipPermissionCheck()
+  @RequirePermissions('billing', 'pay')
   @ApiOperation({ summary: 'Start an online payment (deposit or bills)' })
   async start(@Param('id', ParseUUIDPipe) id: string, @Body() dto: StartOnlinePaymentDto, @CurrentUser() user: UserEntity, @Req() req: any) {
     this.assertPayer(user, id);
@@ -119,7 +119,7 @@ export class OnlinePaymentsController {
   /** Keep this user's way to pay for next time (also for cash, which never goes online). */
   @Post(':id/subscription/pay-online/remember')
   @PlatformMoney('update')
-  @SkipPermissionCheck()
+  @RequirePermissions('billing', 'pay')
   @HttpCode(200)
   async remember(@Param('id', ParseUUIDPipe) id: string, @Body() dto: RememberPayModeDto, @CurrentUser() user: UserEntity) {
     this.assertPayer(user, id);
@@ -129,7 +129,7 @@ export class OnlinePaymentsController {
 
   @Get(':id/subscription/pay-online/:orderId')
   @PlatformMoney('read')
-  @SkipPermissionCheck()
+  @RequirePermissions('billing', 'read')
   async order(@Param('id', ParseUUIDPipe) id: string, @Param('orderId', ParseUUIDPipe) orderId: string, @CurrentUser() user: UserEntity) {
     if (!TenantScope.isPlatformUser(user) && user.bankId !== id) {
       throw new CodedForbiddenException('BANKS.NO_INSTITUTIONAL_LINK', 'Access Denied: No institutional link found.');
@@ -139,7 +139,7 @@ export class OnlinePaymentsController {
 
   @Post(':id/subscription/pay-online/razorpay-return')
   @PlatformMoney('update')
-  @SkipPermissionCheck()
+  @RequirePermissions('billing', 'pay')
   async razorpayReturn(@Param('id', ParseUUIDPipe) id: string, @Body() dto: RazorpayReturnDto, @CurrentUser() user: UserEntity) {
     this.assertPayer(user, id);
     return { success: true, data: await this.svc.razorpayReturn(id, dto) };
@@ -147,7 +147,7 @@ export class OnlinePaymentsController {
 
   @Post(':id/subscription/pay-online/test-finish')
   @PlatformMoney('update')
-  @SkipPermissionCheck()
+  @RequirePermissions('billing', 'pay')
   @ApiOperation({ summary: 'Test gateway only: finish a checkout as paid or failed' })
   async mockFinish(@Param('id', ParseUUIDPipe) id: string, @Body() dto: MockFinishDto, @CurrentUser() user: UserEntity) {
     this.assertPayer(user, id);

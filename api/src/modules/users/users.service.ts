@@ -21,7 +21,8 @@ import { UserRole } from '../access-control/enums/user-role.enum';
 import { HierarchyLevel } from './enums/hierarchy-level.enum';
 import { getErrorMessage } from '../../common/utils/error-handler.util';
 import { ScopeLevel, TenantScope } from '../../common/utils/tenant-scope.util';
-import { RoleHierarchy, isPlatformRoleType } from '../../common/utils/role-hierarchy.util';
+import { UserReach, USER_DUTIES } from '../../common/utils/user-reach.util';
+import { RoleHierarchy } from '../../common/utils/role-hierarchy.util';
 import { BankDeployment } from '../../common/utils/bank-deployment.util';
 import * as bcrypt from 'bcrypt';
 import { UpdatePasswordDto } from './dto/update-password.dto';
@@ -96,9 +97,6 @@ export class UsersService {
   async updateCustomFields(id: string, values: Record<string, any>, requester: UserEntity) {
     const user = (await this.findOne(id, requester)).data;
     this.assertCanManageUser(requester, user);
-    if (user.id !== requester.id && !TenantScope.isPlatformUser(requester)) {
-      RoleHierarchy.assertOutranks(requester.roleType, user.roleType, "modify this user's profile");
-    }
     const before = user.customFields ?? {};
     const merged = await this.customFieldsService.mergeAndValidate(
       user.bankId ?? null, CustomFieldEntityType.USER, before, values,
@@ -154,16 +152,11 @@ export class UsersService {
    * Platform and bank-level callers keep their existing checks (scope,
    * support grant, rank). Changing yourself is handled by the callers.
    */
-  private assertCanManageUser(requester: UserEntity, target: { id: string; branchId: string | null }) {
+  private assertCanManageUser(requester: UserEntity, target: UserEntity) {
     if (!requester || target.id === requester.id) return;
-    if (TenantScope.getScopeLevel(requester) !== ScopeLevel.BRANCH) return;
-    if (requester.roleType !== UserRole.BRANCH_MANAGER || !target.branchId || target.branchId !== requester.branchId) {
-      throw new CodedForbiddenException(
-        'USERS.BRANCH_MANAGE_ONLY',
-        "Only your branch manager can change users, and only users of your own branch. Head office and other branches' users can only be viewed.",
-      );
-    }
+    UserReach.assertCanManage(requester, target, `${target.firstName ?? ''} ${target.lastName ?? ''}`.trim() || 'This user');
   }
+
 
   private async assertValidLanguageCode(code: string): Promise<void> {
     const languages = await this.platformLanguageService.findAll();
@@ -186,16 +179,23 @@ export class UsersService {
    * them to a lesser role. A no-op for anyone who isn't currently an active
    * Platform Owner, since removing/demoting them doesn't change that count.
    */
+  /**
+   * At least one active platform user must keep a role that can grant every
+   * permission (roles.grantAny — the standard Platform Owner), or nobody
+   * could ever fix roles again. Decided by the role's permissions, not its
+   * name, so a renamed or copied owner role counts too.
+   */
   private async assertNotLastActivePlatformOwner(
     targetUser: UserEntity,
     action: string,
   ): Promise<void> {
-    if (targetUser.roleType !== UserRole.PLATFORM_OWNER || !targetUser.isActive)
-      return;
-    const activePlatformOwnerCount = await this.userRepo.count({
-      where: { roleType: UserRole.PLATFORM_OWNER, isActive: true },
-    });
-    if (activePlatformOwnerCount <= 1) {
+    if (targetUser.bankId || !targetUser.isActive || !UserReach.canGrantAny(targetUser)) return;
+    const [{ n }] = await this.userRepo.query(
+      `SELECT COUNT(*)::int AS n FROM users u JOIN roles r ON r.id = u."roleId"
+        WHERE u."bankId" IS NULL AND u."isActive" = true AND u.deleted_at IS NULL
+          AND (r.permissions->'roles'->>'grantAny') = 'true'`,
+    );
+    if (n <= 1) {
       throw new CodedForbiddenException(
         'USERS.LAST_PLATFORM_OWNER',
         `Cannot ${action} the last remaining active Platform Owner — at least one must always exist to administer the platform.`,
@@ -203,6 +203,7 @@ export class UsersService {
       );
     }
   }
+
 
   /**
    * Delivers a freshly-created account's welcome message over every channel
@@ -422,6 +423,14 @@ export class UsersService {
         );
       }
 
+      // Only a platform role may have no bank.
+      if (!targetBankId && !UserReach.isPlatformRole(targetRole)) {
+        throw new CodedBadRequestException(
+          'USERS.BANK_ID_MANDATORY',
+          'A bankId is mandatory for institutional users.',
+        );
+      }
+
       // hierarchyLevel is a derived FACT of bankId/branchId (+ the role's
       // hierarchy.managerTier matrix flag, for the L3-manager/L4-staff split
       // within branch scope), never an independent client input — see
@@ -433,58 +442,22 @@ export class UsersService {
         targetRole.permissions?.hierarchy?.managerTier,
       );
 
-      // 4. Security Guard: Prevent non-PlatformOwners from creating PlatformOwners
-      if (
-        targetRole.role === UserRole.PLATFORM_OWNER &&
-        adminUser.roleType !== UserRole.PLATFORM_OWNER
-      ) {
+      // 4. Who may give this role: decided by levels and permissions,
+      // never by the role's name (see UserReach).
+      try {
+        UserReach.assertCanAssign(adminUser, targetRole, targetBankId, branchId);
+      } catch (e) {
         this.logSecurityEvent({
-          message: `Privilege escalation attempt: non-Platform-Owner tried to onboard a Platform Owner account.`,
+          message: `Refused to onboard a user with role '${targetRole.name}': ${(e as any)?.message}`,
           operation: 'UsersService.createUser',
           requester: adminUser,
           statusCode: 403,
         });
-        throw new CodedForbiddenException(
-          'USERS.ONLY_PLATFORM_OWNER_CAN_ONBOARD_PLATFORM_OWNER',
-          'Security Policy: Only Platform Owners can onboard Platform Owners.',
-        );
+        throw e;
       }
-
-      // 4a2. 🛡️ Same guard for SUPPORT: it's a bankId-null global-template role
-      // like BANK_ADMIN/STAFF, so without this it would otherwise sail through
-      // the RANK/hierarchyLevel/tenant-isolation checks below (Support ranks
-      // low by design — see role-hierarchy.util.ts — specifically so it can't
-      // manage the org chart, but that same low rank means any higher-ranked
-      // bank-level user could otherwise "create down" into it). A Support
-      // account is a platform identity — onboard it only via a Platform Owner.
-      if (
-        isPlatformRoleType(targetRole.role) &&
-        adminUser.roleType !== UserRole.PLATFORM_OWNER
-      ) {
-        this.logSecurityEvent({
-          message: `Privilege escalation attempt: non-Platform-Owner tried to onboard a Support account.`,
-          operation: 'UsersService.createUser',
-          requester: adminUser,
-          statusCode: 403,
-        });
-        throw new CodedForbiddenException(
-          'USERS.ONLY_PLATFORM_OWNER_CAN_ONBOARD_SUPPORT',
-          'Security Policy: Only Platform Owners can onboard Support staff.',
-        );
-      }
-
-      // 4b. 🛡️ HIERARCHY GUARD: requester must be at least as senior as the role
-      // being assigned — peer creation IS allowed (a Bank Admin may onboard
-      // another Bank Admin), but nobody may onboard a role above their own
-      // (e.g. a Branch Manager onboarding a Bank Admin). Platform users (Super
-      // Admin) bypass this entirely — the PLATFORM_OWNER-specific guard above
-      // already covers the one case that matters for them.
+      // Duty ticks must be backed by the role (the first-admin bootstrap sets its own).
+      if (!options?.skipPlatformGrantCheck) UserReach.assertDutiesFit(targetRole, dto);
       if (!TenantScope.isPlatformUser(adminUser)) {
-        RoleHierarchy.assertCanCreate(
-          adminUser.roleType,
-          targetRole.role,
-          'onboard a user with this role',
-        );
 
         // 🛡️ 4d. hierarchyLevel is the authorization gate that a bank-custom
         // role's slug can't dodge (an unrecognized slug ranks lowest under
@@ -529,7 +502,7 @@ export class UsersService {
       // 5a. Auditor is branch-level by design (see RoleHierarchy.computeLevel) —
       // a branch must be assigned at onboarding, same as Staff/Branch Manager/
       // Loan/KYC Officer already require.
-      if (targetRole.role === UserRole.AUDITOR && !branchId) {
+      if (targetRole.permissions?.hierarchy?.branchLevel === true && !branchId) {
         throw new CodedBadRequestException(
           'USERS.AUDITOR_NEEDS_BRANCH',
           'Branch is mandatory for the Auditor role.',
@@ -650,6 +623,8 @@ export class UsersService {
         // Not chosen on the form: eligible when the role allows approving.
         isVoucherApprover: dto.isVoucherApprover ?? ((targetRole.permissions as any)?.['general-ledger']?.approveVoucher === true),
         isAdjustmentApprover: dto.isAdjustmentApprover ?? ((targetRole.permissions as any)?.['general-ledger']?.approveAdjustment === true),
+        // Chosen on the form; off unless ticked.
+        isPigmyCollector: dto.isPigmyCollector === true,
         localizedNames: sanitizeLocalizedNames(dto.localizedNames, USER_LOCALIZABLE_NAME_FIELDS),
         // contactOnly: an office-server bank's admin recorded on our cloud —
         // a contact, never a working login here (docs/on-premise.md).
@@ -754,41 +729,13 @@ export class UsersService {
       );
     }
 
-    // 4. 🛡️ HIERARCHY GUARD
-    // Prevent Bank Admins from assigning a Platform Owner (or Support) role to anyone —
-    // both are bankId-null platform identities, not org-chart roles a tenant grants.
-    if (
-      isPlatformRoleType(newRole.role) &&
-      admin.role?.role !== UserRole.PLATFORM_OWNER
-    ) {
-      this.logger.error(
-        `[SECURITY_VIOLATION]: ${admin.email} attempted to assign ${newRole.role} role.`,
-      );
-      throw new CodedForbiddenException(
-        'USERS.CANNOT_ASSIGN_GLOBAL_ROLE',
-        'Escalation Denied: You do not have the authority to assign a Global Role.',
-      );
-    }
-
-    // 4b. 🛡️ RANK GUARD: requester must strictly outrank both the role being granted
-    // AND the target user's current role — stops a Branch Manager from promoting
-    // themselves (or anyone) to Bank Admin, or from touching an existing Bank Admin.
-    if (!TenantScope.isPlatformUser(admin)) {
-      RoleHierarchy.assertOutranks(
-        admin.roleType,
-        newRole.role,
-        'assign this role',
-      );
-      RoleHierarchy.assertOutranks(
-        admin.roleType,
-        targetUser.roleType,
-        "modify this user's role",
-      );
-    }
+    // 4. 🛡️ Who may give this role (levels + permissions, see UserReach).
+    // assertCanManageUser above already checked the user themselves.
+    UserReach.assertCanAssign(admin, newRole, targetUser.bankId, targetUser.branchId);
 
     // 5. 🛡️ TENANT ISOLATION
     // Ensure Bank Admins only assign roles that belong to their bank (or Global roles)
-    if (admin.role?.role !== UserRole.PLATFORM_OWNER) {
+    if (!TenantScope.isPlatformUser(admin)) {
       if (newRole.bankId !== null && newRole.bankId !== admin.bankId) {
         throw new CodedForbiddenException(
           'USERS.ROLE_BELONGS_TO_ANOTHER_BANK',
@@ -798,14 +745,14 @@ export class UsersService {
     }
 
     // 5b. 🛡️ Last-Platform-Owner invariant — only relevant when moving someone AWAY from Platform Owner.
-    if (newRole.role !== UserRole.PLATFORM_OWNER) {
+    if ((newRole.permissions as any)?.roles?.grantAny !== true) {
       await this.assertNotLastActivePlatformOwner(targetUser, 'demote');
     }
 
     // 5c. Auditor is branch-level by design (see RoleHierarchy.computeLevel) —
     // this method never touches branchId, so reassigning someone without one
     // to Auditor would otherwise silently create an invalid branch-less Auditor.
-    if (newRole.role === UserRole.AUDITOR && !targetUser.branchId) {
+    if (newRole.permissions?.hierarchy?.branchLevel === true && !targetUser.branchId) {
       throw new CodedBadRequestException(
         'USERS.AUDITOR_NEEDS_BRANCH_ASSIGN_FIRST',
         'Branch is mandatory for the Auditor role — assign a branch to this user first.',
@@ -892,14 +839,23 @@ export class UsersService {
           // and the screen uses it to tell who the viewer may change.
           'user.bankId',
           'user.branchId',
+          // Level, lock and duty ticks are shown on each row.
+          'user.hierarchyLevel',
+          'user.isLocked',
+          'user.isLoanApprover',
+          'user.isKycApprover',
+          'user.isVoucherApprover',
+          'user.isAdjustmentApprover',
+          'user.isPigmyCollector',
+          'user.isManager',
         ])
         // 2. Standard Relations
         .leftJoin('user.role', 'role')
         .addSelect(['role.name'])
         .leftJoin('user.bank', 'bank')
-        .addSelect(['bank.name'])
+        .addSelect(['bank.id', 'bank.name'])
         .leftJoin('user.branch', 'branch')
-        .addSelect(['branch.name'])
+        .addSelect(['branch.id', 'branch.name'])
 
         // 3. Self-Joins for Creator and Updater
         // id/roleType required by AuditIdentity.resolve() -- see the other
@@ -1072,6 +1028,7 @@ export class UsersService {
           'user.isKycApprover',
           'user.isVoucherApprover',
           'user.isAdjustmentApprover',
+          'user.isPigmyCollector',
           'user.isManager',
           'user.preferences',
           'user.customFields',
@@ -1100,10 +1057,10 @@ export class UsersService {
         ])
 
         .leftJoin('user.bank', 'bank')
-        .addSelect(['bank.name'])
+        .addSelect(['bank.id', 'bank.name'])
 
         .leftJoin('user.branch', 'branch')
-        .addSelect(['branch.name'])
+        .addSelect(['branch.id', 'branch.name'])
         .leftJoin('user.creator', 'creator')
         // id/roleType are required by AuditIdentity.resolve() (see
         // audit-identity.util.ts) to decide whether this actor should be
@@ -1369,7 +1326,9 @@ export class UsersService {
           id: userId,
           bankId: bankId, // 👈 Strict Tenant Lock
         },
-        relations: ['role', 'reportsToUser', 'creator', 'updater'], // Vital for the UI Role Badges + "Reports To" picker
+        // bank/branch give the page its "Works at" name; role.permissions lets it
+        // show which duties the role allows. All four are needed by the user page.
+        relations: ['role', 'reportsToUser', 'creator', 'updater', 'bank', 'branch'],
         select: {
           // 🛡️ Explicitly define selection to ensure password hashes are NEVER sent to the UI
           id: true,
@@ -1390,17 +1349,22 @@ export class UsersService {
           isKycApprover: true,
           isVoucherApprover: true,
           isAdjustmentApprover: true,
+          isPigmyCollector: true,
           isManager: true,
           preferences: true,
           localizedNames: true,
           createdAt: true,
           updatedAt: true,
+          isLocked: true,
           role: {
             id: true,
             name: true,
             role: true,
             isSystemRole: true,
+            permissions: true,
           },
+          bank: { id: true, name: true },
+          branch: { id: true, name: true },
           reportsToUser: {
             id: true,
             firstName: true,
@@ -1697,6 +1661,7 @@ export class UsersService {
     const result = await this.findOne(id, requester);
     const user = result.data;
     this.assertCanManageUser(requester, user);
+    const roleIdBefore = user.roleId;
 
     // 1a. 🛡️ EDIT-LOCK GUARD: someone else has this profile open for editing
     // right now. Covers all three routes that call this method (admin edit,
@@ -1707,17 +1672,6 @@ export class UsersService {
       requester,
       `${user.firstName} ${user.lastName}`.trim(),
     );
-
-    // 1b. 🛡️ RANK GUARD: a requester editing someone else's profile (email included —
-    // which could otherwise be swapped to an attacker-controlled address and used
-    // with the separate forgot-password flow) must strictly outrank that user.
-    if (user.id !== requester.id && !TenantScope.isPlatformUser(requester)) {
-      RoleHierarchy.assertOutranks(
-        requester.roleType,
-        user.roleType,
-        "modify this user's profile",
-      );
-    }
 
     // `findOne` above eagerly loads the `reportsToUser` relation object. If we
     // leave it in place, TypeORM's save() re-derives the FK column from that
@@ -1779,27 +1733,7 @@ export class UsersService {
           { role: targetRole.name },
         );
       }
-      if (
-        isPlatformRoleType(targetRole.role) &&
-        requester.roleType !== UserRole.PLATFORM_OWNER
-      ) {
-        throw new CodedForbiddenException(
-          'USERS.CANNOT_ASSIGN_PLATFORM_ROLE',
-          'Security Policy: You do not have clearance to assign Platform Owner or Support roles.',
-        );
-      }
-      if (!TenantScope.isPlatformUser(requester)) {
-        RoleHierarchy.assertOutranks(
-          requester.roleType,
-          targetRole.role,
-          'assign this role',
-        );
-        RoleHierarchy.assertOutranks(
-          requester.roleType,
-          user.roleType,
-          "modify this user's role",
-        );
-      }
+      UserReach.assertCanAssign(requester, targetRole, user.bankId, user.branchId);
 
       user.roleId = targetRole.id;
       user.roleType = targetRole.role;
@@ -1835,28 +1769,7 @@ export class UsersService {
         );
       }
 
-      // Prevent Bank Admins from turning themselves or others into Platform Owners
-      if (
-        isPlatformRoleType(targetRole.role) &&
-        requester.roleType !== UserRole.PLATFORM_OWNER
-      ) {
-        throw new CodedForbiddenException(
-          'USERS.CANNOT_ASSIGN_PLATFORM_ROLE',
-          'Security Policy: You do not have clearance to assign Platform Owner or Support roles.',
-        );
-      }
-      if (!TenantScope.isPlatformUser(requester)) {
-        RoleHierarchy.assertOutranks(
-          requester.roleType,
-          targetRole.role,
-          'assign this role',
-        );
-        RoleHierarchy.assertOutranks(
-          requester.roleType,
-          user.roleType,
-          "modify this user's role",
-        );
-      }
+      UserReach.assertCanAssign(requester, targetRole, user.bankId, user.branchId);
 
       // ✅ Safely apply the Foreign Key and String Identifier
       user.roleId = targetRole.id;
@@ -1894,12 +1807,23 @@ export class UsersService {
       }
     }
 
+    // 4b. Duty ticks must be backed by the (final) role. Only ticks being
+    // turned on are checked, or every tick that stays on when the role changes,
+    // so existing users can still be edited.
+    {
+      const roleChanged = user.roleId !== roleIdBefore;
+      const finalFlags: Record<string, boolean> = {};
+      for (const d of USER_DUTIES) {
+        finalFlags[d.flag] = dto[d.flag] !== undefined && dto[d.flag] !== null ? dto[d.flag] === true : (user as any)[d.flag] === true;
+      }
+      UserReach.assertDutiesFit(user.role as any, finalFlags, (f) => roleChanged || (user as any)[f] !== true);
+    }
+
     // 4c. Auditor is branch-level by design (see RoleHierarchy.computeLevel) —
     // block removing their branch (or reassigning them to Auditor with none).
-    const finalRoleType = user.roleType;
     const finalBranchId =
       dto.branchId !== undefined ? dto.branchId : user.branchId;
-    if (finalRoleType === UserRole.AUDITOR && !finalBranchId) {
+    if (user.role?.permissions?.hierarchy?.branchLevel === true && !finalBranchId) {
       throw new CodedBadRequestException(
         'USERS.AUDITOR_NEEDS_BRANCH',
         'Branch is mandatory for the Auditor role.',
@@ -2040,6 +1964,33 @@ export class UsersService {
     }
   }
 
+  /**
+   * A person can't be deleted while the branch still relies on them: as an
+   * approver, as the agent of open pigmy accounts, or as the manager others
+   * report to. Each reason says what to move first.
+   */
+  private async assertNothingDependsOn(target: UserEntity): Promise<void> {
+    const m = this.userRepo.manager;
+    const one = async (sql: string) => Number((await m.query(sql, [target.id]))[0]?.n ?? 0);
+    const checks: Array<[string, string, number]> = [
+      ['USERS.IS_KYC_APPROVER', 'Cannot delete this user: they are a KYC approver for {count} branch(es). Remove them from KYC approvers first.',
+        await one(`SELECT COUNT(*)::int n FROM kyc_approvers WHERE "approverId" = $1 AND "isActive" AND deleted_at IS NULL`)],
+      ['USERS.IS_VOUCHER_APPROVER', 'Cannot delete this user: they are a voucher approver for {count} branch(es). Remove them from voucher approvers first.',
+        await one(`SELECT COUNT(*)::int n FROM voucher_approvers WHERE "approverId" = $1 AND "isActive" AND deleted_at IS NULL`)],
+      ['USERS.IS_ADJUSTMENT_APPROVER', 'Cannot delete this user: they approve ledger adjustments for {count} branch(es). Remove them from adjustment approvers first.',
+        await one(`SELECT COUNT(*)::int n FROM ledger_adjustment_approvers WHERE "approverId" = $1 AND "isActive" AND deleted_at IS NULL`)],
+      ['USERS.IS_PIGMY_AGENT', 'Cannot delete this user: they are the collecting agent for {count} open pigmy account(s). Move those accounts to another agent first.',
+        await one(`SELECT COUNT(*)::int n FROM accounts WHERE "agentUserId" = $1 AND status::text <> 'CLOSED' AND deleted_at IS NULL`)],
+      ['USERS.HAS_REPORTEES', 'Cannot delete this user: {count} staff member(s) report to them. Change their reporting manager first.',
+        await one(`SELECT COUNT(*)::int n FROM users WHERE "reportsToUserId" = $1 AND deleted_at IS NULL`)],
+    ];
+    for (const [code, text, count] of checks) {
+      if (count > 0) {
+        throw new CodedConflictException(code, text.replace('{count}', String(count)), { count });
+      }
+    }
+  }
+
   // ==========================================================================
   // 🚨 DELETE USER
   // ==========================================================================
@@ -2085,40 +2036,6 @@ export class UsersService {
       );
     }
 
-    // 4. 🛡️ Privilege Guard
-    // Prevent Bank Admins from deleting Platform Owners or Support staff — both
-    // are bankId-null platform identities that assertBranchAccess above would
-    // otherwise let anyone reach (a null targetBankId is treated as
-    // unrestricted "global" data by design, which is correct for reference
-    // data but not for another platform account).
-    if (
-      isPlatformRoleType(targetUser.roleType) &&
-      requester.roleType !== UserRole.PLATFORM_OWNER
-    ) {
-      this.logSecurityEvent({
-        message: `Privilege escalation attempt: non-Platform-Owner tried to delete a Platform Owner or Support account.`,
-        operation: 'UsersService.remove',
-        requester,
-        statusCode: 403,
-        context: { targetUserId: targetUser.id, targetRoleType: targetUser.roleType },
-      });
-      throw new CodedForbiddenException(
-        'USERS.CANNOT_DELETE_PLATFORM_ACCOUNT',
-        'Security Policy: You do not have clearance to delete Platform Owner or Support accounts.',
-      );
-    }
-
-    // 4a. 🛡️ RANK GUARD: only delete strictly lower-ranked users — otherwise a
-    // Branch Manager could delete a Bank Admin's account outright. Mirrors
-    // resetPasswordForUser/toggleStatus's identical guard.
-    if (!TenantScope.isPlatformUser(requester)) {
-      RoleHierarchy.assertOutranks(
-        requester.roleType,
-        targetUser.roleType,
-        'delete this user',
-      );
-    }
-
     // 4a. 🛡️ Last-Platform-Owner invariant — never let the platform end up with zero.
     await this.assertNotLastActivePlatformOwner(targetUser, 'delete');
 
@@ -2135,6 +2052,8 @@ export class UsersService {
         { count: approvalLimitCount },
       );
     }
+
+    await this.assertNothingDependsOn(targetUser);
 
     // 5. Execute Deletion
     try {
@@ -2302,26 +2221,6 @@ export class UsersService {
       throw new CodedBadRequestException(
         'USERS.CANNOT_RESET_OWN_PASSWORD',
         'You cannot reset your own password using this flow.',
-      );
-    }
-
-    if (
-      isPlatformRoleType(targetUser.roleType) &&
-      requester.roleType !== UserRole.PLATFORM_OWNER
-    ) {
-      throw new CodedForbiddenException(
-        'USERS.CANNOT_RESET_PLATFORM_PASSWORD',
-        'Security Policy: You do not have clearance to reset Platform Owner or Support passwords.',
-      );
-    }
-
-    // 🛡️ RANK GUARD: only reset passwords for strictly lower-ranked users — otherwise
-    // a Branch Manager could reset (and thereby take over) a Bank Admin's account.
-    if (!TenantScope.isPlatformUser(requester)) {
-      RoleHierarchy.assertOutranks(
-        requester.roleType,
-        targetUser.roleType,
-        "reset this user's password",
       );
     }
 
@@ -2568,33 +2467,11 @@ export class UsersService {
       );
     }
 
-    // 3. 🛡️ PLATFORM OWNER / SUPPORT PROTECTION
-    // Prevent Bank Admins from (de)activating a Platform Owner or Support account.
-    if (
-      isPlatformRoleType(user.roleType) &&
-      requester.role?.role !== UserRole.PLATFORM_OWNER
-    ) {
-      throw new CodedForbiddenException(
-        'USERS.CANNOT_SUSPEND_PLATFORM_ACCOUNT',
-        'Access Denied: You do not have authority to suspend a Platform Owner or Support account.',
-      );
-    }
-
     // 3b. 🛡️ Last-Platform-Owner invariant — only relevant when deactivating.
     if (!isActive) {
       await this.assertNotLastActivePlatformOwner(user, 'deactivate');
     }
 
-    // 3c. 🛡️ RANK GUARD: only change status for strictly lower-ranked users —
-    // otherwise a Branch Manager could deactivate (or reactivate) a Bank
-    // Admin's account. Mirrors resetPasswordForUser's identical guard.
-    if (user.id !== requester.id && !TenantScope.isPlatformUser(requester)) {
-      RoleHierarchy.assertOutranks(
-        requester.roleType,
-        user.roleType,
-        "change this user's status",
-      );
-    }
 
     // 4. Update status and audit trail
     const wasActive = user.isActive;

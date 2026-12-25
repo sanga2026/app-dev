@@ -40,6 +40,23 @@
 
   <app-bill-summary-card *ngIf="!isLoading && detail" [status]="paymentStatus" [showMessages]="false" titleKey="BANK_DETAIL.SUBSCRIPTION.BILL.TITLE_BRANCH"></app-bill-summary-card>
 
+  <!-- A plan change waiting for the end of the period. -->
+  <div *ngIf="!isLoading && pending as pd" class="card p-4 flex items-center justify-between gap-4 flex-wrap ring-1 ring-primary-200 dark:ring-primary-800/50 bg-primary-50/40 dark:bg-primary-900/10 animate-fade-in-up" data-testid="branch-pending-switch">
+    <div class="flex items-center gap-3 min-w-0">
+      <span class="w-10 h-10 rounded-xl bg-primary-100 dark:bg-primary-900/40 text-primary-600 dark:text-primary-300 flex items-center justify-center shrink-0"><i class="pi pi-calendar-clock"></i></span>
+      <div class="min-w-0">
+        <p class="text-sm font-semibold text-slate-900 dark:text-white">
+          {{ 'BRANCH_PLAN.PENDING_TITLE' | translate: { from: detail?.subscription?.plan?.name, to: pd.planName } }}
+        </p>
+        <p class="text-xs text-slate-600 dark:text-slate-300">
+          {{ 'BRANCH_PLAN.PENDING_BODY' | translate: { date: (pd.from | date:'dd MMM yyyy'), amount: (pd.cycleTotal | number:'1.2-2':'en-IN'), cycle: (('DROPDOWN_VALUES.BILLING_CYCLES.' + pd.billingCycle) | translate) } }}
+        </p>
+      </div>
+    </div>
+    <app-button *ngIf="canChangePlan()" size="sm" variant="secondary" icon="pi-times" data-testid="branch-pending-cancel"
+                [label]="'BRANCH_PLAN.PENDING_CANCEL' | translate" (onClick)="showCancelPending = true"></app-button>
+  </div>
+
   <ng-container *ngIf="!isLoading && detail as d">
 
     <!-- Plan + charge, side by side -->
@@ -104,6 +121,7 @@
             </p>
           </ng-container>
           <ng-template #noOffer><p class="text-xs text-slate-500" data-testid="branch-offer-none">{{ 'BRANCH_OFFER.NONE' | translate }}</p></ng-template>
+          <p class="text-[11px] text-slate-400 mt-1 max-w-xl" data-testid="branch-offer-how">{{ 'BRANCH_OFFER.HOW_IT_WORKS' | translate }}</p>
         </div>
       </div>
       <div class="flex items-center gap-2">
@@ -217,13 +235,7 @@
           </table>
         </div>
 
-        <div *ngIf="paymentTotalPages > 1" class="flex items-center justify-between mt-3 pt-3 border-t border-slate-100 dark:border-slate-800">
-          <app-button (onClick)="prevPaymentsPage()" [disabled]="paymentCurrentPage === 1"
-                      icon="pi-chevron-left" [label]="'BANK_DETAIL.SUBSCRIPTION.PAYMENT_PREV' | translate" variant="ghost" size="sm"></app-button>
-          <span class="text-[10px] text-slate-400">{{ 'BANK_DETAIL.SUBSCRIPTION.PAYMENT_PAGE_OF' | translate:{ current: paymentCurrentPage, total: paymentTotalPages } }}</span>
-          <app-button (onClick)="nextPaymentsPage()" [disabled]="paymentCurrentPage >= paymentTotalPages"
-                      icon="pi-chevron-right" iconPos="right" [label]="'BANK_DETAIL.SUBSCRIPTION.PAYMENT_NEXT' | translate" variant="ghost" size="sm"></app-button>
-        </div>
+        <app-pager [page]="paymentCurrentPage" [pageSize]="paymentLimit" [total]="paymentTotal" [disabled]="isLoadingPayments" (pageChange)="goPaymentsPage($event)"></app-pager>
       </ng-container>
     </div>
 
@@ -242,7 +254,6 @@
     <p class="mb-1">{{ 'BRANCH_DETAIL.SUBSCRIPTION.CHANGE_PLAN_BODY' | translate }}</p>
 
     <div *ngIf="isLoadingPlans" class="text-xs text-slate-400">{{ 'COMMON.MISC.LOADING' | translate }}</div>
-    <p class="text-[11px] text-slate-500">{{ 'BRANCH_PLAN.CHANGE_NOTE' | translate }}</p>
 
     <label *ngFor="let p of availablePlans" class="flex items-center justify-between gap-2 p-2.5 rounded-xl border cursor-pointer"
       [class.border-primary-400]="selectedPlanId === p.id" [class.bg-primary-50]="selectedPlanId === p.id"
@@ -265,6 +276,27 @@
                 [class.dark:text-primary-300]="selectedBillingCycle === c.value" [class.border-slate-200]="selectedBillingCycle !== c.value"
                 [class.dark:border-slate-700]="selectedBillingCycle !== c.value" [class.text-slate-500]="selectedBillingCycle !== c.value">
           {{ c.label | translate }}
+        </button>
+      </div>
+    </div>
+
+    <!-- When the new plan starts. -->
+    <div class="pt-2 border-t border-slate-100 dark:border-slate-800" data-testid="branch-change-when">
+      <p class="text-xs font-bold text-slate-500 uppercase tracking-widest mb-2">{{ 'BRANCH_PLAN.WHEN' | translate }}</p>
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+        <button type="button" (click)="changeWhen = 'RENEWAL'" data-when="RENEWAL"
+                class="text-left rounded-xl border-2 px-3 py-2.5 transition-all"
+                [class.border-primary-500]="changeWhen === 'RENEWAL'" [class.bg-primary-50]="changeWhen === 'RENEWAL'" [class.dark:bg-primary-900/20]="changeWhen === 'RENEWAL'"
+                [class.border-slate-200]="changeWhen !== 'RENEWAL'" [class.dark:border-slate-700]="changeWhen !== 'RENEWAL'">
+          <p class="text-xs font-bold text-slate-800 dark:text-slate-100">{{ 'BRANCH_PLAN.WHEN_RENEWAL' | translate: { date: (detail?.subscription?.nextBillingDate | date:'dd MMM yyyy') } }}</p>
+          <p class="text-[11px] text-slate-500 mt-0.5">{{ 'BRANCH_PLAN.WHEN_RENEWAL_HINT' | translate }}</p>
+        </button>
+        <button type="button" (click)="changeWhen = 'NOW'" data-when="NOW"
+                class="text-left rounded-xl border-2 px-3 py-2.5 transition-all"
+                [class.border-primary-500]="changeWhen === 'NOW'" [class.bg-primary-50]="changeWhen === 'NOW'" [class.dark:bg-primary-900/20]="changeWhen === 'NOW'"
+                [class.border-slate-200]="changeWhen !== 'NOW'" [class.dark:border-slate-700]="changeWhen !== 'NOW'">
+          <p class="text-xs font-bold text-slate-800 dark:text-slate-100">{{ 'BRANCH_PLAN.WHEN_NOW' | translate }}</p>
+          <p class="text-[11px] text-slate-500 mt-0.5">{{ 'BRANCH_PLAN.WHEN_NOW_HINT' | translate }}</p>
         </button>
       </div>
     </div>
@@ -382,4 +414,15 @@
                 [placeholder]="'BRANCH_OFFER.REASON_PLACEHOLDER' | translate" data-testid="branch-offer-remove-reason"></textarea>
     </div>
   </div>
+</app-confirm-modal>
+
+<app-confirm-modal
+  [(visible)]="showCancelPending"
+  [isProcessing]="isCancellingPending"
+  [title]="'BRANCH_PLAN.PENDING_CANCEL_TITLE' | translate"
+  [confirmText]="'BRANCH_PLAN.PENDING_CANCEL' | translate"
+  [confirmVariant]="'danger'"
+  [processingText]="'COMMON.SAVING' | translate"
+  (confirm)="cancelPending()">
+  <p class="text-left">{{ 'BRANCH_PLAN.PENDING_CANCEL_BODY' | translate: { plan: detail?.subscription?.plan?.name } }}</p>
 </app-confirm-modal>

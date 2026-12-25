@@ -15,6 +15,8 @@ import {
   FLOW_IS_INTEREST,
   FLOW_IS_LOAN_IN,
   FLOW_IS_WITHDRAWN,
+  familyTypes,
+  sqlList,
 } from './dashboard.service';
 
 /** How a column is shown on the breakdown page. */
@@ -110,7 +112,7 @@ export class DashboardBreakdownService {
     key: string,
     q: {
       period?: string; from?: string; to?: string; bankId?: string; branchId?: string;
-      type?: string; bucket?: string; limit?: string; offset?: string; search?: string; status?: string;
+      type?: string; family?: string; bucket?: string; limit?: string; offset?: string; search?: string; status?: string;
     },
   ): Promise<Breakdown> {
     const scope = await this.dashboard.resolveViewScope(user, q.bankId, q.branchId);
@@ -124,7 +126,7 @@ export class DashboardBreakdownService {
     const offset = Math.max(0, Number.parseInt(q.offset ?? '', 10) || 0);
     const pg: Paging = { limit, offset, search: String(q.search ?? '').trim().slice(0, 100) };
     switch (key) {
-      case 'DEPOSITS': return this.deposits(bankId, branchId, pg, q.type);
+      case 'DEPOSITS': return this.deposits(bankId, branchId, pg, q.type, q.family);
       case 'SHARE_CAPITAL': return this.deposits(bankId, branchId, pg, 'SHARE');
       case 'LOANS': return this.loans(bankId, branchId, pg, false, null);
       case 'OVERDUE': return this.loans(bankId, branchId, pg, true, q.bucket ?? null);
@@ -195,7 +197,12 @@ export class DashboardBreakdownService {
 
   // ── Position (today) ────────────────────────────────────────────────────
 
-  private async deposits(bankId: string, branchId: string | null, pg: Paging, type?: string): Promise<Breakdown> {
+  private async deposits(bankId: string, branchId: string | null, pg: Paging, type?: string, family?: string): Promise<Breakdown> {
+    const fam = familyTypes(family);
+    if (family && !fam) {
+      throw new CodedBadRequestException('DASHBOARD.BREAKDOWN_BAD_TYPE', 'Unknown deposit type.', { type: family });
+    }
+    if (family === 'SHARE') type = 'SHARE';
     const isShare = type === 'SHARE';
     if (type && !isShare && !DEPOSIT_TYPES.includes(type)) {
       throw new CodedBadRequestException('DASHBOARD.BREAKDOWN_BAD_TYPE', 'Unknown deposit type.', { type });
@@ -204,7 +211,7 @@ export class DashboardBreakdownService {
     let where = `a."bankId" = $1 AND a.deleted_at IS NULL AND a.status <> 'CLOSED'`;
     if (branchId) { p.push(branchId); where += ` AND a."branchId" = $${p.length}`; }
     if (type) { p.push(type); where += ` AND a."accountType" = $${p.length}`; }
-    else where += ` AND a."accountType" IN (${DEPOSIT_TYPES_SQL})`;
+    else where += ` AND a."accountType" IN (${fam ? sqlList(fam) : DEPOSIT_TYPES_SQL})`;
     const [agg] = await this.dataSource.query(
       `SELECT COUNT(*) AS n, COALESCE(SUM(a."currentBalance"), 0) AS s FROM accounts a WHERE ${where}`, p,
     );
@@ -220,12 +227,12 @@ export class DashboardBreakdownService {
       { order: 'x.balance DESC, x."accountNumber"', searchCols: ['accountNumber', 'member', 'product'], sumCol: 'balance' },
     );
     const total = r2(agg.s);
-    const types = type ? [type] : DEPOSIT_TYPES;
+    const types = type ? [type] : fam ? [...fam] : DEPOSIT_TYPES;
     const crossChecks = await this.controlHeadChecks(bankId, branchId, types, total, 'CREDIT');
     return {
       key: isShare ? 'SHARE_CAPITAL' : 'DEPOSITS',
-      title: isShare ? 'SHARE_CAPITAL' : type ? 'DEPOSITS_OF_TYPE' : 'DEPOSITS',
-      titleParams: type ? { type } : undefined,
+      title: isShare ? 'SHARE_CAPITAL' : type ? 'DEPOSITS_OF_TYPE' : fam ? 'DEPOSITS_OF_FAMILY' : 'DEPOSITS',
+      titleParams: type ? { type } : fam ? { family: family! } : undefined,
       total,
       count: +agg.n,
       rows,
@@ -420,7 +427,7 @@ export class DashboardBreakdownService {
     const days = periodDays(cfg);
     const where: string[] = [
       `t."valueDate" BETWEEN ${days.start} AND ${days.end}`, `t.deleted_at IS NULL`,
-      `a."accountType" IN (${DEPOSIT_TYPES_SQL})`, `a."bankId" = $${params.length}`,
+      `a."accountType" IN (${familyTypes(q.family) ? sqlList(familyTypes(q.family)!) : DEPOSIT_TYPES_SQL})`, `a."bankId" = $${params.length}`,
     ];
     if (branchId) { params.push(branchId); where.push(`a."branchId" = $${params.length}`); }
     // Exactly the three buckets DashboardService.balanceSummary() sums.
@@ -469,7 +476,7 @@ export class DashboardBreakdownService {
 
   /** Deposits at the start of the period: worked out from today's balance back. */
   private async flowStart(bankId: string, branchId: string | null, cfg: RangeCfg, q: any): Promise<Breakdown> {
-    const b = await this.dashboard.balanceSummary(cfg, bankId, branchId);
+    const b = await this.dashboard.balanceSummary(cfg, bankId, branchId, familyTypes(q.family));
     const future = b.afterPeriod;
     const formula: FormulaTerm[] = [
       { label: 'DEPOSITS_NOW', sign: '=', amount: r2(b.closingBalance + b.afterPeriod), key: 'DEPOSITS' },

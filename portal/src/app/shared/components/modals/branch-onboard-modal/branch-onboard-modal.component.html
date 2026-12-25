@@ -481,6 +481,18 @@
                [class.animate-slide-right]="stepDirection === 'forward'"
                [class.animate-slide-left]="stepDirection === 'backward'">
 
+            <!-- Number series made with the branch, in the same step -->
+            <label class="flex items-start gap-3 rounded-2xl border border-primary-200 dark:border-primary-800/50 bg-primary-50/60 dark:bg-primary-900/10 px-4 py-3 cursor-pointer animate-fade-in-up"
+                   data-testid="branch-setup-ranges">
+              <input type="checkbox" class="w-4 h-4 mt-0.5 accent-primary-600 shrink-0"
+                     [checked]="setupNumberRanges" (change)="setupNumberRanges = $any($event.target).checked" />
+              <span class="text-sm">
+                <span class="font-semibold text-slate-800 dark:text-slate-100">{{ 'NUMBER_RANGES.CARDS.ONBOARD_LABEL' | translate }}</span>
+                <span class="block text-xs text-slate-600 dark:text-slate-400 mt-0.5">{{ 'NUMBER_RANGES.CARDS.ONBOARD_HINT' | translate }}</span>
+                <span class="block font-mono text-xs text-primary-700 dark:text-primary-300 mt-1">CUS-001-000001 · SB-001-000001 · LN-001-000001 · JV-001-{{ fyStart }}-000001</span>
+              </span>
+            </label>
+
             <!-- The bank's plan for this branch: included / extra charges / over the limit -->
             <div *ngIf="planQuote" data-testid="branch-plan-box" [attr.data-state]="!planQuote.allowed ? 'LIMIT' : planQuote.needsConsent ? 'CHARGED' : 'INCLUDED'"
                  class="rounded-2xl border px-4 py-3 text-sm animate-fade-in-up"

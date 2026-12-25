@@ -218,6 +218,7 @@ export class CustomersService {
       const customerNo = await this.nrService.getNextNumber(
         bank.id,
         'CUSTOMER',
+        { branchId: branch.id },
       );
 
       // 🛡️ 8. KYC APPROVAL ROUTING: if nobody who can act on KYC exists for this
@@ -373,6 +374,47 @@ export class CustomersService {
   /**
    * 🔍 FIND ONE: Search by UUID, Customer Number (CIF), or unique Government ID
    */
+  /**
+   * Delete a customer entered by mistake. Refused while anything still
+   * hangs off the record (accounts, loans): those must be closed and
+   * removed first, so no money or history is ever left without its owner.
+   * A soft delete — the row stays for the audit trail.
+   */
+  async remove(bankId: string, branchId: string, id: string, user: UserEntity) {
+    TenantScope.assertBranchAccess(user, bankId, branchId, 'customer records for this branch');
+    const customer = await this.customerRepository.findOne({ where: { id, bankId, branchId } });
+    if (!customer) {
+      throw new CodedNotFoundException('CUSTOMERS.RECORD_NOT_FOUND', 'Customer not found.');
+    }
+    const m = this.customerRepository.manager;
+    const [acc] = await m.query(
+      `SELECT COUNT(*)::int n FROM accounts WHERE "customerId" = $1 AND deleted_at IS NULL`, [id]);
+    if (acc.n > 0) {
+      throw new CodedConflictException(
+        'CUSTOMERS.HAS_ACCOUNTS',
+        `Cannot delete this customer: ${acc.n} account(s) are still in their name. Close and delete those first.`,
+        { count: acc.n },
+      );
+    }
+    const [loan] = await m.query(
+      `SELECT COUNT(*)::int n FROM loan_applications WHERE "customerId" = $1 AND deleted_at IS NULL`, [id]);
+    if (loan.n > 0) {
+      throw new CodedConflictException(
+        'CUSTOMERS.HAS_LOANS',
+        `Cannot delete this customer: ${loan.n} loan application(s) are still on record for them.`,
+        { count: loan.n },
+      );
+    }
+    customer.deletedBy = user.id;
+    customer.deletedAt = new Date();
+    await this.customerRepository.save(customer);
+    this.logger.log(`[CUSTOMER_DELETED] ${customer.customerNumber} by ${user.email}`);
+    return {
+      success: true,
+      ...codedMessage('CUSTOMERS.DELETED', `Customer ${customer.customerNumber} deleted.`, { customerNumber: customer.customerNumber }),
+    };
+  }
+
   async findOne(identifier: string, user: UserEntity) {
     try {
       const isUuid =

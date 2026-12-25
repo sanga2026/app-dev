@@ -41,6 +41,8 @@ import { AccountNomineesInputComponent, mapNomineeRowsForSubmit, buildNomineeRow
 import { AccrualScheduleComponent } from '../../../shared/components/ui/accrual-schedule/accrual-schedule.component';
 import { LoanPeriodScheduleComponent } from '../../../shared/components/ui/loan-period-schedule/loan-period-schedule.component';
 import { TransliterationService } from '../../../core/services/transliteration.service';
+import { FAMILY_LOOK, ProductFamilyKey } from '../../../shared/components/dashboard/position-summary/position-summary.component';
+import { MoneyUpDirective } from '../../../shared/directives/money-up.directive';
 
 // Valid, translatable status-change reason codes — stored verbatim in
 // account.statusReasonCode. "OTHER" is a UI-only sentinel: picking it swaps
@@ -64,7 +66,7 @@ const PASSBOOK_ELIGIBLE_ACCOUNT_TYPES = [
   selector: 'app-account-detail',
   standalone: true,
   imports: [
-    CustomFieldsPanelComponent,NeedsInternetDirective, CommonModule, FormsModule, ReactiveFormsModule, RouterLink, TranslateModule, HasPermissionDirective, InfiniteScrollDirective, LoadingSkeletonComponent, QuickTransactionModalComponent, QuickTransferModalComponent, BackButtonComponent, LoanSettleModalComponent, InterestApplyModalComponent, CloseDepositModalComponent, RecordCountComponent, ReportDownloadMenuComponent, CopyButtonComponent, AuditTrailComponent, ButtonComponent, ModalShellComponent, SearchSelectComponent, TimeUntilPipe, TimeAgoPipe, LoanGuarantorsInputComponent, AccountNomineesInputComponent, ChangeHistoryModalComponent, AccrualScheduleComponent, LoanPeriodScheduleComponent],
+    CustomFieldsPanelComponent,NeedsInternetDirective, CommonModule, FormsModule, ReactiveFormsModule, RouterLink, TranslateModule, HasPermissionDirective, InfiniteScrollDirective, LoadingSkeletonComponent, QuickTransactionModalComponent, QuickTransferModalComponent, BackButtonComponent, LoanSettleModalComponent, InterestApplyModalComponent, CloseDepositModalComponent, RecordCountComponent, ReportDownloadMenuComponent, CopyButtonComponent, AuditTrailComponent, ButtonComponent, ModalShellComponent, SearchSelectComponent, TimeUntilPipe, TimeAgoPipe, LoanGuarantorsInputComponent, AccountNomineesInputComponent, ChangeHistoryModalComponent, AccrualScheduleComponent, LoanPeriodScheduleComponent, MoneyUpDirective],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './account-detail.component.html',
 })
@@ -213,6 +215,18 @@ export class AccountDetailComponent implements OnInit, OnDestroy {
    * revenue retained (adjRoundingRevenueTotal) — the two components of the
    * profitability bar. Both are cash the bank has realized from this
    * account; neither includes still-outstanding/accrued figures. */
+  /** Colour, icon and look of the account's product type (same as the home page cards). */
+  readonly LOOK = FAMILY_LOOK;
+  get family(): ProductFamilyKey {
+    const a = this.account;
+    if (a?.loanApplicationId) return 'LOAN';
+    const t = a?.accountType;
+    if (t === 'SHARE') return 'SHARE';
+    // Pigmy is a daily-collection savings account: grouped with Savings & Current.
+    if (t === 'FIXED_DEPOSIT' || t === 'RECURRING_DEPOSIT') return 'TERM_DEPOSIT';
+    return 'SAVINGS_CURRENT';
+  }
+
   get totalAccountRevenue(): number {
     return this.adjInterestEarnedTotal + this.adjRoundingRevenueTotal;
   }
@@ -285,7 +299,7 @@ export class AccountDetailComponent implements OnInit, OnDestroy {
    * are tracked for accounts today — see AccountsService.updateStatus()/
    * renew() for exactly what's logged. */
   get changeHistoryFieldLabels(): Record<string, string> {
-    const keys = ['status', 'statusReasonCode', 'freezeReference', 'interestRate', 'tenureMonths', 'minimumBalance', 'dailyWithdrawalLimit', 'atmDailyLimit', 'onlineTxnDailyLimit', 'overdraftLimit', 'nomineeName', 'nomineeRelationship'];
+    const keys = ['status', 'statusReasonCode', 'freezeReference', 'interestRate', 'tenureMonths', 'minimumBalance', 'dailyWithdrawalLimit', 'atmDailyLimit', 'onlineTxnDailyLimit', 'overdraftLimit', 'nomineeName', 'nomineeRelationship', 'agentUserId'];
     const map: Record<string, string> = {};
     for (const k of keys) {
       const key = 'ACCOUNT_DETAIL.CHANGE_LOG.FIELDS.' + k;
@@ -759,6 +773,7 @@ export class AccountDetailComponent implements OnInit, OnDestroy {
             // Non-loan account — nominees are this side's equivalent of a
             // loan's guarantors (see loadNominees()'s own comment).
             this.loadNominees();
+            if (this.account.accountType === 'PIGMY') this.loadAgents();
           }
           this.cdr.detectChanges();
         },
@@ -769,6 +784,68 @@ export class AccountDetailComponent implements OnInit, OnDestroy {
           else if (err.status === 404) this.loadError = 'NOT_FOUND';
           else this.loadError = 'SERVER_ERROR';
           this.cdr.detectChanges();
+        },
+      });
+  }
+
+  // ── Pigmy collecting agent ──────────────────────────────────────────────
+  // Loaded only for pigmy accounts. The list is the branch's staff who can
+  // take collections (the same rule the server applies on save), so it also
+  // gives the current agent's name; an agent missing from it has left or
+  // lost that permission, and the card says so.
+  private agents: { id: string; name: string; roleName?: string }[] = [];
+  agentsLoaded = false;
+  /** Built once per load: search-select must not get a new array every check. */
+  agentOptions: SearchSelectOption[] = [];
+  currentAgentName: string | null = null;
+  showAgentModal = false;
+  agentSaving = false;
+  agentError: string | null = null;
+  /** The chosen agent; a pigmy account must have one, so it can't be cleared. */
+  agentPick = '';
+  agentPickStart = '';
+
+  private loadAgents() {
+    this.agentsLoaded = false;
+    this.http.get<any>(`/banks/${this.bankId}/pigmy/agents?branchId=${this.branchId}`)
+      .pipe(takeUntil(this.destroy$), finalize(() => { this.agentsLoaded = true; this.cdr.detectChanges(); }))
+      .subscribe({
+        next: (r) => {
+          this.agents = Array.isArray(r?.data) ? r.data : [];
+          this.agentOptions = this.agents.map((u) => ({ value: u.id, label: u.name, sublabel: u.roleName ?? '' }));
+          const id = this.account?.agentUserId;
+          this.currentAgentName = id ? (this.agents.find((u) => u.id === id)?.name ?? null) : null;
+        },
+        error: () => { this.agents = []; this.agentOptions = []; this.currentAgentName = null; },
+      });
+  }
+
+  openAgentModal() {
+    const id = this.account?.agentUserId ?? '';
+    // An agent who is no longer eligible isn't in the list; start empty so
+    // a real choice has to be made.
+    this.agentPick = this.agents.some((u) => u.id === id) ? id : '';
+    this.agentPickStart = id;
+    this.agentError = null;
+    this.showAgentModal = true;
+  }
+
+  submitAgent() {
+    if (this.agentSaving || !this.agentPick || this.agentPick === this.agentPickStart) return;
+    this.agentSaving = true;
+    this.agentError = null;
+    this.http.patch(`/banks/${this.bankId}/branches/${this.branchId}/customers/${this.account.customerId}/accounts/${this.accountId}`,
+      { agentUserId: this.agentPick })
+      .pipe(takeUntil(this.destroy$), finalize(() => { this.agentSaving = false; this.cdr.detectChanges(); }))
+      .subscribe({
+        next: () => {
+          this.showAgentModal = false;
+          this.msg.add({ severity: 'success', summary: this.translate.instant('ACCOUNT_DETAIL.AGENT.SAVED') });
+          this.load();
+        },
+        error: (err) => {
+          const m = Array.isArray(err.error?.message) ? err.error.message[0] : err.error?.message;
+          this.agentError = m || this.translate.instant('ACCOUNT_DETAIL.AGENT.SAVE_FAILED');
         },
       });
   }
@@ -1379,6 +1456,16 @@ export class AccountDetailComponent implements OnInit, OnDestroy {
     if (this.incomingFrom) return { from: this.incomingFrom };
     return { from: this.viewerIsBranchScoped ? '/branch/accounts' : '/accounting' };
   }
+
+  // trackBy for every loop on this page. The page is OnPush, so each click
+  // re-runs change detection; getters such as overviewGroups build new arrays
+  // each time, and without trackBy Angular redrew those blocks, replaying
+  // their fade-in animation (the "blink" on every click).
+  trackByTitle = (_: number, g: { title: string }) => g.title;
+  trackByLabel = (_: number, r: { label: string }) => r.label;
+  trackByKind = (i: number, q: any) => q?.kind ?? i;
+  trackById = (i: number, x: any) => x?.id ?? i;
+  trackByIndex = (i: number) => i;
 
   get overviewGroups(): { title: string; icon: string; rows: { label: string; value: any; mono: boolean; color?: 'emerald' | 'amber' | 'red'; link?: string[] | null; hint?: string }[] }[] {
     const a = this.account;

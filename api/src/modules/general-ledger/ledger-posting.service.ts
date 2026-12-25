@@ -155,6 +155,32 @@ export class LedgerPostingService {
    * interest, settlement) that posts its own complete entry, and posting here
    * too would double-count it.
    */
+  /**
+   * The ledger side of reversing a counter Credit/Debit: every entry booked
+   * for that transaction (the counter voucher, and a pigmy agent's
+   * commission on it) gets its mirror image, dated on the working date.
+   * Without this a reversal moved the customer's balance but left Cash in
+   * Hand and the deposit head as they were, so the books no longer matched
+   * the accounts. Returns how many entries were reversed.
+   */
+  async onTransactionReversed(
+    params: { bankId: string; transactionId: string; reason: string; userId: string },
+    manager: EntityManager,
+  ): Promise<number> {
+    const rows: Array<{ id: string }> = await manager.query(
+      `SELECT id FROM journal_entries
+        WHERE "bankId" = $1 AND "transactionId" = $2
+          AND "sourceType" IN ('COUNTER_TRANSACTION', 'PIGMY_AGENT_COMMISSION')
+          AND "isReversed" = false AND "reversalOfEntryId" IS NULL AND deleted_at IS NULL
+        ORDER BY created_at`,
+      [params.bankId, params.transactionId],
+    );
+    for (const r of rows) {
+      await this.journal.reverse(r.id, params.reason, params.userId, manager);
+    }
+    return rows.length;
+  }
+
   async onCounterTransaction(
     params: {
       bankId: string;
@@ -538,6 +564,8 @@ export class LedgerPostingService {
       /** Where the money came from: a member account, or the counter. */
       sourceAccountId?: string | null;
       sourceAccountType?: string | null;
+      /** How it was paid at the counter: cash, or NEFT/UPI/… into the society's bank. */
+      channel?: string | null;
       transactionId?: string | null;
       userId?: string | null;
     },
@@ -560,7 +588,9 @@ export class LedgerPostingService {
         particular: params.borrowerName,
       });
     } else {
-      lines.push({ systemKey: 'CASH_IN_HAND', debit: total, particular: params.borrowerName });
+      // Paid electronically, the money lands in the society's bank account,
+      // not the drawer — same rule as counter deposits (fundingHeadForChannel).
+      lines.push({ systemKey: fundingHeadForChannel(params.channel), debit: total, particular: params.borrowerName });
     }
 
     if (params.principalPaid > 0) {

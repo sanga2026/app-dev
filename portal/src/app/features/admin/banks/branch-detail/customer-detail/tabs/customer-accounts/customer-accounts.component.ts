@@ -5,7 +5,7 @@ import { CustomFieldDefinition } from '../../../../../../../shared/models/custom
 import { Component, Input, OnInit, OnDestroy, inject, signal, ChangeDetectorRef, Output, EventEmitter } from '@angular/core';
 import { scrollToFirstInvalidField } from '../../../../../../../core/utils/form-scroll.util';
 import { CommonModule, DecimalPipe } from '@angular/common';
-import { FormsModule, ReactiveFormsModule, FormBuilder, FormArray, FormGroup, Validators } from '@angular/forms';
+import { FormsModule, ReactiveFormsModule, FormBuilder, FormArray, FormGroup, Validators, AbstractControl } from '@angular/forms';
 import { Router, ActivatedRoute } from '@angular/router';
 import { TranslateModule, TranslateService } from '@ngx-translate/core';
 import { HttpClient } from '@angular/common/http';
@@ -79,7 +79,6 @@ export interface CardField {
     AccrualScheduleComponent,
     TimeAgoPipe,
   ],
-  providers: [MessageService],
   templateUrl: './customer-accounts.component.html',
 })
 export class CustomerAccountsComponent implements OnInit, OnDestroy {
@@ -500,7 +499,8 @@ export class CustomerAccountsComponent implements OnInit, OnDestroy {
     // API's UPDATE DTO as well as create, because getRawValue() carries every
     // control into the edit PATCH and forbidNonWhitelisted would reject a
     // field the update DTO had never heard of.
-    agentUserId:         [null],
+    // Required only for a pigmy account (see setAgentRequired).
+    agentUserId:         [null, (c: AbstractControl) => (this.agentRequired && !c.value ? { required: true } : null)],
     minimumBalance:      [0],
     dailyWithdrawalLimit:  [25000],
     atmDailyLimit:         [10000],
@@ -931,7 +931,8 @@ export class CustomerAccountsComponent implements OnInit, OnDestroy {
    */
   get loanFundsShort(): boolean {
     const requested = Number(this.loanForm?.get('requestedAmount')?.value ?? 0);
-    const available = Number(this.loanFunds?.total ?? 0);
+    // What is free to lend: loan money still waiting in savings is spoken for.
+    const available = Number(this.loanFunds?.free ?? this.loanFunds?.total ?? 0);
     return !!this.loanFunds && requested > 0 && requested > available + 0.005;
   }
 
@@ -994,23 +995,32 @@ export class CustomerAccountsComponent implements OnInit, OnDestroy {
    */
   private loadAgents() {
     if (this.agents().length || !this.branchId) return;
-    this.http.get<any>(`/users?branchId=${this.branchId}&limit=200`)
+    // Only staff who can be an agent: active, in this branch, and their role
+    // can take collections. The server checks the same rule on save.
+    this.http.get<any>(`/banks/${this.bankId}/pigmy/agents?branchId=${this.branchId}`)
       .pipe(takeUntil(this.destroy$))
       .subscribe({
         next: (r) => {
-          const rows = r?.data ?? r?.items ?? r ?? [];
-          this.agents.set(Array.isArray(rows) ? rows.filter((u: any) => u.isActive !== false) : []);
+          const rows = r?.data ?? [];
+          this.agents.set(Array.isArray(rows) ? rows : []);
           this.cdr.detectChanges();
         },
         error: () => this.agents.set([]),
       });
   }
 
+  /** A pigmy account must have a collecting agent; the server checks too. */
+  private agentRequired = false;
+  private setAgentRequired(on: boolean) {
+    this.agentRequired = on;
+    this.form.get('agentUserId')?.updateValueAndValidity({ emitEvent: false });
+  }
+
   get agentOptions(): SearchSelectOption[] {
     return this.agents().map((u: any) => ({
       value: u.id,
-      label: `${u.firstName ?? ''} ${u.lastName ?? ''}`.trim() || u.username,
-      sublabel: u.username ?? '',
+      label: u.name,
+      sublabel: u.roleName ?? u.username ?? '',
     }));
   }
 
@@ -1149,6 +1159,7 @@ export class CustomerAccountsComponent implements OnInit, OnDestroy {
     });
 
     // A pigmy needs somebody to collect it; nothing else does.
+    this.setAgentRequired(product.accountType === 'PIGMY');
     if (product.accountType === 'PIGMY') {
       this.loadAgents();
     } else if (this.form.get('agentUserId')?.value) {
@@ -1481,6 +1492,7 @@ export class CustomerAccountsComponent implements OnInit, OnDestroy {
     // Opening date defaults to today (still freely editable) rather than
     // sitting blank — almost every account is opened the day it's created.
     this.form.reset({ openedAt: new Date().toISOString().split('T')[0] });
+    this.setAgentRequired(false);
     this.form.get('accountType')?.enable();
     this.form.get('openingDeposit')?.clearValidators();
     this.form.get('openingDeposit')?.updateValueAndValidity();
@@ -1508,6 +1520,9 @@ export class CustomerAccountsComponent implements OnInit, OnDestroy {
     this.selectedProduct = null;
     this.form.patchValue({ ...acc });
     this.form.get('accountType')?.disable();
+    // A pigmy account's collecting agent can be changed here (not removed).
+    this.setAgentRequired(acc.accountType === 'PIGMY');
+    if (acc.accountType === 'PIGMY') this.loadAgents();
     this.saveError = null;
     this.translit.useBranch(this.branchId);
     this.showFormDialog = true;
@@ -1611,8 +1626,12 @@ export class CustomerAccountsComponent implements OnInit, OnDestroy {
     }
     const base = `/banks/${this.bankId}/branches/${this.branchId}/customers/${this.activeCustomerId}/accounts`;
 
+    // The type, currency and opening date are fixed once an account is
+    // open; UpdateAccountDto does not accept them and forbidNonWhitelisted
+    // refused the whole edit while they rode along (every edit failed).
+    const { accountType, currency, openedAt, ...editVal } = val;
     const req = this.editing
-      ? this.http.patch(`${base}/${this.editing.id}`, val)
+      ? this.http.patch(`${base}/${this.editing.id}`, editVal)
       : this.http.post(base, createVal);
 
     req.pipe(takeUntil(this.destroy$), finalize(() => { this.saving.set(false); this.cdr.detectChanges(); }))

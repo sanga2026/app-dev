@@ -405,8 +405,10 @@ export class DepositRenewalService implements OnModuleInit {
       const recordDetail = (
         bankId: string,
         branchId: string,
-        item: DepositRenewalRunDetailItem,
+        raw: DepositRenewalRunDetailItem,
       ) => {
+        // Bank and branch on each line, so Run details can open the account.
+        const item = { ...raw, bankId, branchId } as DepositRenewalRunDetailItem;
         platformDetails.push(item);
         if (!bankDetails.has(bankId)) bankDetails.set(bankId, []);
         bankDetails.get(bankId)!.push(item);

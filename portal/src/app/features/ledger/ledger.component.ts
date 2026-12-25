@@ -1,4 +1,4 @@
-import { Component, OnInit, OnDestroy, inject, ChangeDetectorRef, ChangeDetectionStrategy } from '@angular/core';
+import { Component, OnInit, OnDestroy, inject, ChangeDetectorRef, ChangeDetectionStrategy, Input } from '@angular/core';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
@@ -12,7 +12,6 @@ import { AuthService } from '../auth/auth.service';
 import { GlobalSettingsService } from '../../core/services/global-settings.service';
 import { GlCatalogueService } from '../../core/services/gl-catalogue.service';
 import { ACCOUNT_TYPE_OPTIONS } from '../../shared/constants/account-type-options.constant';
-import { HasPermissionDirective } from '../../shared/directives/has-permission.directive';
 import { ButtonComponent } from '../../shared/components/ui/button/button.component';
 import { ModalShellComponent } from '../../shared/components/ui/modal-shell/modal-shell.component';
 import { SearchSelectComponent, SearchSelectOption } from '../../shared/components/ui/search-select/search-select.component';
@@ -57,10 +56,9 @@ type PeriodType = 'DAY' | 'MONTH' | 'YEAR';
   standalone: true,
   imports: [
     CommonModule, FormsModule, RouterLink, TranslateModule, TooltipModule,
-    HasPermissionDirective, ButtonComponent, ModalShellComponent,
+    ButtonComponent, ModalShellComponent,
     SearchSelectComponent, LoadingSkeletonComponent, ConfirmModalComponent, LedgerAdjustmentsComponent,
   ],
-  providers: [MessageService],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './ledger.component.html',
 })
@@ -81,6 +79,12 @@ export class LedgerComponent implements OnInit, OnDestroy {
 
   bankId = '';
   branchId: string | null = null;
+  /** Set when head office opens one branch's books (Branch → Ledger tab):
+   *  the view is fixed to that branch and nothing can be posted or changed. */
+  @Input() lockedBranchId: string | null = null;
+  get readOnly(): boolean { return !!this.lockedBranchId; }
+  /** A ledger action this user may take here — never in a read-only view. */
+  canDo(action: string): boolean { return !this.readOnly && this.auth.hasPermission('general-ledger', action); }
 
   // -- Whose books am I looking at? --------------------------------------
   //
@@ -94,7 +98,7 @@ export class LedgerComponent implements OnInit, OnDestroy {
   branchName = '';
 
   /** True for a bank-level user, who may look at any branch or all of them. */
-  get canChooseBranch(): boolean { return !this.branchId; }
+  get canChooseBranch(): boolean { return !this.branchId && !this.lockedBranchId; }
 
   activeTab: Tab = 'BALANCE_SHEET';
   // Every tab is a reading of the books, Closing included: it states whether
@@ -291,15 +295,25 @@ export class LedgerComponent implements OnInit, OnDestroy {
   }
   private loadControlHeads() {
     if (this.loadingControlHeads || !this.canAdjustEntries) return;
+    // The chart of heads is usually loaded already (or on its way) for the
+    // head pickers; read the control heads from it instead of asking again.
+    if (this.chart.length) { this.setControlHeads(this.chart); return; }
+    if (this.chartLoading) return;
     this.loadingControlHeads = true;
     this.http.get<any>(`${this.base()}/accounts`).pipe(takeUntil(this.destroy$)).subscribe({
       next: (r) => {
-        this.controlHeadIds = new Set((r?.data ?? []).filter((h: any) => h.kind === 'CONTROL').map((h: any) => h.id));
-        this.cdr.detectChanges();
+        this.setControlHeads(r?.data ?? []);
       },
       error: () => { this.loadingControlHeads = false; },
     });
   }
+  /** Heads the system posts to by itself (cash, member accounts) can't be adjusted by hand. */
+  private setControlHeads(heads: any[]) {
+    this.controlHeadIds = new Set(heads.filter((h: any) => h.kind === 'CONTROL').map((h: any) => h.id));
+    this.cdr.detectChanges();
+  }
+  /** True while the page's first chart-of-heads request is in flight. */
+  private chartLoading = false;
 
   /** A trial balance row as a head with its balance read the natural way round. */
   tbHead(r: any): AdjustStart['head'] {
@@ -431,9 +445,9 @@ export class LedgerComponent implements OnInit, OnDestroy {
   // that rule — the branch says what it needs and why, the bank decides and
   // assigns the number.
   headRequests: any[] = [];
-  headRequestFilter: 'PENDING' | 'APPROVED' | 'REJECTED' | '' = 'PENDING';
+  headRequestFilter: 'PENDING' | 'APPROVED' | 'REJECTED' | '' = '';
   readonly headRequestFilters: Array<'PENDING' | 'APPROVED' | 'REJECTED' | ''> =
-    ['PENDING', 'APPROVED', 'REJECTED', ''];
+    ['', 'PENDING', 'APPROVED', 'REJECTED'];
   showHeadRequestModal = false;
   savingHeadRequest = false;
   headRequestForm: { groupId: string; nameEn: string; nameKn: string; kind: string; controlAccountType: string; reason: string } =
@@ -448,11 +462,11 @@ export class LedgerComponent implements OnInit, OnDestroy {
 
   /** Can ask for a head but not make one — the branch case this exists for. */
   get canRequestHead(): boolean {
-    return this.auth.hasPermission('general-ledger', 'requestHead');
+    return this.canDo('requestHead');
   }
 
   get canDecideHeadRequest(): boolean {
-    return this.auth.hasPermission('general-ledger', 'manageChart');
+    return this.canDo('manageChart');
   }
 
   openHeadRequest() {
@@ -574,13 +588,14 @@ export class LedgerComponent implements OnInit, OnDestroy {
   }
 
   pendingVouchers = 0;
-  voucherFilter = 'PENDING';
+  // Every filter starts on All (2026-12-24).
+  voucherFilter = 'ALL';
   // DIRECT is not a request status — it lists the hand-entered vouchers that
   // never became requests because the branch keeps no approver. They belong
   // on this screen (it is where someone comes to ask "what was entered by
   // hand and by whom") but they are a different kind of thing, so they get
   // their own filter rather than being folded in with a made-up approver.
-  readonly voucherFilters = ['PENDING', 'APPROVED', 'REJECTED', 'CANCELLED', 'DIRECT', 'ALL'];
+  readonly voucherFilters = ['ALL', 'PENDING', 'APPROVED', 'REJECTED', 'CANCELLED', 'DIRECT'];
   directEntries: any[] = [];
   reverseTarget: any = null;
   reverseReason = '';
@@ -633,9 +648,9 @@ export class LedgerComponent implements OnInit, OnDestroy {
     this.branchId = p?.branchId || null;
     // A branch user's view is fixed to their own branch, matching what the
     // server will do regardless.
-    this.viewBranchId = this.branchId;
+    this.viewBranchId = this.lockedBranchId || this.branchId;
     this.ensureFromDate(this.activeTab);
-    if (this.canChooseBranch) this.loadBranches();
+    if (this.canChooseBranch || this.lockedBranchId) this.loadBranches();
     this.loadStatus();
     // Where this bank's own head numbers start. Fetched once; the chart form
     // uses it to pre-fill and to warn before the server has to.
@@ -674,9 +689,11 @@ export class LedgerComponent implements OnInit, OnDestroy {
             // The schedule and voucher head pickers both need the chart, and
             // the operator may never open the Chart tab.
             if (!this.chart.length) {
-              this.http.get<any>(`${this.base()}/accounts`).pipe(takeUntil(this.destroy$))
+              this.chartLoading = true;
+              this.http.get<any>(`${this.base()}/accounts`).pipe(takeUntil(this.destroy$), finalize(() => (this.chartLoading = false)))
                 .subscribe({ next: (r) => {
                   this.chart = r?.data ?? [];
+                  if (this.canAdjustEntries && !this.controlHeadIds) this.setControlHeads(this.chart);
                   if (linkedHead && !this.applyDeepLink()) this.loadTab();
                   this.cdr.detectChanges();
                 } });
@@ -848,7 +865,7 @@ export class LedgerComponent implements OnInit, OnDestroy {
   showEarlierSteps = false;
   /** Can this user close a year themselves (else they ask the bank admin)? */
   get canClosePeriods(): boolean {
-    return this.auth.hasPermission('general-ledger', 'closePeriod');
+    return this.canDo('closePeriod');
   }
   /** "FY 2025-26" or "FY 2024-25, FY 2025-26" for the notice. */
   get openEarlierYearLabels(): string {
@@ -1073,7 +1090,7 @@ export class LedgerComponent implements OnInit, OnDestroy {
         },
         error: (e) => {
           const m = Array.isArray(e.error?.message) ? e.error.message[0] : e.error?.message;
-          this.transferError = m || this.translate.instant('COMMON.MISC.ERROR');
+          this.transferError = m || this.translate.instant('COMMON.ERROR');
           this.cdr.detectChanges();
         },
       });
@@ -1504,7 +1521,7 @@ export class LedgerComponent implements OnInit, OnDestroy {
         error: (e) => this.msg.add({
           severity: 'error',
           summary: this.translate.instant('COMMON.ERROR'),
-          detail: e?.error?.message ?? this.translate.instant('COMMON.SOMETHING_WENT_WRONG'),
+          detail: e?.error?.message ?? this.translate.instant('COMMON.ERROR'),
         }),
       });
   }
@@ -2264,7 +2281,7 @@ export class LedgerComponent implements OnInit, OnDestroy {
 
   /** Whether this viewer may write the reversal of a posted entry. */
   get canReverse(): boolean {
-    return this.auth.hasPermission('general-ledger', 'reverseEntry');
+    return this.canDo('reverseEntry');
   }
 
   openReverse(e: any) {
@@ -2651,7 +2668,7 @@ export class LedgerComponent implements OnInit, OnDestroy {
   /** Whether this viewer could pass anyone's voucher at all. Used only to
    *  explain an empty action row — the server decides who actually may. */
   get canApproveVouchers(): boolean {
-    return this.auth.hasPermission('general-ledger', 'approveVoucher');
+    return this.canDo('approveVoucher');
   }
 
   /** The people a pending voucher is waiting on, read as a sentence. Long
@@ -2666,7 +2683,7 @@ export class LedgerComponent implements OnInit, OnDestroy {
     const m = Array.isArray(e?.error?.message) ? e.error.message[0] : e?.error?.message;
     this.msg.add({
       severity: 'error',
-      summary: this.translate.instant('COMMON.MISC.ERROR'),
+      summary: this.translate.instant('COMMON.ERROR'),
       detail: m || this.translate.instant('LEDGER.LOAD_FAILED'),
     });
     this.cdr.detectChanges();

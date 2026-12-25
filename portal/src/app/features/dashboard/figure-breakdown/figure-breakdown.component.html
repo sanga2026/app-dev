@@ -13,7 +13,7 @@
         <div class="min-w-0">
           <p class="text-xs font-bold text-slate-400 uppercase tracking-widest">{{ 'BREAKDOWN.HOW_MADE_UP' | translate }}</p>
           <h1 class="text-2xl font-extrabold text-slate-900 dark:text-white mt-1">
-            {{ ('BREAKDOWN.TITLE.' + d.title) | translate:{ type: (d.titleParams?.['type'] ? (('DROPDOWN_VALUES.ACCOUNT_TYPES.' + d.titleParams?.['type']) | translate) : ''), status: pretty(d.titleParams?.['status']) } }}
+            {{ ('BREAKDOWN.TITLE.' + d.title) | translate:{ type: (d.titleParams?.['type'] ? (('DROPDOWN_VALUES.ACCOUNT_TYPES.' + d.titleParams?.['type']) | translate) : ''), status: pretty(d.titleParams?.['status']), family: (d.titleParams?.['family'] ? (('HOME_PRODUCTS.FAMILY.' + d.titleParams?.['family']) | translate) : '') } }}
           </h1>
           <p class="text-sm text-slate-500 dark:text-slate-400 mt-1 max-w-3xl leading-relaxed">{{ ('BREAKDOWN.EXPLAIN.' + d.key) | translate }}</p>
           <p *ngIf="d.period" class="text-xs text-slate-400 mt-2">

@@ -131,17 +131,16 @@ export class SystemLogsService {
     }
   }
 
-  async list(
+  /** The viewer's scope plus the page's filters. The header chips use the
+   *  same bank/branch/date/kind/search filters as the list, so a chip's
+   *  count is what the list shows after clicking it (status, severity and
+   *  assignee are what the chips themselves pick). */
+  private applyFilters(
+    qb: ReturnType<Repository<SystemLogEntity>['createQueryBuilder']>,
     user: UserEntity,
     filters: SystemLogFilters,
-  ): Promise<{ data: SystemLogWithNames[]; total: number }> {
-    this.assertValidDateString(filters.dateFrom, 'dateFrom');
-    this.assertValidDateString(filters.dateTo, 'dateTo');
-    const qb = this.repo
-      .createQueryBuilder('log')
-      .leftJoinAndSelect('log.actor', 'actor')
-      .leftJoinAndSelect('log.resolver', 'resolver')
-      .leftJoinAndSelect('log.assignee', 'assignee');
+    forChips = false,
+  ) {
     const scope = this.applyScope(qb, user);
 
     // Platform viewers may narrow to one bank or branch; a bank viewer to one
@@ -159,19 +158,19 @@ export class SystemLogsService {
       else qb.andWhere('log.branchId = :fBranchId', { fBranchId: filters.branchId });
     }
 
-    if (filters.status) {
+    if (!forChips && filters.status) {
       const list = filters.status === 'ACTIVE' ? ['OPEN', 'IN_PROGRESS']
         : filters.status === 'CLOSED' ? ['RESOLVED', 'IGNORED']
         : filters.status.split(',').filter((x) => (SYSTEM_LOG_STATUSES as string[]).includes(x));
       if (!list.length) throw new CodedBadRequestException('SYSTEM_LOGS.INVALID_STATUS', 'Unknown status filter.');
       qb.andWhere('log.status IN (:...statuses)', { statuses: list });
     }
-    if (filters.assignee && scope === ScopeLevel.PLATFORM) {
+    if (!forChips && filters.assignee && scope === ScopeLevel.PLATFORM) {
       if (filters.assignee === 'none') qb.andWhere('log.assigneeId IS NULL');
       else qb.andWhere('log.assigneeId = :fAssignee', { fAssignee: filters.assignee === 'me' ? user.id : filters.assignee });
     }
 
-    if (filters.severity)
+    if (!forChips && filters.severity)
       qb.andWhere('log.severity = :severity', { severity: filters.severity });
     if (filters.category)
       qb.andWhere('log.category = :category', { category: filters.category });
@@ -191,6 +190,20 @@ export class SystemLogsService {
         },
       );
     }
+  }
+
+  async list(
+    user: UserEntity,
+    filters: SystemLogFilters,
+  ): Promise<{ data: SystemLogWithNames[]; total: number }> {
+    this.assertValidDateString(filters.dateFrom, 'dateFrom');
+    this.assertValidDateString(filters.dateTo, 'dateTo');
+    const qb = this.repo
+      .createQueryBuilder('log')
+      .leftJoinAndSelect('log.actor', 'actor')
+      .leftJoinAndSelect('log.resolver', 'resolver')
+      .leftJoinAndSelect('log.assignee', 'assignee');
+    this.applyFilters(qb, user, filters);
 
     qb.orderBy('COALESCE(log.lastSeenAt, log.createdAt)', 'DESC')
       .addOrderBy('log.id', 'DESC')
@@ -381,7 +394,9 @@ export class SystemLogsService {
   }
 
   /** Counts for the page header, in the viewer's own scope. */
-  async summary(user: UserEntity) {
+  async summary(user: UserEntity, filters: SystemLogFilters = {} as SystemLogFilters) {
+    this.assertValidDateString(filters.dateFrom, 'dateFrom');
+    this.assertValidDateString(filters.dateTo, 'dateTo');
     const qb = this.repo.createQueryBuilder('log')
       .select('log.status', 'status')
       .addSelect('log.severity', 'severity')
@@ -391,7 +406,7 @@ export class SystemLogsService {
       .setParameter('me', user.id)
       .groupBy('log.status')
       .addGroupBy('log.severity');
-    this.applyScope(qb, user);
+    this.applyFilters(qb, user, filters, true);
     const rows: { status: string; severity: string; n: number; mine: number; unassigned: number }[] = await qb.getRawMany();
     const open = rows.filter((r) => r.status === 'OPEN' || r.status === 'IN_PROGRESS');
     const sum = (list: typeof rows, f: (r: (typeof rows)[number]) => number) => list.reduce((a, r) => a + Number(f(r) || 0), 0);

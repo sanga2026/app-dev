@@ -197,6 +197,7 @@ const NAV_BANK = {
 // Staff can now act on loan applications themselves (create/read/update,
 // plus disburse — see the `loans` permission block on the STAFF role below).
 const NAV_BRANCH_MGR = {
+  'branch-profile': true,
   banks: false,
   'general-ledger': true,
   investments: true,
@@ -207,12 +208,13 @@ const NAV_BRANCH_MGR = {
   users: true,
   loans: true,
   'loan-approval-limits': true,
-  roles: false,
+  roles: true, // copy and adjust roles for the branch's staff (they hold the counter permissions head office does not)
   geography: false,
   currencies: false,
   'master-data': false,
   'gl-catalogue': false,
   'custom-fields': false,
+  'number-ranges': true, // the branch's own number series
   tickets: true,
   billing: true,
   'system-jobs': true,
@@ -223,6 +225,7 @@ const NAV_BRANCH_MGR = {
   'support-access': true,
 };
 const NAV_BRANCH_STAFF = {
+  'branch-profile': true,
   banks: false,
   'general-ledger': true,
   investments: true,
@@ -247,6 +250,7 @@ const NAV_BRANCH_STAFF = {
 // the multi-bank list (bank-management: true) since Auditor can be assigned
 // oversight across more than one tenant, unlike Bank Admin.
 const NAV_AUDITOR = {
+  'branch-profile': true,
   banks: true,
   'bank-management': true,
   'bank-profile': false,
@@ -268,6 +272,7 @@ const NAV_AUDITOR = {
 };
 // Single-purpose specialist sidebars — only the section they actually act on.
 const NAV_LOAN_OFFICER = {
+  'branch-profile': true,
   banks: false,
   'bank-management': false,
   'bank-profile': false,
@@ -287,6 +292,7 @@ const NAV_LOAN_OFFICER = {
   billing: false,
 };
 const NAV_KYC_OFFICER = {
+  'branch-profile': true,
   banks: false,
   'bank-management': false,
   'bank-profile': false,
@@ -491,7 +497,7 @@ export async function seedSystemRoles() {
         // just closed, via CSV export across every bank. NO_ACCESS by default;
         // reachable only under an active SupportAccessGrant.
         reports: NO_ACCESS,
-        dashboard: READ_ONLY,
+        dashboard: { ...READ_ONLY, finance: true, followUps: false },
         // Personal notification inbox — every role gets it regardless of
         // other access levels, same as 'dashboard'; PermissionsGuard 403s any
         // resource key that's entirely absent, so this must be explicit here
@@ -507,7 +513,7 @@ export async function seedSystemRoles() {
         tickets: { read: true, create: true, update: true, delete: true },
         // Chat with the platform team and with bank staff who reach out to
         // support (ChatService only shows conversations this user is in).
-        chat: { read: true, create: true, update: true, delete: true },
+        chat: { read: true, create: true, update: true, delete: true, helpDesk: false, platformContact: false },
         // Onboarding/managing Support staff accounts — the actual API calls
         // the Support Team screen makes (GET/POST /users) are gated by the
         // 'users' permission above; this key only gates the frontend route.
@@ -575,7 +581,7 @@ export async function seedSystemRoles() {
         audit: READ_ONLY,
         'global-settings': NO_ACCESS,
         reports: NO_ACCESS,
-        dashboard: READ_ONLY,
+        dashboard: { ...READ_ONLY, finance: true, followUps: false },
         notifications: { read: true },
         // The one resource Support genuinely operates on end-to-end: view every
         // bank's tickets, reply, assign/reassign, and purge spam/duplicates.
@@ -589,7 +595,7 @@ export async function seedSystemRoles() {
           agent: true,
         },
         // Platform support answers bank staff in chat (see docs/chat.md).
-        chat: { read: true, create: true, update: true, delete: true },
+        chat: { read: true, create: true, update: true, delete: true, helpDesk: true, platformContact: false },
         // May ask a bank for a time-boxed look at its screens (the bank approves).
         'support-access': { read: true, create: true, update: true, delete: false, changepassword: false },
       },
@@ -640,12 +646,12 @@ export async function seedSystemRoles() {
         audit: NO_ACCESS,
         'global-settings': NO_ACCESS,
         reports: NO_ACCESS,
-        dashboard: READ_ONLY,
+        dashboard: { ...READ_ONLY, finance: true, followUps: false },
         notifications: { read: true },
         // Billing questions come in as tickets: read and reply, not assigned work.
         tickets: { read: true, create: true, update: true, delete: false },
         // Payment follow-ups with bank admins and branch managers.
-        chat: { read: true, create: true, update: true, delete: true },
+        chat: { read: true, create: true, update: true, delete: true, helpDesk: true, platformContact: false },
       },
     },
     {
@@ -736,7 +742,7 @@ export async function seedSystemRoles() {
         // Help portal: everyone reads; the platform writes standard articles, a bank its own.
         'help-articles': FULL_ACCESS,
         users: { read: true, create: true, update: true, delete: false },
-        roles: { read: true, create: true, update: true, delete: false },
+        roles: { read: true, create: true, update: true, delete: true }, // own Custom roles only, never one given to users (RolesService.remove)
         geography: READ_ONLY,
         currencies: READ_ONLY,
         'master-data': READ_ONLY,
@@ -789,7 +795,8 @@ export async function seedSystemRoles() {
         audit: { read: true, create: false, update: false, delete: false },
         'global-settings': NO_ACCESS,
         reports: { read: true, export: true },
-        dashboard: READ_ONLY,
+        dashboard: { ...READ_ONLY, finance: true, followUps: false },
+        billing: { read: true, pay: true, changePlan: true },
         // Personal notification inbox — every role gets it regardless of
         // other access levels, same as 'dashboard'; PermissionsGuard 403s any
         // resource key that's entirely absent, so this must be explicit here
@@ -800,7 +807,7 @@ export async function seedSystemRoles() {
         // Raises + tracks their own bank's tickets to the platform team; can't
         // delete one (audit trail stays intact — only the platform can purge).
         tickets: { read: true, create: true, update: true, delete: false },
-        chat: { read: true, create: true, update: true, delete: true },
+        chat: { read: true, create: true, update: true, delete: true, helpDesk: false, platformContact: true },
         // Sees + can revoke a support-access grant opened against their own
         // bank (update covers revoke, not create — Bank Admin never opens
         // one on the platform's behalf). See support-access module.
@@ -820,6 +827,7 @@ export async function seedSystemRoles() {
       isActive: true,
       permissions: {
         navigation: NAV_AUDITOR,
+        hierarchy: { branchLevel: true },
         banks: READ_ONLY,
         'subscription-plans': NO_ACCESS,
         promotions: NO_ACCESS,
@@ -852,7 +860,8 @@ export async function seedSystemRoles() {
         audit: READ_ONLY,
         'global-settings': NO_ACCESS,
         reports: { read: true, export: true },
-        dashboard: READ_ONLY,
+        dashboard: { ...READ_ONLY, finance: false, followUps: false },
+        billing: { read: false, pay: false, changePlan: false },
         // Personal notification inbox — every role gets it regardless of
         // other access levels, same as 'dashboard'; PermissionsGuard 403s any
         // resource key that's entirely absent, so this must be explicit here
@@ -955,7 +964,7 @@ export async function seedSystemRoles() {
         currencies: READ_ONLY,
         'master-data': READ_ONLY,
         'gl-catalogue': READ_ONLY,
-        'number-ranges': READ_ONLY,
+        'number-ranges': { read: true, create: true, update: true, delete: false }, // own branch's series only (checked in NumberRangeService)
         'custom-fields': READ_ONLY,
         // Branch Manager can close/freeze accounts (status changes) — the
         // approval-level authority for their branch — but not hard-delete records.
@@ -1006,7 +1015,8 @@ export async function seedSystemRoles() {
         audit: READ_ONLY,
         'global-settings': NO_ACCESS,
         reports: { read: true, export: false },
-        dashboard: READ_ONLY,
+        dashboard: { ...READ_ONLY, finance: true, followUps: true },
+        billing: { read: true, pay: true, changePlan: true },
         // Personal notification inbox — every role gets it regardless of
         // other access levels, same as 'dashboard'; PermissionsGuard 403s any
         // resource key that's entirely absent, so this must be explicit here
@@ -1015,7 +1025,7 @@ export async function seedSystemRoles() {
         // create/update/delete split from the matrix's point of view).
         notifications: { read: true },
         tickets: { read: true, create: true, update: true, delete: false },
-        chat: { read: true, create: true, update: true, delete: true },
+        chat: { read: true, create: true, update: true, delete: true, helpDesk: false, platformContact: true },
         // Decides platform support-access requests targeting THEIR OWN
         // branch specifically (see SupportAccessService.assertDecider() —
         // requires this permission AND the managerTier flag above AND
@@ -1092,7 +1102,8 @@ export async function seedSystemRoles() {
         audit: NO_ACCESS,
         'global-settings': NO_ACCESS,
         reports: NO_ACCESS,
-        dashboard: READ_ONLY,
+        dashboard: { ...READ_ONLY, finance: true, followUps: true },
+        billing: { read: false, pay: false, changePlan: false },
         // Personal notification inbox — every role gets it regardless of
         // other access levels, same as 'dashboard'; PermissionsGuard 403s any
         // resource key that's entirely absent, so this must be explicit here
@@ -1101,7 +1112,7 @@ export async function seedSystemRoles() {
         // create/update/delete split from the matrix's point of view).
         notifications: { read: true },
         tickets: { read: true, create: true, update: true, delete: false },
-        chat: { read: true, create: true, update: true, delete: true },
+        chat: { read: true, create: true, update: true, delete: true, helpDesk: false, platformContact: false },
       },
     },
     {
@@ -1156,7 +1167,8 @@ export async function seedSystemRoles() {
         audit: NO_ACCESS,
         'global-settings': NO_ACCESS,
         reports: NO_ACCESS,
-        dashboard: READ_ONLY,
+        dashboard: { ...READ_ONLY, finance: true, followUps: true },
+        billing: { read: false, pay: false, changePlan: false },
         // Personal notification inbox — every role gets it regardless of
         // other access levels, same as 'dashboard'; PermissionsGuard 403s any
         // resource key that's entirely absent, so this must be explicit here
@@ -1165,7 +1177,7 @@ export async function seedSystemRoles() {
         // create/update/delete split from the matrix's point of view).
         notifications: { read: true },
         tickets: { read: true, create: true, update: true, delete: false },
-        chat: { read: true, create: true, update: true, delete: true },
+        chat: { read: true, create: true, update: true, delete: true, helpDesk: false, platformContact: false },
       },
     },
     {
@@ -1327,7 +1339,8 @@ export async function seedSystemRoles() {
         // gated on this permission — NO_ACCESS here previously left Staff's
         // own landing page with a permanently-403'd stats header. READ_ONLY,
         // same as every other role, fixes that without exposing anything new.
-        dashboard: READ_ONLY,
+        dashboard: { ...READ_ONLY, finance: false, followUps: false },
+        billing: { read: false, pay: false, changePlan: false },
         // Personal notification inbox — every role gets it regardless of
         // other access levels, same as 'dashboard'; PermissionsGuard 403s any
         // resource key that's entirely absent, so this must be explicit here
@@ -1336,7 +1349,7 @@ export async function seedSystemRoles() {
         // create/update/delete split from the matrix's point of view).
         notifications: { read: true },
         tickets: { read: true, create: true, update: true, delete: false },
-        chat: { read: true, create: true, update: true, delete: true },
+        chat: { read: true, create: true, update: true, delete: true, helpDesk: false, platformContact: false },
       },
     },
     {
@@ -1400,7 +1413,7 @@ export async function seedSystemRoles() {
         audit: NO_ACCESS,
         'global-settings': NO_ACCESS,
         reports: NO_ACCESS,
-        dashboard: READ_ONLY,
+        dashboard: { ...READ_ONLY, finance: false, followUps: false },
         // Personal notification inbox — every role gets it regardless of
         // other access levels, same as 'dashboard'; PermissionsGuard 403s any
         // resource key that's entirely absent, so this must be explicit here
@@ -1433,6 +1446,9 @@ export async function seedSystemRoles() {
       existing.name = roleData.name!;
       existing.description = roleData.description!;
       existing.permissions = roleData.permissions!;
+      // A code-defined template is always Standard. An old row that lost the
+      // flag (Loan Officer did) is hidden from every bank's role list.
+      existing.isSystemRole = true;
       await repo.save(existing);
     }
   }

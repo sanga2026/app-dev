@@ -46,7 +46,6 @@ interface LanguageTextRow {
     HasPermissionDirective, LoadingSkeletonComponent, ConfirmModalComponent,
     InfiniteScrollDirective, RecordCountComponent, ButtonComponent, ModalShellComponent, SearchSelectComponent,
   ],
-  providers: [MessageService],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './reference-data.component.html',
 })

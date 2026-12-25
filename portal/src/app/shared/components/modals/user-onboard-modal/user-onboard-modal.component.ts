@@ -25,25 +25,6 @@ import { getFieldErrorMessage } from '../../../utils/validation.util';
 import { GlobalSettingsService } from '../../../../core/services/global-settings.service';
 import { PlatformLanguageService, PlatformLanguage } from '../../../../core/services/platform-language.service';
 
-/**
- * Mirrors api/src/common/utils/role-hierarchy.util.ts's RANK table — kept in
- * sync manually since the two run in different runtimes. Only used here to
- * hide roles the current viewer has no authority to assign (the actual
- * enforcement is server-side in RoleHierarchy.assertCanCreate); unrecognized
- * (bank-custom) slugs default to the lowest rank, same as the backend.
- */
-const CLIENT_ROLE_RANK: Record<string, number> = {
-  PLATFORM_OWNER: 4,
-  BANK_ADMIN: 3,
-  BRANCH_MANAGER: 2,
-  LOAN_OFFICER: 1,
-  KYC_OFFICER: 1,
-  AUDITOR: 1,
-  STAFF: 1,
-  SUPPORT: 1,
-  PLATFORM_BILLING: 1,
-  CUSTOMER: 0,
-};
 
 // Mirrors RoleHierarchy.seniorLevelOf() — the exact "who reports to whom"
 // chain: Staff -> Branch Manager -> Bank Admin -> Platform Owner. L1 has no
@@ -51,28 +32,11 @@ const CLIENT_ROLE_RANK: Record<string, number> = {
 // mandatory-unless-L1 rule.
 const SENIOR_LEVEL_OF: Record<string, string> = { L2: 'L1', L3: 'L2', L4: 'L3' };
 
-const HIERARCHY_LEVEL_LABELS: Record<string, string> = {
-  L1: 'Platform Owner', L2: 'Bank Owner', L3: 'Branch Manager', L4: 'Branch Staff',
-};
-
-/**
- * Client-side mirror of RoleHierarchy.computeLevel() — hierarchyLevel is NOT
- * a field the user picks; it's purely a derived fact of bankId/branchId (+
- * role, for the L3-manager-vs-L4-staff split). Used here only for UX (Reports
- * To search filtering, a read-only preview badge) — the server recomputes
- * and enforces the real value independently.
- */
-function computeClientHierarchyLevel(
-  bankId: string | null | undefined,
-  branchId: string | null | undefined,
-  role: string | null | undefined,
-): string | null {
-  if (!role) return null;
-  if (!bankId && !branchId) return 'L1';
-  if (bankId && !branchId) return 'L2';
-  return role === 'BRANCH_MANAGER' ? 'L3' : 'L4';
-}
 import { ButtonComponent } from '../../ui/button/button.component';
+import { roleChoice, levelForRole } from '../../../utils/can-manage-user.util';
+import { defaultDuties } from '../../../utils/user-duties.util';
+import { RolePickerComponent, PickableRole } from '../../users/role-picker/role-picker.component';
+import { UserDutiesComponent } from '../../users/user-duties/user-duties.component';
 import { ModalShellComponent } from '../../ui/modal-shell/modal-shell.component';
 import { BankFilterComponent } from '../../ui/bank-filter/bank-filter.component';
 import { BranchFilterComponent } from '../../ui/branch-filter/branch-filter.component';
@@ -88,6 +52,7 @@ const USER_TRANSLITERABLE_FIELDS = ['firstName', 'middleName', 'lastName'];
 interface RoleOption {
   id: string; role: string; name: string;
   isSystemRole: boolean; isActive: boolean; bankId: string | null;
+  permissions?: any;
 }
 
 @Component({
@@ -98,7 +63,7 @@ interface RoleOption {
     CommonModule, ReactiveFormsModule, FormsModule,
     TranslateModule, DigitsOnlyDirective, ButtonComponent, ModalShellComponent,
     BankFilterComponent, BranchFilterComponent, SearchSelectComponent,
-    TranslitPreviewComponent,
+    TranslitPreviewComponent, RolePickerComponent, UserDutiesComponent,
   ],
   templateUrl: './user-onboard-modal.component.html',
 })
@@ -162,11 +127,13 @@ export class UserOnboardModalComponent implements OnInit, OnDestroy, OnChanges {
     return this.availableRoles.find(r => r.id === roleId)?.role ?? null;
   }
   public get computedHierarchyLevel(): string | null {
-    return computeClientHierarchyLevel(this.effectiveBankId, this.effectiveBranchId, this.selectedRoleSlug);
+    const roleId = this.userForm?.get('roleId')?.value;
+    const r = this.availableRoles.find(x => x.id === roleId) ?? null;
+    return levelForRole(r, { bankId: this.effectiveBankId, branchId: this.effectiveBranchId });
   }
   public get computedHierarchyLevelLabel(): string {
     const level = this.computedHierarchyLevel;
-    return level ? `${level} — ${HIERARCHY_LEVEL_LABELS[level] ?? ''}` : '';
+    return level ? this.translate.instant('USER_ROLES.LEVEL.' + level) : '';
   }
 
   // ── Bank/branch scoping — BankFilterComponent/BranchFilterComponent own
@@ -228,78 +195,13 @@ export class UserOnboardModalComponent implements OnInit, OnDestroy, OnChanges {
     }
   }
 
-  // ── Assigned Role autocomplete ──────────────────────────────────────────
-  // Was a PrimeNG p-dropdown with appendTo="body" — same root cause as the
-  // pre-fix ReportsTo/Bank/Branch pickers: PrimeNG's own overlay z-index
-  // sits below app-modal-shell's z-[1200] backdrop, so the panel opened but
-  // rendered fully invisible behind the modal (reported live: "roles are
-  // not loading... looks like roles are hiding behind"). availableRoles is
-  // already fully loaded client-side (see fetchRoles()), so this filters
-  // in-memory rather than re-querying the server per keystroke.
+  // ── Role (shared role picker; locked roles stay visible with the reason) ──
   public resolvedRole: RoleOption | null = null;
-  public roleQuery = '';
-  public showRoleDropdown = false;
 
-  @ViewChild('roleInputWrap') roleInputWrap?: ElementRef<HTMLElement>;
-  // 🛡️ Must NOT be { static: true } — same bug class as
-  // reportsToDropdownPanel above: this panel lives inside *ngIf="visible",
-  // false on first render, so a static query would permanently resolve to
-  // undefined the first time the modal opens (static queries resolve once,
-  // before the *ngIf's content ever exists, and never re-resolve).
-  @ViewChild('roleDropdownPanel') roleDropdownPanel!: ElementRef<HTMLElement>;
-  public roleMenuTop = 0;
-  public roleMenuLeft = 0;
-  public roleMenuWidth = 0;
-
-  public get roleSuggestions(): RoleOption[] {
-    const q = this.roleQuery.trim().toLowerCase();
-    if (!q || (this.resolvedRole && this.roleQuery === this.resolvedRole.name)) return this.availableRoles;
-    return this.availableRoles.filter(r => r.name.toLowerCase().includes(q));
-  }
-
-  private openRoleDropdown() {
-    this.showRoleDropdown = true;
-    if (this.roleInputWrap) {
-      const rect = this.roleInputWrap.nativeElement.getBoundingClientRect();
-      this.roleMenuTop = rect.bottom + 4;
-      this.roleMenuLeft = rect.left;
-      this.roleMenuWidth = rect.width;
-    }
-    document.body.appendChild(this.roleDropdownPanel.nativeElement);
-  }
-
-  private restoreRolePanel() {
-    if (this.roleDropdownPanel?.nativeElement.parentElement === document.body) {
-      this.elRef.nativeElement.appendChild(this.roleDropdownPanel.nativeElement);
-    }
-  }
-
-  public onRoleFocus() {
-    if (this.isLoadingRoles) return;
-    this.openRoleDropdown();
-  }
-
-  public onRoleQueryChange(q: string) {
-    this.roleQuery = q;
-    if (this.resolvedRole && q !== this.resolvedRole.name) {
-      this.resolvedRole = null;
-      this.userForm.get('roleId')?.setValue('');
-    }
-    this.openRoleDropdown();
-  }
-
-  public selectRole(role: RoleOption) {
-    this.resolvedRole = role;
-    this.roleQuery = role.name;
-    this.userForm.get('roleId')?.setValue(role.id);
-    this.showRoleDropdown = false;
-    this.restoreRolePanel();
-  }
-
-  public clearRole() {
-    this.resolvedRole = null;
-    this.roleQuery = '';
-    this.userForm.get('roleId')?.setValue('');
+  public onRolePicked(role: PickableRole | null) {
+    this.resolvedRole = (role as RoleOption) ?? null;
+    this.userForm.get('roleId')?.setValue(role?.id ?? '');
+    this.userForm.get('roleId')?.markAsTouched();
   }
 
   // Close the Reports-To/Role dropdowns on outside click (Bank/Branch's own
@@ -313,10 +215,6 @@ export class UserOnboardModalComponent implements OnInit, OnDestroy, OnChanges {
       this.showReportsToDropdown = false;
       this.reportsToTouched = true;
       this.restoreReportsToPanel();
-    }
-    if (!t.closest('.role-autocomplete')) {
-      this.showRoleDropdown = false;
-      this.restoreRolePanel();
     }
     this.cdr.detectChanges();
   }
@@ -377,7 +275,6 @@ export class UserOnboardModalComponent implements OnInit, OnDestroy, OnChanges {
     this.destroy$.next();
     this.destroy$.complete();
     this.restoreReportsToPanel();
-    this.restoreRolePanel();
   }
 
   // ── Init ──────────────────────────────────────────────────────────────────
@@ -396,6 +293,7 @@ export class UserOnboardModalComponent implements OnInit, OnDestroy, OnChanges {
       isKycApprover:  [false],
       isVoucherApprover:    [false],
       isAdjustmentApprover: [false],
+      isPigmyCollector: [false],
       isManager:      [false],
     });
 
@@ -415,32 +313,11 @@ export class UserOnboardModalComponent implements OnInit, OnDestroy, OnChanges {
     // Sensible default, not a hard rule — L1/L2/L3 tiers usually DO manage
     // the tier below (and need isManager=true to ever be pickable as someone's
     // "Reports To"), L4 usually doesn't. Admin can still override before submitting.
-    this.userForm.get('isManager')?.setValue(level === 'L1' || level === 'L2' || level === 'L3');
 
-    // Same reasoning as BanksService.onboardTenant()/BranchesService.create()'s
-    // server-side defaults for these two specific system roles: BANK_ADMIN
-    // gets a structural bank-wide bypass for both loan and KYC approval
-    // (TenantScope.isBankWideLoanApprover()/isBankWideKycApprover()), so its
-    // own flags don't gate anything real, but defaulting them true keeps this
-    // path consistent with the dedicated bank-onboarding wizard. BRANCH_MANAGER
-    // gets no such bypass — leaving these unchecked here would provision a
-    // branch manager with zero approval authority at their own branch, exactly
-    // the gap this default closes. Deliberately narrow (checks the selected
-    // SYSTEM role's slug directly, not the derived hierarchy level) — a
-    // bank-tier or manager-tier CUSTOM role, or a non-approval system role
-    // like Auditor that also happens to land on L2, should NOT silently
-    // inherit approval eligibility just from its hierarchy tier.
-    const isBankAdminOrBranchManager = this.resolvedRole?.isSystemRole
-      && (this.resolvedRole.role === 'BANK_ADMIN' || this.resolvedRole.role === 'BRANCH_MANAGER');
-    if (isBankAdminOrBranchManager) {
-      this.userForm.get('isKycApprover')?.setValue(true);
-      this.userForm.get('isLoanApprover')?.setValue(true);
-    }
-    // Voucher / ledger adjustment eligibility follows what the role can approve
-    // (the admin can still untick it).
-    const gl = ((this.resolvedRole as any)?.permissions ?? {})['general-ledger'] ?? {};
-    this.userForm.get('isVoucherApprover')?.setValue(gl.approveVoucher === true || !!isBankAdminOrBranchManager);
-    this.userForm.get('isAdjustmentApprover')?.setValue(gl.approveAdjustment === true || !!isBankAdminOrBranchManager);
+    // Duty ticks follow what the chosen role can do (decided by its
+    // permissions, never its name); the person can still untick them.
+    const ticks = defaultDuties(this.resolvedRole?.permissions, level === 'L1' || level === 'L2' || level === 'L3');
+    this.userForm.patchValue(ticks, { emitEvent: false });
   }
 
   // ── Reports-To requirement (mandatory unless L1 — top of the org chart) ───
@@ -506,9 +383,9 @@ export class UserOnboardModalComponent implements OnInit, OnDestroy, OnChanges {
     this.selectedBranchId = null; this.selectedBranchName = null;
     this.lockedBankName = ''; this.lockedBranchName = '';
     this.availableRoles   = [];
-    this.resolvedRole = null; this.roleQuery = '';
+    this.resolvedRole = null;
     const defaultLangCode = this.languages.find(l => l.isDefault)?.code ?? this.languages[0]?.code ?? '';
-    this.userForm?.reset({ phoneCode: '+91', language: defaultLangCode, roleId: '', isLoanApprover: false, isKycApprover: false, isVoucherApprover: false, isAdjustmentApprover: false, isManager: false });
+    this.userForm?.reset({ phoneCode: '+91', language: defaultLangCode, roleId: '', isLoanApprover: false, isKycApprover: false, isVoucherApprover: false, isAdjustmentApprover: false, isPigmyCollector: false, isManager: false });
     this.resolvedReportsTo    = null;
     this.reportsToQuery       = '';
     this.reportsToSuggestions = [];
@@ -530,7 +407,7 @@ export class UserOnboardModalComponent implements OnInit, OnDestroy, OnChanges {
     this.selectedBranchId = null; this.selectedBranchName = null;
     this.resolvedReportsTo = null; this.reportsToQuery = ''; this.reportsToSuggestions = [];
     this.availableRoles = [];
-    this.resolvedRole = null; this.roleQuery = '';
+    this.resolvedRole = null;
     this.userForm.patchValue({ roleId: '' });
     if (bankId) this.fetchRoles(bankId);
     this.cdr.detectChanges();
@@ -540,6 +417,9 @@ export class UserOnboardModalComponent implements OnInit, OnDestroy, OnChanges {
     this.selectedBranchId = branchId;
     this.translit.useBranch(this.effectiveBranchId);
     this.selectedBranchName = branchName ?? null;
+    if (this.resolvedRole && !roleChoice(this.authService.getUserProfile(), this.resolvedRole, { bankId: this.effectiveBankId, branchId: this.effectiveBranchId }).ok) {
+      this.onRolePicked(null);
+    }
     this.onScopeOrRoleChanged();
     this.cdr.detectChanges();
   }
@@ -619,17 +499,9 @@ export class UserOnboardModalComponent implements OnInit, OnDestroy, OnChanges {
       .subscribe({
         next: (res) => {
           const raw: RoleOption[] = res.data || res || [];
-          // A platform-scoped viewer (hierarchyLevel L1) may onboard any role
-          // (including another platform-level one); everyone else can only be
-          // offered roles at their own rank or below — matches
-          // RoleHierarchy.assertCanCreate on the backend, so the picker never
-          // dangles an option the server would reject.
-          const viewerRank = CLIENT_ROLE_RANK[this.authService.getUserProfile()?.roleType ?? ''] ?? 0;
-          const isPlatformScopedViewer = this.authService.getUserProfile()?.hierarchyLevel === 'L1';
-          this.availableRoles = raw
-            .filter(r => r.isActive !== false)
-            .filter(r => isPlatformScopedViewer || (CLIENT_ROLE_RANK[r.role] ?? 0) <= viewerRank)
-            .sort((a, b) => (b.isSystemRole ? 1 : 0) - (a.isSystemRole ? 1 : 0));
+          // Every active staff role; the picker locks (with the reason) the
+          // ones this person may not give — same rules as the API.
+          this.availableRoles = raw.filter(r => r.isActive !== false && r.role !== 'CUSTOMER');
           this.cdr.detectChanges();
         },
         error: (err) => this.msg.add({ severity: 'error', summary: this.translate.instant('COMMON.ERROR'), detail: err?.error?.message || this.translate.instant('USER_ONBOARD_MODAL.TOASTS.ROLES_LOAD_FAILED') }),
@@ -677,7 +549,13 @@ export class UserOnboardModalComponent implements OnInit, OnDestroy, OnChanges {
     // at all (both are platform-scoped identities) — matches the backend's
     // own bankId-mandatory check in UsersController.createUser(). Every
     // other role, including any bank-custom one, still needs a bank.
-    const isPlatformLevelUser = ['PLATFORM_OWNER', 'PLATFORM_BILLING', 'SUPPORT'].includes(selectedRole?.role ?? '');
+    const isPlatformLevelUser = selectedRole?.permissions?.hierarchy?.platformIdentity === true;
+    const choice = roleChoice(this.authService.getUserProfile(), selectedRole ?? null, { bankId: effectiveBankId, branchId: effectiveBranchId });
+    if (!choice.ok) {
+      this.serverError = this.translate.instant('USER_ROLES.BLOCK.' + (choice.reason ?? 'ABOVE_YOU'));
+      this.cdr.detectChanges();
+      return;
+    }
 
     if (!effectiveBankId && !isPlatformLevelUser) {
       this.msg.add({ severity: 'warn', summary: this.translate.instant('USER_ONBOARD_MODAL.TOASTS.BANK_REQUIRED_TITLE'),
@@ -719,6 +597,7 @@ export class UserOnboardModalComponent implements OnInit, OnDestroy, OnChanges {
       isKycApprover:  val.isKycApprover,
       isVoucherApprover:    !!val.isVoucherApprover,
       isAdjustmentApprover: !!val.isAdjustmentApprover,
+      isPigmyCollector: !!val.isPigmyCollector,
       isManager:      val.isManager,
       // Same preferences.language slot the user's own Profile page later
       // reads/writes via self-service — see auth.service.ts's login-time

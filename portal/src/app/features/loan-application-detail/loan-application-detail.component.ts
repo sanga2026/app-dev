@@ -15,6 +15,8 @@ import { AuthService } from '../auth/auth.service';
 import { RealtimeService } from '../../core/services/realtime.service';
 import { HasPermissionDirective } from '../../shared/directives/has-permission.directive';
 import { BackButtonComponent } from '../../shared/components/ui/back-button/back-button.component';
+import { ConfirmModalComponent } from '../../shared/components/modals/confirm-modal/confirm-modal.component';
+import { BranchFundsPanelComponent, BranchFunds } from '../../shared/components/ui/branch-funds-panel/branch-funds-panel.component';
 import { LoanDisburseModalComponent } from '../../shared/components/modals/loan-disburse-modal/loan-disburse-modal.component';
 import { frequencyLabel, getLoanTenureUnit, LoanTenureUnit } from '../../shared/utils/format.util';
 import { accountTypeLabel } from '../../shared/constants/account-type-options.constant';
@@ -23,7 +25,6 @@ import { ModalShellComponent } from '../../shared/components/ui/modal-shell/moda
 import { ChangeHistoryModalComponent } from '../../shared/components/modals/change-history-modal/change-history-modal.component';
 import { CopyButtonComponent } from '../../shared/components/ui/copy-button/copy-button.component';
 import { SearchSelectComponent, SearchSelectOption } from '../../shared/components/ui/search-select/search-select.component';
-import { TenureOrDateInputComponent } from '../../shared/components/ui/tenure-or-date-input/tenure-or-date-input.component';
 import {
   LoanGuarantorsInputComponent, buildGuarantorRow, mapGuarantorRowsForSubmit,
 } from '../../shared/components/ui/loan-guarantors-input/loan-guarantors-input.component';
@@ -48,7 +49,7 @@ import { SecureDocOpenDirective, SecureDocSrcDirective } from '../../shared/dire
     CommonModule, FormsModule, ReactiveFormsModule, RouterLink, TranslateModule, TooltipModule,
     HasPermissionDirective, BackButtonComponent, LoanDisburseModalComponent, ButtonComponent,
     ModalShellComponent, CopyButtonComponent, ChangeHistoryModalComponent,
-    SearchSelectComponent, TenureOrDateInputComponent, LoanGuarantorsInputComponent,
+    SearchSelectComponent, LoanGuarantorsInputComponent, ConfirmModalComponent, BranchFundsPanelComponent,
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './loan-application-detail.component.html',
@@ -125,6 +126,74 @@ export class LoanApplicationDetailComponent implements OnInit, OnDestroy {
   rejectError = '';
 
   showDisburseModal = false;
+  showApproveConfirm = false;
+
+  // ── Branch money for this loan (shown while it waits for approval or payout)
+  funds: BranchFunds | null = null;
+  fundsLoading = false;
+  private fundsFor: string | null = null;
+  /** Lets the status bar's fill grow from zero once the page has drawn. */
+  barReady = false;
+
+  /** Show the branch's money only to someone who can act on the next step. */
+  get showFunds(): boolean {
+    if (!this.loan) return false;
+    if (this.loan.status === 'PENDING') return this.authService.hasPermission('loans', 'approve');
+    if (this.loan.status === 'APPROVED') return this.authService.hasPermission('loans', 'disburse');
+    return false;
+  }
+
+  /** True when the branch's free money cannot cover this loan. */
+  get fundsShort(): boolean {
+    if (!this.funds || !this.showFunds) return false;
+    const free = Number(this.funds.free ?? this.funds.total ?? 0);
+    return Number(this.loan?.loanAmount ?? 0) > free + 0.005;
+  }
+
+  /** Gap either side of the bar: half a column, so it runs centre to centre. */
+  get trackInset(): number { return 100 / (2 * this.steps.length); }
+
+  /** How far the coloured part of the bar reaches, as a share of the card. */
+  get fillWidth(): number {
+    const keys = this.steps.map((st) => st.key);
+    let last = 0;
+    keys.forEach((k, i) => { if (this.stepReached(k)) last = i; });
+    const span = 100 - 2 * this.trackInset;
+    return keys.length > 1 ? (last / (keys.length - 1)) * span : 0;
+  }
+
+  /** The step the application is on now (the last one it reached). */
+  isCurrentStep(key: string): boolean {
+    const keys = this.steps.map((st) => st.key);
+    let last = keys[0];
+    keys.forEach((k) => { if (this.stepReached(k)) last = k; });
+    return key === last && this.loan?.status !== 'CLOSED';
+  }
+
+  stepTone(key: string): string {
+    if (key === 'REJECTED') return 'bg-red-500';
+    if (key === 'WITHDRAWN') return 'bg-slate-400';
+    return 'bg-emerald-500';
+  }
+
+  openApproveConfirm() {
+    if (this.isActing || this.fundsShort) return;
+    this.actionError = null;
+    this.showApproveConfirm = true;
+  }
+
+  private loadFunds() {
+    if (!this.showFunds) { this.funds = null; this.fundsFor = null; return; }
+    const key = `${this.loan.branchId}:${this.loan.status}`;
+    if (this.fundsLoading) return;
+    this.fundsLoading = true;
+    this.http.get<any>(`/banks/${this.loan.bankId}/branches/${this.loan.branchId}/loans/funding-context`)
+      .pipe(takeUntil(this.destroy$), finalize(() => { this.fundsLoading = false; this.cdr.detectChanges(); }))
+      .subscribe({
+        next: (r) => { this.funds = (r?.data ?? r)?.funds ?? null; this.fundsFor = key; },
+        error: () => { this.funds = null; },
+      });
+  }
 
   private readonly happyPath: { key: string; label: string; icon: string }[] = [
     { key: 'PENDING', label: 'Applied', icon: 'pi-file' },
@@ -280,7 +349,12 @@ export class LoanApplicationDetailComponent implements OnInit, OnDestroy {
     this.http.get<any>(`/maker-checker/${this.loanId}`)
       .pipe(takeUntil(this.destroy$), finalize(() => { this.loading = false; this.cdr.detectChanges(); }))
       .subscribe({
-        next: (r) => { this.loan = r.data ?? r; this.cdr.detectChanges(); },
+        next: (r) => {
+          this.loan = r.data ?? r;
+          this.loadFunds();
+          if (!this.barReady) setTimeout(() => { this.barReady = true; this.cdr.detectChanges(); }, 60);
+          this.cdr.detectChanges();
+        },
         error: () => { this.loan = null; this.cdr.detectChanges(); },
       });
   }
@@ -323,8 +397,8 @@ export class LoanApplicationDetailComponent implements OnInit, OnDestroy {
     this.http.patch(`/maker-checker/approve/${this.loanId}`, {})
       .pipe(takeUntil(this.destroy$), finalize(() => { this.isActing = false; this.cdr.detectChanges(); }))
       .subscribe({
-        next: () => { this.msg.add({ severity: 'success', summary: this.translate.instant('MY_TASKS.TOASTS.APPROVED'), detail: this.translate.instant('LOAN_APP_DETAIL.TOASTS.APPROVE_SUCCESS') }); this.load(); },
-        error: (err) => { this.actionError = err.error?.message || this.translate.instant('LOAN_APP_DETAIL.TOASTS.APPROVE_FAILED'); this.cdr.detectChanges(); },
+        next: () => { this.showApproveConfirm = false; this.msg.add({ severity: 'success', summary: this.translate.instant('MY_TASKS.TOASTS.APPROVED'), detail: this.translate.instant('LOAN_APP_DETAIL.TOASTS.APPROVE_SUCCESS') }); this.load(); },
+        error: (err) => { this.showApproveConfirm = false; this.actionError = err.error?.message || this.translate.instant('LOAN_APP_DETAIL.TOASTS.APPROVE_FAILED'); this.cdr.detectChanges(); },
       });
   }
 

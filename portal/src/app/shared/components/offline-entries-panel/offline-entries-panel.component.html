@@ -17,7 +17,7 @@
       <button role="tab" *ngIf="canReview()" type="button" (click)="setTab('review'); loadReview()"
               class="h-9 px-4 rounded-xl text-sm font-semibold transition-colors inline-flex items-center gap-2"
               [ngClass]="tab() === 'review' ? 'bg-primary-600 text-white' : 'text-ink-600 dark:text-slate-300 hover:bg-white dark:hover:bg-slate-800'">
-        {{ 'OFFLINE.COUNTER.TAB_REVIEW' | translate }}
+        {{ 'OFFLINE.REVIEW.TITLE' | translate }}
         <span *ngIf="offline.branchReviewCount()" class="min-w-5 h-5 px-1.5 rounded-full text-[11px] font-bold bg-blue-500 text-white inline-flex items-center justify-center">
           {{ offline.branchReviewCount() }}
         </span>
@@ -127,7 +127,7 @@
             <p class="text-[11px] text-ink-500 mt-1">{{ 'OFFLINE.REVIEW.REJECT_HINT' | translate }}</p>
             <div class="flex gap-2 mt-2">
               <button type="button" (click)="rejecting.set(null)" class="h-8 px-3 rounded-lg text-xs font-semibold border border-ink-200 dark:border-slate-700">
-                {{ 'OFFLINE.COUNTER.EDIT_CANCEL' | translate }}
+                {{ 'COMMON.CANCEL' | translate }}
               </button>
               <button type="button" (click)="confirmReject(r)" [disabled]="!rejectReason.trim() || acting() === r.id"
                       class="h-8 px-3 rounded-lg text-xs font-bold bg-red-600 hover:bg-red-500 text-white disabled:opacity-50">

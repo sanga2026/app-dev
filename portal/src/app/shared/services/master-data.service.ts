@@ -46,10 +46,4 @@ export class MasterDataService {
       .pipe(map((res: any) => res.data ?? res ?? []));
   }
 
-  /** Generate next formatted ID for a given sequence type */
-  getNextNumber(bankId: string, type: string): Observable<string> {
-    return this.http.get<any>(
-      `${this.base}/number-ranges/next?type=${type}&bankId=${bankId}`
-    ).pipe(map((res: any) => res.data?.nextId ?? res.nextId ?? ''));
-  }
 }

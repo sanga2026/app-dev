@@ -1094,7 +1094,8 @@
         "ONLINE_TXN_LIMIT": "Online Txn Limit",
         "OVERDRAFT_SANCTION_LIMIT": "Overdraft / Sanction Limit",
         "NO_RESTRICTIONS": "No restrictions or extra features selected."
-      }
+      },
+      "PIGMY_TOGGLE": "Pigmy (daily door-step deposit) — collected by agents in the Pigmy Collect app"
     },
     "SIMULATOR": {
       "TOGGLE_SHOW": "▶ Simulate",
@@ -1271,7 +1272,7 @@
       "OPERATION_FAILED": "Operation failed. Please try again."
     },
     "TITLE": "Roles & Permissions",
-    "SUBTITLE": "Manage system roles and custom bank roles. Click a role to view and edit its permission matrix.",
+    "SUBTITLE": "Standard roles come from the platform; copy one to make your own. What people can do is decided only by the permissions switched on in their role.",
     "NEW_ROLE_BUTTON": "New Role",
     "SEARCH_PLACEHOLDER": "Search roles by name or slug...",
     "FILTERS": {
@@ -1296,6 +1297,30 @@
       "ENABLE_CONFIRM": "Yes, Activate",
       "DISABLE_BODY": "Are you sure you want to deactivate role <strong>{{name}}</strong>?",
       "ENABLE_BODY": "Are you sure you want to activate role <strong>{{name}}</strong>?"
+    },
+    "COPY": {
+      "TITLE": "Copy role",
+      "ACTION": "Copy",
+      "OPEN": "Open the new role",
+      "DEFAULT_NAME": "{{name}} (copy)",
+      "BODY": "A new Custom role is made in your bank with the same permissions and menu. You can then change its name and permissions and give it to people. Permissions you do not have yourself are left out.",
+      "DONE_TITLE": "Role copied",
+      "DONE_BODY": "'{{name}}' is ready. Open it to change its name and permissions.",
+      "LEFT_OUT_TITLE": "{{count}} permission(s) left out",
+      "LEFT_OUT_BODY": "You don't have these yourself, so the copy has them switched off."
+    },
+    "CARD": {
+      "NO_DESCRIPTION": "No description yet.",
+      "USERS": "Users",
+      "PERMISSIONS": "Permissions on",
+      "MENU_ITEMS": "Menu items shown",
+      "OPEN": "Open",
+      "DELETE_IN_USE": "Given to {{count}} user(s). Give them another role first."
+    },
+    "TRAIT": {
+      "PLATFORM": "Platform role",
+      "MANAGER": "Manager level",
+      "BRANCH": "Must belong to a branch"
     }
   },
   "MASTER_DATA_MODULE": {
@@ -1425,7 +1450,7 @@
     "UNKNOWN_CUSTOMER": "Unknown Customer",
     "SEARCH_PLACEHOLDER": "Search by name, CIF, phone, or loan number...",
     "YOUR_REPORT": "Your Report",
-    "AMOUNT_LABEL": "Amount:",
+    "AMOUNT_LABEL": "Amount",
     "APPLIED_LABEL": "Applied",
     "ONBOARDED_LABEL": "Onboarded",
     "INTEREST_RATE_LABEL": "Interest Rate",
@@ -1453,7 +1478,9 @@
       "KYC_DONE": "This is a summary of {{customer}}'s KYC verification, which has been completed.",
       "VOUCHER_PENDING": "{{maker}} raised voucher {{number}} for ₹{{amount}}. It needs a second pair of eyes before it enters the books.",
       "VOUCHER_REJECTED": "Voucher {{number}} for ₹{{amount}}, raised by {{maker}}, was sent back.",
-      "VOUCHER_DONE": "Voucher {{number}} for ₹{{amount}}, raised by {{maker}}, is in the books."
+      "VOUCHER_DONE": "Voucher {{number}} for ₹{{amount}}, raised by {{maker}}, is in the books.",
+      "ADJUSTMENT_PENDING": "{{maker}} asks to {{action}} in the books of {{year}} ({{number}}, ₹{{amount}}). It reaches the books only after you approve it.",
+      "HEAD_REQUEST_PENDING": "{{maker}} asks for a new ledger head \"{{name}}\". Once you approve it, every branch can post to it."
     },
     "REJECT_MODAL": {
       "TITLE_LOAN": "Reject Loan Application",
@@ -1467,7 +1494,8 @@
       "MIN_LENGTH_ERROR": "A rejection reason (at least 5 characters) is mandatory.",
       "REJECTION_FAILED": "Rejection failed.",
       "TITLE_VOUCHER": "Send this voucher back",
-      "TITLE_HEAD_REQUEST": "Send this request back"
+      "TITLE_HEAD_REQUEST": "Send this request back",
+      "TITLE_ADJUSTMENT": "Reject this adjustment"
     },
     "TOASTS": {
       "LOAD_FAILED": "Failed to load tasks.",
@@ -1476,12 +1504,43 @@
       "REJECTED": "Rejected",
       "DONE": "Done.",
       "ACTION_FAILED": "Action failed.",
-      "VOUCHER_APPROVED": "Voucher approved"
+      "VOUCHER_APPROVED": "Voucher approved",
+      "ADJUSTMENT_APPROVED": "Adjustment approved",
+      "HEAD_APPROVED": "Ledger head added"
     },
     "TASK_TYPE_VOUCHER": "Voucher",
     "TASK_TYPE_HEAD_REQUEST": "Ledger head",
     "EMPTY_PENDING": "Nothing is waiting for your review right now.",
-    "EMPTY_STATUS": "No {{status}} items to show."
+    "EMPTY_STATUS": "No {{status}} items to show.",
+    "TYPE_ALL": "All",
+    "TASK_TYPE_ADJUSTMENT": "Adjustment",
+    "AGE": {
+      "MINUTES": "{{n}} min",
+      "HOURS": "{{n}} h",
+      "DAYS": "{{n}} d"
+    },
+    "ADJ_ACTION": {
+      "ADD": "New voucher",
+      "CHANGE": "Change a voucher",
+      "REMOVE": "Remove a voucher"
+    },
+    "HINT": {
+      "LOAN": "Check the customer, the amount and the terms. Approve to send it for payout, or reject with a reason the branch will read.",
+      "CUSTOMER": "Open the profile and check the ID document against the details. Verify KYC to let the customer open accounts.",
+      "VOUCHER": "Check both sides of the entry below. Approving posts it to the books today.",
+      "HEAD_REQUEST": "Check the name and the group it goes under. Approving adds the head with the next free code.",
+      "ADJUSTMENT": "Check what changes and why. Approving posts it to that financial year; the original voucher is kept and reversed, never edited."
+    },
+    "OPEN_VOUCHERS_LINK": "Open vouchers in the ledger",
+    "OPEN_ADJUSTMENTS_LINK": "Open adjustments in the ledger",
+    "ADJ": {
+      "ACTION": "Change asked",
+      "YEAR": "Financial year",
+      "ORIGINAL": "Original voucher",
+      "DATE": "Entry date",
+      "CONFIRM_TITLE": "Approve this adjustment?",
+      "CONFIRM_BODY": "Adjustment {{number}} for ₹{{amount}} will be posted to the books of {{year}}. This cannot be undone except by another adjustment."
+    }
   },
   "HEADER": {
     "TENANT": "Tenant",
@@ -1802,13 +1861,14 @@
       "AVATAR_COUNT": "+1k",
       "APPROVAL": {
         "WAITING_TITLE": "Waiting for approval",
-        "WAITING_DESC": "You're already signed in somewhere else. We've sent a request there — approve it to continue here.",
+        "WAITING_DESC": "This is a new device. We have sent a request to your signed-in device — approve it there to continue. After that, this device signs in without asking.",
         "TIME_LEFT": "{{seconds}}s remaining",
         "DECLINED_TITLE": "Sign-in declined",
         "DECLINED_DESC": "The request was declined from your other device. If this wasn't you, consider changing your password.",
         "TIMEOUT_TITLE": "Request timed out",
         "TIMEOUT_DESC": "Nobody approved this sign-in in time. Please try again.",
-        "TRY_AGAIN": "Try Again"
+        "TRY_AGAIN": "Try Again",
+        "WAITING_DESC_MANAGER": "This is a new device and none of your devices is signed in. We have asked your branch manager to approve it."
       }
     },
     "LOGIN_APPROVAL": {
@@ -1819,7 +1879,8 @@
       "DECLINE": "Decline",
       "HINT": "If this wasn't you, decline it — your password is still safe.",
       "APPROVED_MSG": "Sign-in approved. The other device is continuing.",
-      "DECLINED_MSG": "Sign-in declined."
+      "DECLINED_MSG": "Sign-in declined.",
+      "SUBTITLE_FOR": "{{name}} is signing in on a new device. Approve it only if you know it is them."
     }
   },
   "DASHBOARD": {
@@ -1936,7 +1997,7 @@
       "LOANS_DISBURSED": "Loans Disbursed",
       "NO_DISBURSEMENTS": "No disbursements in this period",
       "DEPOSITS_VS_WITHDRAWALS": "Deposits vs Withdrawals",
-      "CLICK_POINT_FILTER": "Money members brought in and took out of their deposit accounts (by entry date) — click a day to see its entries",
+      "CLICK_POINT_FILTER": "Members' own deposits and withdrawals (by entry date). Show both or one, and click a point to see its entries.",
       "LOAN_PIPELINE": "Loan Pipeline",
       "NO_LOAN_APPS_PERIOD": "No loan applications in this period",
       "LOANS_LABEL": "Loans",
@@ -1963,7 +2024,9 @@
       "VIEW_LARGER": "View larger",
       "VIEW_ALL_LINK": "View all →",
       "AMOUNT_DISBURSED_PREFIX": "Amount disbursed",
-      "LOANS_COUNT": "{{count}} loans"
+      "LOANS_COUNT": "{{count}} loans",
+      "RANGE_FROM": "From",
+      "RANGE_TO": "To"
     },
     "TXT": {
       "MORNING": "Good morning",
@@ -3078,7 +3141,7 @@
     "SCOPE_READ_ONLY": "Read only",
     "REVOKE": "Revoke",
     "APPROVE": "Approve",
-    "DENY": "Deny",
+    "DENY": "Decline",
     "EXPIRES": "Expires",
     "APPROVAL_DEADLINE": "Approve by",
     "DETAIL_TITLE": "Support-Access Request",
@@ -3137,8 +3200,23 @@
     "QUEUE_TITLE": "Access Requests",
     "QUEUE_SUBTITLE_BANK": "Support-access requests for your bank, awaiting your review.",
     "QUEUE_SUBTITLE_BRANCH": "Support-access requests for your branch, awaiting your review.",
-    "QUEUE_EMPTY": "No support-access requests yet.",
-    "LINK_NOT_FOUND": "That request is no longer in your list."
+    "QUEUE_EMPTY": "No access requests yet",
+    "LINK_NOT_FOUND": "That request is no longer in your list.",
+    "REVOKE_NOW": "End access now",
+    "SCOPE_CHANGE_SHORT": "View and change",
+    "SCOPE_VIEW_SHORT": "View only",
+    "ASKED_AT": "Asked {{when}}",
+    "ENDS_AT": "Ends {{when}}",
+    "QUEUE_EMPTY_PENDING": "Nothing waiting for you",
+    "QUEUE_EMPTY_HINT": "When platform support needs to look at your data to fix a problem, their request appears here for you to approve or decline.",
+    "HOW": {
+      "ASK_TITLE": "Support asks",
+      "ASK_BODY": "Platform support says which screens they need, why, and for how long.",
+      "DECIDE_TITLE": "You decide",
+      "DECIDE_BODY": "Nothing opens until you approve. Decline with a reason if it is not needed.",
+      "TRACK_TITLE": "Every page is recorded",
+      "TRACK_BODY": "You see each page they open, and you can end the access at any time."
+    }
   },
   "BRANCH_PROFILE_PAGE": {
     "TITLE": "Branch Profile",
@@ -3147,9 +3225,9 @@
     "LOAD_FAILED": "Could not load your bank and branch details."
   },
   "USER_ONBOARD_MODAL": {
-    "HEADER_ADMIN": "Provision Administrator",
-    "HEADER_STAFF": "Provision Staff Member",
-    "SUBTITLE": "Fill in details and set the user's bank/branch scope.",
+    "HEADER_ADMIN": "Add a user",
+    "HEADER_STAFF": "Add a user",
+    "SUBTITLE": "Choose where they work, their role and what they may do.",
     "SCOPE_SECTION_TITLE": "User Scope (Bank & Branch)",
     "BANK_LABEL": "Bank",
     "BANK_OPTIONAL_HINT": "(Optional — leave empty for platform-level)",
@@ -3180,14 +3258,14 @@
     "REPORTS_TO_HINT": "Search shows only eligible managers one tier senior (e.g. a Branch Manager for Branch Staff).",
     "ELIGIBILITY_TITLE": "Eligibility Flags",
     "IS_LOAN_APPROVER": "Loan Approver",
-    "IS_LOAN_APPROVER_HINT": "Eligible to be added to a branch's loan approval limits. Doesn't grant authority by itself.",
+    "IS_LOAN_APPROVER_HINT": "Can be added to the branch's loan approval limits.",
     "IS_KYC_APPROVER": "KYC Approver",
     "IS_KYC_APPROVER_HINT": "Eligible to verify/reject customer KYC at their branch.",
     "IS_MANAGER": "Manager (Reports-To)",
-    "IS_MANAGER_HINT": "Eligible to appear in the \"Reports To\" picker for other users. Separate from this role's own hierarchy tier — this only controls who else can be assigned to report to them.",
+    "IS_MANAGER_HINT": "Other staff can be set to report to this person.",
     "PASSWORD_LABEL": "Temporary Password",
     "PASSWORD_GENERATE": "Generate",
-    "BUTTON_SUBMIT": "Provision Account",
+    "BUTTON_SUBMIT": "Create user",
     "STATUS_ACTIVE": "Active",
     "STATUS_INACTIVE": "Inactive",
     "NO_BANKS_FOUND": "No banks found.",
@@ -3219,7 +3297,15 @@
     "IS_VOUCHER_APPROVER": "Voucher Approver",
     "IS_VOUCHER_APPROVER_HINT": "Can be named a voucher approver at their branch (their role must also allow approving vouchers).",
     "IS_ADJUSTMENT_APPROVER": "Ledger Adjustment Approver",
-    "IS_ADJUSTMENT_APPROVER_HINT": "Can be named a year-end ledger adjustment approver (their role must also allow approving adjustments)."
+    "IS_ADJUSTMENT_APPROVER_HINT": "Can be named a year-end ledger adjustment approver (their role must also allow approving adjustments).",
+    "IS_PIGMY_COLLECTOR": "Pigmy collector",
+    "IS_PIGMY_COLLECTOR_HINT": "Can be the collecting agent on pigmy accounts and use the Pigmy Collect app (their role must also allow taking collections).",
+    "STEP_WHERE": "Where they work",
+    "STEP_PERSON": "About the person",
+    "STEP_ROLE": "Role",
+    "STEP_REPORTS_TO": "Reports to",
+    "ROLE_HINT": "Roles above your level, or with permissions you don't have, are shown locked.",
+    "SETUP_LINK_NOTICE": "No password needed here. We email this person a one-time link to set their own password and sign in."
   },
   "CUSTOMER_ONBOARD_MODAL": {
     "TITLE": "Onboard New Customer",
@@ -3358,7 +3444,7 @@
     },
     "GENERAL": {
       "TITLE": "Identity & Access Management",
-      "SUBTITLE": "Review and modify administrator personal details and role assignments.",
+      "SUBTITLE": "This person's contact details, role and duties.",
       "SECTION_TITLE": "Primary Details",
       "RECORD_INFO": "Record Info",
       "IMMUTABLE_NOTE": "(Immutable)",
@@ -3407,7 +3493,14 @@
       "VOUCHER_APPROVER_OFF": "Not a voucher approver",
       "ADJUSTMENT_APPROVER": "Ledger Adjustment Approver",
       "ADJUSTMENT_APPROVER_ON": "Can be named an adjustment approver",
-      "ADJUSTMENT_APPROVER_OFF": "Not an adjustment approver"
+      "ADJUSTMENT_APPROVER_OFF": "Not an adjustment approver",
+      "PIGMY_COLLECTOR": "Pigmy collector",
+      "PIGMY_COLLECTOR_ON": "Can collect pigmy and use the app",
+      "PIGMY_COLLECTOR_OFF": "Not a pigmy collector",
+      "CARD_CONTACT": "Contact",
+      "CARD_ROLE": "Role and level",
+      "WORKS_AT": "Works at",
+      "ROLE_NOT_CHANGEABLE": "You can't change your own role, or roles need the Roles → View permission."
     },
     "RESET_MODAL": {
       "TITLE": "Reset Password",
@@ -3510,7 +3603,13 @@
       "ACCOUNT_PERSONAL_LOAN": "Account: Personal Loan",
       "ACCOUNT_AUTO_LOAN": "Account: Auto Loan",
       "ACCOUNT_GOLD_LOAN": "Account: Gold Loan",
-      "ACCOUNT_EDUCATION_LOAN": "Account: Education Loan"
+      "ACCOUNT_EDUCATION_LOAN": "Account: Education Loan",
+      "JOURNAL": "Ledger entries",
+      "VOUCHER_REQUEST": "Voucher requests",
+      "ADJUSTMENT": "Ledger adjustments",
+      "INVESTMENT": "Investments",
+      "ACCOUNT_PIGMY": "Pigmy accounts",
+      "ACCOUNT_SHARE": "Share accounts"
     },
     "TOASTS": {
       "SAVED_TITLE": "Saved",
@@ -3522,7 +3621,58 @@
       "OPERATION_FAILED": "Operation failed. Please try again."
     },
     "SELECT_BANK_ERROR": "Select which bank this sequence belongs to.",
-    "PREFIX_PLACEHOLDER": "CUS, LOAN, ACC..."
+    "PREFIX_PLACEHOLDER": "CUS, LOAN, ACC...",
+    "CARDS": {
+      "PAGE_TITLE": "Number ranges",
+      "PAGE_SUBTITLE": "Each branch numbers its own customers, accounts, loans and entries. Pick a branch, or Head office.",
+      "HEAD_OFFICE": "Head office",
+      "TITLE_BRANCH": "Number ranges — {{name}}",
+      "TITLE_HEAD_OFFICE": "Number ranges — Head office",
+      "SUBTITLE_BRANCH": "This branch's own numbers. Branch code part: {{part}}.",
+      "SUBTITLE_HEAD_OFFICE": "Branch codes, and numbers for entries made at head office.",
+      "MISSING": "{{count}} number series missing: {{list}}.",
+      "CREATE_MISSING": "Create missing",
+      "EMPTY_TITLE": "No number series yet",
+      "EMPTY_MESSAGE": "Use \"Create missing\" to make them in one step.",
+      "YEARLY": "Starts again each year · {{year}}",
+      "EDIT": "Edit",
+      "LAST_ISSUED": "Last issued",
+      "NONE_YET": "None yet",
+      "NEXT": "Next",
+      "ISSUED": "{{count}} issued",
+      "LEFT": "{{count}} left",
+      "RANGE": "Range {{from}} – {{to}}",
+      "SWITCH_OFF": "Switch off",
+      "SWITCH_ON": "Switch on",
+      "EDIT_TITLE": "Change the {{kind}} numbers",
+      "EDIT_SUBTITLE": "Numbers already given stay as they are. Only new ones follow the new pattern.",
+      "PREVIEW": "The next number will be",
+      "PREFIX_HINT": "Letters and digits only, up to 10.",
+      "NO_SEPARATOR": "None",
+      "DIGITS": "Digits in the number",
+      "DIGITS_HINT": "6 gives 000001.",
+      "NEXT_NUMBER": "Next number",
+      "NEXT_HINT": "Must be higher than {{last}}, the last one given.",
+      "LAST_NUMBER": "Last number of the range",
+      "SHOW_BRANCH": "Show the branch code ({{part}}) in the number",
+      "SHOW_BRANCH_HINT": "Keeps numbers different between branches. Without it, use a prefix no other branch uses.",
+      "SHOW_YEAR": "Show the financial year in the number",
+      "SHOW_YEAR_HINT": "For example 2026 for April 2026 – March 2027.",
+      "RESET_YEAR": "Start again from the first number each financial year",
+      "RESET_YEAR_HINT": "Keep the year in the number too, so numbers never repeat.",
+      "ERR_PREFIX": "Use only letters and digits in the prefix.",
+      "ERR_DIGITS": "Digits must be between 1 and 12.",
+      "ERR_NEXT": "The next number must be higher than {{last}}.",
+      "ERR_END": "The last number must not be lower than the next number.",
+      "SAVE": "Save changes",
+      "SAVED": "Number series saved.",
+      "CHECK_LABEL": "Number ranges",
+      "CHECK_PASS": "every number series is ready",
+      "CHECK_FAIL": "{{count}} series missing",
+      "ONBOARD_LABEL": "Create this branch's number series now",
+      "ONBOARD_HINT": "Customers, accounts, loans and ledger entries get numbers with this branch code. You can change the pattern later in Number ranges.",
+      "NEXT_HINT_NONE": "Nothing given yet. Any number from 1."
+    }
   },
   "ROLE_DETAIL": {
     "CHANGE_LOG": {
@@ -3911,7 +4061,11 @@
       "LOAN_APPROVALS": "Approvers & limits",
       "ACCOUNTING": "Accounting",
       "LOANS": "Loans",
-      "SUBSCRIPTION": "Subscription & activation"
+      "SUBSCRIPTION": "Subscription & activation",
+      "TRANSACTIONS": "Transactions",
+      "LEDGER": "Ledger",
+      "INVESTMENTS": "Investments",
+      "NUMBER_RANGES": "Number ranges"
     },
     "ADJUSTMENT_APPROVERS": {
       "TAB_LABEL": "Ledger adjustments",
@@ -4224,7 +4378,7 @@
     "FORECLOSURE_CHARGE": "Foreclosure Charge",
     "COLLECTING_AGENT": "Collecting agent",
     "COLLECTING_AGENT_PH": "Who calls on this depositor",
-    "COLLECTING_AGENT_HINT": "Optional. Leave blank if the member pays in at the counter — the scheme's commission is only earned on what an agent collects.",
+    "COLLECTING_AGENT_HINT": "Required. Only staff of this branch ticked as \"Pigmy collector\" are listed. The member shows under this agent's \"My members\" in the Pigmy Collect app.",
     "EDIT_TITLE": "Edit Account",
     "OPEN_TITLE": "Open New Account",
     "PRODUCT_LABEL": "Account Product",
@@ -4238,7 +4392,9 @@
     },
     "LOAN_HINT": "Opening a loan? Loans are not opened here — they go through a loan application, which needs approval before the money moves.",
     "LOAN_HINT_ACTION": "Apply for a loan instead",
-    "NO_PRODUCTS": "No active products defined for this bank. Ask your Bank Admin or Platform Admin to create one first."
+    "NO_PRODUCTS": "No active products defined for this bank. Ask your Bank Admin or Platform Admin to create one first.",
+    "COLLECTING_AGENT_EDIT_HINT": "Only staff of this branch who can take collections are listed. The member moves to the new agent's \"My members\" at once; the change history keeps the old agent.",
+    "COLLECTING_AGENT_REQUIRED": "Choose the collecting agent."
   },
   "LOAN_APPLICATION": {
     "APPLY_BTN": "Apply for Loan",
@@ -4332,13 +4488,13 @@
       "TITLE": "Branch funds",
       "LOADING": "Checking what this branch holds…",
       "CASH_IN_HAND": "Cash in hand",
-      "AT_BANK": "At bank",
+      "AT_BANK": "In the branch's bank account",
       "AVAILABLE": "Available to lend",
       "REMAINING_AFTER": "Remaining after this loan",
       "SHORTFALL_NOTE": "This branch does not have enough free to fund this loan. Bring more money into the branch before disbursing.",
-      "WAITING_NOTE": "The branch holds {{total}}, but {{amount}} of loan money paid into members' savings is still waiting to be withdrawn, so it is not counted as free to lend."
+      "WAITING_NOTE": "The branch holds {{total}}, but {{amount}} of loan money paid into customers' savings is still waiting to be withdrawn, so it is not counted as free to lend."
     },
-    "FUNDS_SHORT_BANNER": "This branch holds ₹{{available}} — less than the ₹{{requested}} being requested. The application can still be raised, but it cannot be approved or disbursed until the branch is funded."
+    "FUNDS_SHORT_BANNER": "This branch has ₹{{available}} free to lend — less than the ₹{{requested}} being requested. Bring money into the branch first (deposits, repayments, or a transfer), then raise the application."
   },
   "LOAN_DETAIL": {
     "TOASTS": {
@@ -4627,7 +4783,7 @@
     "DESCRIPTION_PLACEHOLDER": "Optional description",
     "SLUG_PATTERN_HINT": "Uppercase letters, numbers and underscores only (e.g. SENIOR_TELLER)",
     "SLUG_AUTO_HINT": "Auto-generated · uppercase, underscores only",
-    "SIDEBAR_VISIBILITY_HINT": "which nav items this role sees",
+    "SIDEBAR_VISIBILITY_HINT": "Which menu items people with this role see. Each page still needs its own permission above.",
     "SEQUENCE_TOOLTIP": "Sidebar position — lower numbers appear first, across the whole sidebar. Must be unique.",
     "DUPLICATE_SEQUENCE_WARNING": "Duplicate sequence numbers: {{numbers}}. Give each item a unique number before saving — the sidebar can't tell which one should come first.",
     "PLATFORM_GATE_BANNER_TITLE": "Some items here need more than a checkmark.",
@@ -4645,7 +4801,12 @@
       "ROLE_CREATED": "Role created.",
       "SAVE_FAILED": "Could not process role."
     },
-    "DATA_ACCESS_HINT": "Controls what operations this role can perform on each resource"
+    "DATA_ACCESS_HINT": "Controls what operations this role can perform on each resource",
+    "ONLY_ON": "Switched on only",
+    "TOTAL_ON": "{{on}} of {{total}} switched on",
+    "NONE_ON": "Nothing switched on here",
+    "LOCK_PLATFORM_ONLY": "Only the platform can make a role a platform role.",
+    "LOCK_NOT_YOURS": "You don't have this permission yourself, so you can't give it."
   },
   "PROFILE": {
     "TITLE": "My Profile",
@@ -4658,7 +4819,10 @@
       "TITLE": "Your Capabilities",
       "MANAGER": "Manager",
       "LOAN_APPROVER": "Loan Approver",
-      "KYC_APPROVER": "KYC Approver"
+      "KYC_APPROVER": "KYC Approver",
+      "VOUCHER_APPROVER": "Voucher Approver",
+      "ADJUSTMENT_APPROVER": "Adjustment Approver",
+      "PIGMY_COLLECTOR": "Pigmy Collector"
     },
     "HIERARCHY": {
       "SHOW_BTN": "Show Hierarchy",
@@ -4753,7 +4917,18 @@
         "DATE": "Date"
       }
     },
-    "SYSTEM_HINT": "Dark mode and language are switched from the icons in the top bar, and the sidebar remembers whether you collapsed it."
+    "SYSTEM_HINT": "Dark mode and language are switched from the icons in the top bar, and the sidebar remembers whether you collapsed it.",
+    "DEVICES": {
+      "TITLE": "Trusted devices",
+      "SUB_TITLE": "These devices sign in without approval and stay signed in until you sign out. Remove one to sign it out; it will need approval again.",
+      "TRUSTED": "Trusted",
+      "TRUSTED_HINT": "Trusted device: stays signed in until signed out",
+      "THIS_DEVICE": "This device",
+      "ADDED": "Added",
+      "REMOVE": "Remove",
+      "REMOVED": "{{name}} removed. It is signed out and needs approval next time.",
+      "NONE": "No trusted devices yet."
+    }
   },
   "ABOUT": {
     "HERO_EYEBROW": "About the Platform",
@@ -4821,7 +4996,8 @@
         "onlineTxnDailyLimit": "Online Transaction Daily Limit",
         "overdraftLimit": "Overdraft Limit",
         "nomineeName": "Nominee Name",
-        "nomineeRelationship": "Nominee Relationship"
+        "nomineeRelationship": "Nominee Relationship",
+        "agentUserId": "Collecting agent"
       }
     },
     "OVERVIEW": {
@@ -5192,6 +5368,18 @@
       "PARTIAL": "{{n}} staff told, but the email to the customer could not be sent.",
       "FAILED": "Could not send the reminder.",
       "QUEUED": "Sending to the customer now; {{n}} staff told."
+    },
+    "AGENT": {
+      "NONE": "No agent yet — assign one",
+      "NONE_OPTION": "No agent (pays at the counter)",
+      "INACTIVE": "Agent no longer active — choose a new one",
+      "CHANGE": "Change agent",
+      "ASSIGN": "Assign agent",
+      "MODAL_TITLE": "Collecting agent",
+      "MODAL_HINT": "The member moves to this agent's \"My members\" in the Pigmy Collect app straight away. The change is kept in the account's change history.",
+      "SAVED": "Agent saved",
+      "REMOVED": "Agent removed",
+      "SAVE_FAILED": "Could not change the agent. Try again."
     }
   },
   "UNAUTHORIZED": {
@@ -5254,6 +5442,10 @@
       "SEARCHING": "Searching...",
       "CHANGE_BTN": "Change",
       "INFO_BANNER": "If this branch has no approval rules configured, the loan auto-approves immediately. Otherwise it goes to the branch's designated approver(s) — track it from here or via My Tasks."
+    },
+    "TILES": {
+      "ASKED": "{{amount}} asked",
+      "OWED": "{{amount}} still owed"
     }
   },
   "GLOBAL_CUSTOMERS": {
@@ -5373,7 +5565,24 @@
     "SEARCH_PLACEHOLDER": "Transaction ID, account number or customer name...",
     "CREDITS": "Credits",
     "DEBITS": "Debits",
-    "BALANCE_AFTER": "Balance After"
+    "BALANCE_AFTER": "Balance After",
+    "DETAIL": {
+      "TITLE": "Transaction details",
+      "NO_NARRATION": "No narration",
+      "REVERSED": "This transaction was reversed",
+      "IS_REVERSAL": "This entry reverses an earlier transaction",
+      "NUMBER": "Transaction number",
+      "POSTED_AT": "Posted on",
+      "VALUE_DATE": "Value date",
+      "CHANNEL": "Channel",
+      "REFERENCE": "Reference",
+      "PRINCIPAL": "Principal part",
+      "INTEREST": "Interest part",
+      "ACCOUNT": "Account",
+      "ACCOUNT_BALANCE_NOW": "Balance now ₹{{amount}}",
+      "CUSTOMER": "Customer",
+      "OPEN_ACCOUNT": "Open account"
+    }
   },
   "REPORTS": {
     "DOWNLOAD": "Preview",
@@ -5565,7 +5774,16 @@
     },
     "LOAN_ACCOUNT_HINT": "Balance, transactions and repayment live on the account page",
     "SECURED_AGAINST": "Secured against deposit",
-    "SECURED_DETAIL": "(balance ₹{{balance}}, lien ₹{{lien}})"
+    "SECURED_DETAIL": "(balance ₹{{balance}}, lien ₹{{lien}})",
+    "AUTO_APPROVED": "Approved automatically (no approval rule for this amount)",
+    "FUNDS_TITLE": "Branch money for this loan",
+    "FUNDS_OK": "Enough to lend",
+    "FUNDS_SHORT": "Not enough",
+    "FUNDS_SHORT_APPROVE": "The branch has ₹{{free}} free to lend, less than this loan of ₹{{amount}}. Approve stays off until more money comes into the branch (deposits, repayments or a transfer).",
+    "FUNDS_SHORT_DISBURSE": "The branch has ₹{{free}} free to lend, less than this loan of ₹{{amount}}. Pay out stays off until more money comes into the branch (deposits, repayments or a transfer).",
+    "APPROVE_CONFIRM_TITLE": "Approve this loan?",
+    "APPROVE_CONFIRM_BODY": "You are approving loan {{number}} of ₹{{amount}} for {{name}}. After approval it waits for pay out.",
+    "APPROVING": "Approving…"
   },
   "CUSTOMER_SEARCH_MODAL": {
     "SUBTITLE": "Search by name, phone, CIF or document number",
@@ -5742,6 +5960,12 @@
       "PART": "Any amount below {{limit}} is recorded on {{date}} as a part payment; the loan stays open.",
       "GAP": "This amount would clear the loan on the working date. Enter less than {{limit}} for a part payment, or {{amount}} to close it.",
       "PRINCIPAL": "The whole principal cannot be repaid on a past date. Pay less, or close the loan for {{amount}} with Repayment."
+    },
+    "CHANNEL": {
+      "LABEL": "Paid by",
+      "CASH": "Cash at counter",
+      "HINT_CASH": "Goes into Cash in Hand.",
+      "HINT_BANK": "Goes into the branch's bank account (Balance with Apex / Scheduled Banks), not the cash drawer."
     }
   },
   "SYSTEM_LOGS": {
@@ -5882,9 +6106,9 @@
   },
   "RECORD_LOCKS": {
     "TITLE": "Record Locks",
-    "SUBTITLE": "Records currently open for editing — force-unlock one that's been stuck a while.",
+    "SUBTITLE": "Records open for editing right now. Unlock any of them when someone is done or left a page open.",
     "REFRESH": "Refresh",
-    "TTL_NOTE": "A lock is considered stale once it's gone {{minutes}} minute(s) without activity — configurable in Platform Settings.",
+    "TTL_NOTE": "A lock turns Idle after {{minutes}} minute(s) without activity. Closing a page or signing out releases its locks at once; opening the same record again yourself takes your own lock back.",
     "EMPTY_TITLE": "Nothing locked right now",
     "EMPTY_MESSAGE": "No records are currently open for editing in your scope.",
     "TABLE_TITLE": "Currently Locked",
@@ -5897,17 +6121,28 @@
       "STATUS": "Status",
       "ACTION": "Action"
     },
-    "STATUS_ACTIVE": "Active",
-    "STATUS_STALE": "Stale",
-    "UNLOCK_BTN": "Force Unlock",
+    "STATUS_ACTIVE": "Editing now",
+    "STATUS_STALE": "Idle",
+    "UNLOCK_BTN": "Unlock",
     "UNLOCKING": "Unlocking...",
     "STILL_ACTIVE_HINT": "Still actively locked — wait for it to go stale, or ask the person holding it to finish/cancel.",
-    "CONFIRM_TITLE": "Force Unlock This Record?",
-    "CONFIRM_BODY": "This will release the {{resource}} lock currently held by {{name}}. It only became unlockable because it went stale — this does not interrupt an active edit.",
-    "CONFIRM_HINT": "If the original session comes back, its next save will simply fail with a normal conflict message rather than silently overwrite anything.",
+    "CONFIRM_TITLE": "Unlock this record?",
+    "CONFIRM_BODY": "This releases the {{resource}} lock held by {{name}}, so others can edit it.",
+    "CONFIRM_HINT": "Nothing already saved changes. The unlock is kept in the activity log.",
     "UNLOCKED": "Lock released.",
     "UNLOCK_FAILED": "Could not release this lock.",
-    "LOAD_FAILED": "Failed to load record locks."
+    "LOAD_FAILED": "Failed to load record locks.",
+    "CONFIRM_ACTIVE": "{{name}} is editing it right now. Their changes not yet saved will be lost, and they will be told it was unlocked.",
+    "UNLOCK_ALL_IDLE": "Unlock {{count}} idle",
+    "UNLOCKED_MANY": "{{count}} record(s) unlocked.",
+    "TILE_ALL": "Locked now",
+    "TILE_ACTIVE": "Being edited",
+    "TILE_IDLE": "Idle over {{minutes}} min",
+    "SEARCH": "Search record or person",
+    "HELD_BY": "Held by {{name}}",
+    "SINCE": "since",
+    "NO_MATCH": "No lock matches this search.",
+    "LOST_TITLE": "This record was unlocked"
   },
   "INTEREST_CREDITING_RUNS": {
     "BACK": "Back",
@@ -6148,7 +6383,9 @@
     "SCOPE_BRANCH_STAFF": "Whole bank · view only",
     "VIEW_ONLY": "View only",
     "VIEW_ONLY_TIP": "Head office and other branches' users can be viewed but not changed here.",
-    "ROLE_LABEL": "Role"
+    "ROLE_LABEL": "Role",
+    "EMPTY_FILTERED": "Try other filters or a different search.",
+    "EMPTY_NONE": "No users have been added yet."
   },
   "ACCOUNT_PRODUCT_FIELDS": {
     "NONE_OPTION": "None",
@@ -7271,7 +7508,7 @@
   },
   "INVESTMENTS": {
     "TITLE": "Investments",
-    "SUBTITLE": "Where the society's own money is placed — and what it is earning.",
+    "SUBTITLE": "Where the society's own money is placed — with any bank, society or scheme — and what it is earning.",
     "PLACE": "Place investment",
     "PLACE_TITLE": "Place money with an institution",
     "PLACE_BODY": "This posts to the books straight away: the Investments head is debited and the money leaves whichever head you pay it out of. It is the society's own money, not a member's — so it cannot exceed what that head actually holds.",
@@ -7286,14 +7523,20 @@
       "ACTIVE": "Active",
       "MATURED": "Matured",
       "CLOSED_EARLY": "Encashed early",
-      "ALL": "All"
+      "ALL": "All",
+      "CLOSED": "Closed",
+      "RENEWED": "Renewed"
     },
     "INSTRUMENT": {
       "BANK_DEPOSIT": "Term deposit with a bank",
       "GOVERNMENT_SECURITY": "Government security",
       "INSTITUTIONAL_SHARES": "Shares in an institution",
       "MUTUAL_FUND": "Mutual fund",
-      "OTHER": "Other"
+      "OTHER": "Other",
+      "RECURRING_DEPOSIT": "Recurring deposit",
+      "POST_OFFICE": "Post office scheme (NSC, KVP, TD)",
+      "TREASURY_BILL": "Treasury bill",
+      "BONDS_DEBENTURES": "Bonds / debentures"
     },
     "COL": {
       "REF": "Reference",
@@ -7362,7 +7605,160 @@
     "FUNDED_FROM_HINT": "Bank account is the society's balance with the apex or district central bank. Cash in hand is the drawer itself. Whichever you choose is credited by this amount, so it has to hold it.",
     "REMAINING_AFTER": "{{head}} holds ₹{{before}}. After this placement it will hold ₹{{after}}.",
     "NOT_ENOUGH": "{{head}} holds only ₹{{available}}, so ₹{{amount}} cannot be placed out of it. Paying out more than a head holds would drive it negative — the books would say the society owes its own cash. Record the money coming in first, choose the other source, or place less.",
-    "MORE_ACTIONS": "More actions"
+    "MORE_ACTIONS": "More actions",
+    "PAYOUT": {
+      "MONTHLY": "Monthly",
+      "QUARTERLY": "Quarterly",
+      "HALF_YEARLY": "Half-yearly",
+      "YEARLY": "Yearly",
+      "AT_MATURITY": "At maturity"
+    },
+    "PAYOUT_LABEL": "Interest paid",
+    "NEXT_PAYOUT": "Next interest due",
+    "EXPECTED": "Should have earned so far",
+    "ACT": {
+      "PLACE": "Place money",
+      "ADD": "Add money",
+      "INTEREST": "Interest / dividend received",
+      "ACCRUE": "Book interest earned",
+      "REDEEM": "Take part out",
+      "RENEW": "Renew",
+      "CLOSE": "Close (money back)",
+      "VALUE": "Market value",
+      "EDIT": "Correct details",
+      "WITHDRAW": "Withdraw (entered in error)"
+    },
+    "DONE": {
+      "PLACE": "Investment placed",
+      "ADD": "Money added",
+      "INTEREST": "Income recorded",
+      "ACCRUE": "Interest earned booked",
+      "REDEEM": "Part taken out",
+      "RENEW": "Investment renewed",
+      "CLOSE": "Investment closed",
+      "EDIT": "Investment updated",
+      "VALUE": "Market value saved",
+      "WITHDRAW": "Investment withdrawn"
+    },
+    "ENTRY": {
+      "PLACED": "Placed",
+      "TOPUP": "Money added",
+      "INTEREST": "Interest received",
+      "DIVIDEND": "Dividend received",
+      "ACCRUED": "Interest earned booked",
+      "REDEEMED": "Part taken out",
+      "CLOSED": "Closed",
+      "RENEWED": "Renewed"
+    },
+    "HEADS": {
+      "INVESTMENTS": "Investments",
+      "INSTITUTION_DEPOSIT": "The institution's deposit head",
+      "INSTITUTION_INTEREST": "The institution's interest head",
+      "OWN_HEAD": "{{name}} Deposit (opened if new)",
+      "INTEREST": "Interest on Investments",
+      "TDS": "TDS Receivable",
+      "ACCRUED": "Interest Accrued on Investments",
+      "GAIN": "Profit on Sale of Investments",
+      "LOSS": "Loss on Investments",
+      "DIVIDEND": "Dividend Received"
+    },
+    "INCOME_YEAR": "Income this year",
+    "FY": "Financial year {{from}} – {{to}}, from the books",
+    "MATURING_30": "Maturing in 30 days",
+    "MATURING_NOTE_90": "{{count}} within 90 days",
+    "OVERDUE_COUNT": "{{count}} past maturity — act now",
+    "WHERE": "Where it is placed",
+    "WHERE_NOTE": "Active, at cost · tap a bar to filter",
+    "WHERE_NONE": "Nothing active at the moment.",
+    "ACCRUED": "Earned, not received",
+    "TDS_TOTAL": "TDS to claim",
+    "MARKET": "Market value",
+    "BOOKS": "Books check",
+    "BOOKS_MATCH": "The investment heads in the ledger equal this register, to the paisa.",
+    "BOOKS_DIFFER": "Some investment heads differ from this register — probably a voucher posted to them by hand. Check the heads below in the ledger.",
+    "OPEN_LEDGER": "Open the ledger",
+    "FILTER_TYPE": "Kind",
+    "FILTER_INSTITUTION": "Institution",
+    "FILTER_MATURING": "Maturing",
+    "MATURING_FILTER": {
+      "30": "Within 30 days",
+      "90": "Within 90 days",
+      "365": "Within a year",
+      "ALL": "Any maturity",
+      "OVERDUE": "Past maturity"
+    },
+    "SEARCH_PH": "Search number, holder or reference",
+    "NONE_FILTERED": "No investments match these filters.",
+    "LOADING_MORE": "Loading more…",
+    "UNITS": "Units / shares held",
+    "UNITS_N": "{{n}} units",
+    "UNITS_MORE": "Units bought",
+    "UNITS_SOLD": "Units sold",
+    "INSTALMENT": "Monthly instalment",
+    "HELD_IN": "Ledger head",
+    "INCOME_IN": "Income goes to",
+    "CLOSED_ON": "Closed on",
+    "HISTORY": "Ledger entries",
+    "HISTORY_NONE": "No entries yet.",
+    "REVERSED": "Reversed",
+    "PLACE_BODY_SHORT": "Posts to the books straight away.",
+    "REVIEW_BODY": "Check the entry below. When you confirm, it is posted to the ledger at once with today’s working date rules, and the register is updated.",
+    "REVIEW_HEAD": "Ledger head",
+    "DEBIT": "Debit",
+    "CREDIT": "Credit",
+    "TOTAL": "Total",
+    "REVIEW_NOTHING": "Nothing moves in the ledger — only the register changes.",
+    "REVIEW_FOOT": "To undo a wrong entry later, use a reversing voucher in the ledger — entries are never erased.",
+    "CHECK_ENTRY": "Check the entry",
+    "CONFIRM_POST": "Confirm and post",
+    "KIND": "Kind of investment",
+    "INSTITUTION": "Institution",
+    "INSTITUTION_PH": "Pick a recorded bank or society",
+    "INSTITUTION_HINT": "With an institution, the money gets its own ledger heads (e.g. \"BDCC Deposit\" and its interest), opened the first time. Without one it goes to the standard Investments head.",
+    "NEW_INSTITUTION": "New institution",
+    "INSTITUTION_ADDED": "Institution recorded",
+    "INST_NAME": "Full name",
+    "INST_SHORT": "Short name (used in head names)",
+    "INST_PLACE": "Place / branch",
+    "INST_TYPE": "Type",
+    "INST_TYPES": {
+      "BANK": "Bank",
+      "SOCIETY": "Society / other"
+    },
+    "INST_SAVE": "Record institution",
+    "AMOUNT": "Amount",
+    "RATE_COUPON": "Rate / coupon",
+    "ON": "Date",
+    "AS_ON": "As on",
+    "ADD_NOTE": "Use this for an RD instalment, a top-up of a deposit, or more shares or units bought. The money leaves the account you choose.",
+    "KIND_INCOME": "What came in",
+    "INCOME_KIND": {
+      "INTEREST": "Interest",
+      "DIVIDEND": "Dividend"
+    },
+    "GROSS": "Gross amount (before tax)",
+    "TDS": "TDS kept back",
+    "REINVEST": "Leave it in the investment (cumulative)",
+    "ACCRUED_CLEARS": "₹{{amount}} was booked earlier as earned; that part clears the booking instead of counting as income again.",
+    "EARNED_AMOUNT": "Interest earned, not yet received",
+    "ACCRUE_NOTE": "Usually done on 31 March, so the year’s income is right even if the institution pays later. When the money arrives, record it with \"Interest received\" — the booked part is cleared, not counted twice.",
+    "COST_OUT": "Part of the money placed being taken out",
+    "COST_OUT_HINT": "Less than the ₹{{amount}} held. To take it all out, use Close.",
+    "GAIN_NOTE": "₹{{amount}} above cost is booked as income.",
+    "LOSS_NOTE": "₹{{amount}} below cost is booked to Loss on Investments.",
+    "AT_COST": "Exactly at cost — no profit or loss.",
+    "MATURITY_VALUE": "Value at maturity (principal + interest)",
+    "REINVEST_AMOUNT": "Put back into the new deposit",
+    "RENEW_ALL": "All of it goes into the new deposit.",
+    "RENEW_PAYOUT": "₹{{amount}} is paid into the account you choose below.",
+    "RENEW_TOO_MUCH": "More than came back after tax.",
+    "RENEWED_ON": "Renewed on",
+    "NEW_RATE": "New rate",
+    "NEW_MATURITY": "New maturity date",
+    "NEW_REFERENCE": "New receipt number",
+    "VALUE_NOTE": "A note of what it would fetch today, for shares, funds and bonds. It is never posted to the books; the balance sheet keeps showing cost.",
+    "NO_PURSE": "No cash or bank account head is set up for this branch.",
+    "HQ_READ_ONLY": "Head office view: every branch's investments, read only. Each branch places and manages its own investments."
   },
   "GL_CATALOGUE": {
     "TITLE": "GL Catalogue",
@@ -7441,7 +7837,9 @@
       "INCOME": "Income",
       "EXPENDITURE": "Expenditure"
     },
-    "CONTROL_TYPE_PLACEHOLDER": "SAVINGS"
+    "CONTROL_TYPE_PLACEHOLDER": "SAVINGS",
+    "ALL_STATUSES": "All",
+    "RETIRED": "Retired"
   },
   "SYSTEM_JOBS_PAGE": {
     "PAGE_TITLE": "System Jobs",
@@ -7482,7 +7880,9 @@
   "CHARTS_COMMON": {
     "NOT_ENOUGH_DATA": "Not enough data in this range yet.",
     "NO_TXN_ACTIVITY": "No transaction activity in this range.",
-    "NO_USAGE_ACTIVITY": "No usage activity in this range."
+    "NO_USAGE_ACTIVITY": "No usage activity in this range.",
+    "SHOW_BOTH": "Both",
+    "ONLY": "{{name}} only"
   },
   "DATE_RANGE_FILTER": {
     "CLEAR_TOOLTIP": "Clear date filter"
@@ -7579,12 +7979,12 @@
     "SUB": "{{period}} · counted by the date each entry is for",
     "ADDS_UP": "Adds up to the paisa",
     "DEPOSITED": "Deposited by members",
-    "DEPOSITED_SUB": "Cash, cheques and transfers paid in",
+    "DEPOSITED_SUB": "Cash, cheques and transfers deposited",
     "LOANS_IN": "Loans paid into accounts",
     "LOANS_IN_SUB": "Loan money credited to members' savings",
     "INTEREST_SUB": "Interest added to deposits, less any reversed",
     "WITHDRAWN": "Withdrawn by members",
-    "WITHDRAWN_SUB": "Cash, cheques and transfers paid out",
+    "WITHDRAWN_SUB": "Cash, cheques and transfers withdrawn",
     "CHARGES": "Fees and deductions",
     "CHARGES_SUB": "Loan fees, share money and other charges",
     "TODAY": "Today: {{amount}}",
@@ -7638,7 +8038,8 @@
       "KYC": "Members by KYC status",
       "KYC_OF": "Members with KYC — {{status}}",
       "FLOW_LOANS_IN": "Loans paid into accounts in the period",
-      "FLOW_CHARGES": "Fees and deductions in the period"
+      "FLOW_CHARGES": "Fees and deductions in the period",
+      "DEPOSITS_OF_FAMILY": "{{family}} — accounts"
     },
     "EXPLAIN": {
       "DEPOSITS": "Every open deposit account (savings, current, FD, RD, pigmy) and its balance today. Their total is the figure on the dashboard; the same amount sits in the deposit heads of the general ledger.",
@@ -7762,13 +8163,13 @@
     "LOANS_NOUN": "loans",
     "PAYMENTS_NOUN": "payments",
     "LOAN_HINT": "Click a point to see the loans paid out (or repayments taken) that day.",
-    "DEPOSITS": "Paid in",
-    "WITHDRAWALS": "Taken out",
+    "DEPOSITS": "Deposits",
+    "WITHDRAWALS": "Withdrawals",
     "ENTRIES_NOUN": "entries",
-    "PAID_IN": "Paid in",
-    "TAKEN_OUT": "Taken out",
+    "PAID_IN": "Deposits",
+    "TAKEN_OUT": "Withdrawals",
     "NET": "Net",
-    "NET_SUB": "paid in − taken out",
+    "NET_SUB": "deposits − withdrawals",
     "N_ENTRIES": "{{n}} entries",
     "ROUNDING": " + rounding {{r}}"
   },
@@ -8474,6 +8875,13 @@
       "BILLING_DONE": "Checked {{checked}} subscription(s), sent {{sent}} reminder(s).",
       "LOANREM_DONE": "Checked {{checked}} loan(s), emailed {{sent}} customer(s), told {{staff}} staff.",
       "YOUR_BRANCH": "Your branch"
+    },
+    "RUN_LINKS": {
+      "ACCOUNT": "Open account",
+      "TRANSACTION": "Interest entry",
+      "TRANSACTIONS": "Transactions",
+      "LOAN": "Open loan",
+      "LOAN_ACCOUNT": "Loan account"
     }
   },
   "CUSTOMER_ACCOUNTS": {
@@ -9705,7 +10113,8 @@
     "TABS": "Previous / next tab",
     "CLOSE": "Close a window",
     "BROWSER_BACK": "Back to the previous page",
-    "HELP": "Show these shortcuts"
+    "HELP": "Show these shortcuts",
+    "QUICK_SEARCH": "Find a customer or account"
   },
   "HELP": {
     "TITLE": "Help",
@@ -9769,7 +10178,11 @@
       "PUBLISHED": "Published (others can read it)",
       "CANCEL": "Cancel",
       "SAVE": "Save article"
-    }
+    },
+    "RELATED": "More in this section",
+    "RECENT": "Recently opened",
+    "COPY_LINK": "Copy link",
+    "LINK_COPIED": "Link copied"
   },
   "PDF_PREVIEW": {
     "SUBTITLE": "Check it, then print or save",
@@ -10063,7 +10476,8 @@
     "TITLE_BRANCH": "Pay this branch's bill",
     "ONLINE_OFF": "Online payment is not switched on yet. Pay by cash, UPI or bank transfer to the platform team below; they record it on your bill, usually the same day.",
     "SUBTITLE_BRANCH": "Pay this branch's bill by UPI, card, net banking or wallet. It is marked paid as soon as the payment is confirmed.",
-    "SUBTITLE_OFF": "Pay by cash or bank transfer to the platform team; they record it on the bill."
+    "SUBTITLE_OFF": "Pay by cash or bank transfer to the platform team; they record it on the bill.",
+    "NO_DUES": "No dues — all bills are paid"
   },
   "PAYMENTS_PAGE": {
     "TITLE": "Payments",
@@ -10225,7 +10639,17 @@
     "USERS_UNLIMITED": "{{used}} (no limit)",
     "USERS_MAX": "At most {{max}} users",
     "MESSAGES": "Messages",
-    "CHANGE_NOTE": "The new plan starts now; the days already used are billed on the old plan. The branch's manager and head office are told."
+    "CHANGE_NOTE": "The new plan starts now; the days already used are billed on the old plan. The branch's manager and head office are told.",
+    "WHEN": "When should the new plan start?",
+    "WHEN_RENEWAL": "When this period ends ({{date}})",
+    "WHEN_RENEWAL_HINT": "The period running now stays on the current plan. The new plan, price and features start on that date.",
+    "WHEN_NOW": "Right away",
+    "WHEN_NOW_HINT": "Features and user limits change today, and the bill for the period running now is worked out on the new plan.",
+    "PENDING_TITLE": "Plan change planned: {{from}} → {{to}}",
+    "PENDING_BODY": "Starts on {{date}}. From then the branch pays ₹{{amount}} per bill ({{cycle}}). Until then nothing changes.",
+    "PENDING_CANCEL": "Cancel change",
+    "PENDING_CANCEL_TITLE": "Cancel the planned plan change?",
+    "PENDING_CANCEL_BODY": "The branch stays on {{plan}} and its bills carry on as now."
   },
   "BRANCH_PLANS": {
     "TITLE": "Branch plans",
@@ -10326,6 +10750,159 @@
     "REMOVE_BODY": "\"{{name}}\" stops from the next bill and the branch pays its plan's full price. Bills already raised keep their discount.",
     "NEED_CODE": "Type or pick an offer code.",
     "NEED_REASON": "Give a reason of at least 5 letters.",
-    "FAILED": "Could not change the offer."
+    "FAILED": "Could not change the offer.",
+    "HOW_IT_WORKS": "How an offer works: its discount is taken off each bill as its own line, starting with the next bill, for the number of bills the offer allows. Bills already raised do not change."
+  },
+  "HOME_PRODUCTS": {
+    "FAMILY": {
+      "SAVINGS_CURRENT": "Savings & Current",
+      "PIGMY": "Pigmy",
+      "TERM_DEPOSIT": "Fixed / Recurring Deposit",
+      "SHARE": "Share",
+      "LOAN": "Loan"
+    },
+    "N_ACCOUNTS": "{{n}} accounts",
+    "N_LOANS": "{{n}} live loans",
+    "DEPOSIT_SUB": "What members hold with us today",
+    "SHARE_SUB": "Members' share capital — owned by members, not a deposit",
+    "LOAN_SUB": "Principal out today, plus {{interest}} interest due",
+    "LOAN_LATE": "{{n}} late · {{amount}} past its due date",
+    "NONE_YET": "No accounts yet",
+    "UNNAMED": "Other",
+    "MORE": "+{{n}} more products"
+  },
+  "HOME_FLOW": {
+    "TITLE": "Money movement by product",
+    "AT_START": "At start",
+    "AT_END": "At end",
+    "SHARES_BOUGHT": "Shares bought",
+    "SHARES_RETURNED": "Shares returned",
+    "LOANS_OUT_NOW": "Out today",
+    "RECOVERED_SPLIT": "{{p}} principal · {{i}} interest",
+    "LOADING": "Loading the period…",
+    "EQUATION": "For each product type: at start + money in − money out = at end. Loans show what was given and recovered in the period. Click any figure to see its entries."
+  },
+  "QUICK_SEARCH": {
+    "TITLE": "Quick search",
+    "BUTTON": "Search",
+    "PLACEHOLDER": "Name, phone, customer no. or account no.",
+    "HINT": "Type at least 2 letters or digits to find a customer or an account.",
+    "NONE": "Nothing found for \"{{term}}\".",
+    "CUSTOMER": "Customer",
+    "ACCOUNT": "Account",
+    "MOVE": "move",
+    "OPEN": "open"
+  },
+  "FOLLOW_UPS": {
+    "TITLE": "Today's follow-ups",
+    "SUBTITLE": "Members to contact today",
+    "MATURING": "Deposits maturing in 7 days",
+    "OVERDUE": "Loans past due date",
+    "KYC": "KYC waiting",
+    "NONE_MATURING": "No deposit matures this week.",
+    "NONE_OVERDUE": "No loan is past its due date.",
+    "NONE_KYC": "No KYC is waiting.",
+    "KYC_HINT": "New customers waiting for KYC approval.",
+    "OPEN_LIST": "Open the list",
+    "TODAY": "Today",
+    "IN_DAYS": "In {{days}} days",
+    "DAYS_LATE": "{{days}} days late",
+    "ALL_CLEAR": "Nothing to follow up today: no deposit matures this week, no loan is overdue, and no KYC is waiting.",
+    "LOAD_FAILED": "Today's follow-ups could not be loaded."
+  },
+  "CASH_COUNT": {
+    "ACTION": "Cash count",
+    "ACTION_SUB": "Tally the drawer",
+    "TITLE": "Cash count",
+    "SUBTITLE": "Count the drawer note by note and compare it with Cash in Hand in the books.",
+    "TAB_COUNT": "Today's count",
+    "TAB_HISTORY": "Earlier counts",
+    "HOW_TO": "Type how many of each note and coin are in the drawer.",
+    "COPY_LAST": "Start from last count",
+    "CLEAR": "Clear",
+    "NOTES": "Notes",
+    "COINS": "Coins",
+    "PIECES_OF": "Number of ₹{{value}} pieces",
+    "NOTE": "Note (optional)",
+    "NOTE_PLACEHOLDER": "E.g. ₹100 found later in the slip box",
+    "COUNTED": "Counted",
+    "BOOK": "Cash in Hand (books)",
+    "MATCH": "Matches the books",
+    "EXCESS": "{{amount}} more than the books",
+    "SHORT": "{{amount}} short of the books",
+    "MATCH_HINT": "The drawer and the books agree to the paisa.",
+    "DIFF_HINT": "Recount, or look for a slip not yet entered. Saving records the difference; it does not change the books.",
+    "LAST_TODAY": "Last count today at {{time}} by {{name}}: {{amount}}",
+    "CONFIRM_TITLE": "Save this count?",
+    "CONFIRM_BODY": "{{total}} for {{date}}. A saved count cannot be changed; count again to record a new one.",
+    "REVIEW": "Review",
+    "SAVE": "Save count",
+    "SAVING": "Saving...",
+    "SAVED_TITLE": "Cash count saved",
+    "SAVED_MATCH": "The drawer matches the books.",
+    "SAVED_EXCESS": "The drawer has {{amount}} more than the books.",
+    "SAVED_SHORT": "The drawer is {{amount}} short of the books.",
+    "HISTORY_EMPTY": "No counts saved for this branch yet.",
+    "COL_WHEN": "Date",
+    "COL_BY": "Counted by",
+    "COL_DIFF": "Difference",
+    "MATCHED": "Matched",
+    "NOTE_SHORT": "₹{{value}} note",
+    "COIN_SHORT": "₹{{value}} coin",
+    "SHOWING": "{{from}}–{{to}} of {{total}}"
+  },
+  "PIGMY_TODAY": {
+    "TITLE": "Pigmy collections today",
+    "SUBTITLE": "Door-step deposits taken by agents in the Pigmy Collect app",
+    "COLLECTED": "Collected today",
+    "COUNT": "{{n}} collections",
+    "ACCOUNTS": "{{n}} pigmy accounts",
+    "AGENTS": "By agent",
+    "NONE": "No collections yet today.",
+    "MONTH_TOTAL": "This month ₹{{amount}}",
+    "NO_AGENTS": "No collecting agents yet. Tick \"Pigmy collector\" on a user to add one.",
+    "VISITED": "{{visited}} of {{total}} customers visited",
+    "MONTH": "This month ₹{{amount}}"
+  },
+  "PAGER": {
+    "SHOWING": "Showing {{from}}–{{to}} of {{total}}",
+    "PREV": "Previous page",
+    "NEXT": "Next page"
+  },
+  "USER_ROLES": {
+    "SEARCH": "Search roles…",
+    "PERMS": "{{count}} permissions",
+    "NONE": "No roles to choose from",
+    "OPEN_ROLE": "View role",
+    "LEVEL": {
+      "L1": "Platform",
+      "L2": "Head office",
+      "L3": "Branch manager level",
+      "L4": "Branch staff level"
+    },
+    "BLOCK": {
+      "PLATFORM_ONLY": "Only the platform can give this role",
+      "PLATFORM_ROLE": "Platform role — for platform staff only",
+      "NEEDS_BANK": "Choose a bank first",
+      "NEEDS_BRANCH": "Needs a branch — choose the branch first",
+      "ABOVE_YOU": "Above your level",
+      "WIDER_THAN_YOURS": "Has permissions you don't have"
+    },
+    "MORE": "{{count}} more roles — type to search",
+    "CLEAR": "Clear role"
+  },
+  "USER_DUTIES": {
+    "TITLE": "Duties",
+    "SUBTITLE": "What this person can be picked for. Their role must also allow the work.",
+    "MISMATCH": "On, but the role can't do this work — switch it off or change the role.",
+    "ON": "On",
+    "OFF": "Off",
+    "NEEDS": {
+      "isLoanApprover": "Needs Loans → Approve in the role",
+      "isKycApprover": "Needs Customers → Approve in the role",
+      "isVoucherApprover": "Needs Ledger → Approve vouchers in the role",
+      "isAdjustmentApprover": "Needs Ledger → Approve adjustments in the role",
+      "isPigmyCollector": "Needs Accounts & Cash → Create in the role"
+    }
   }
 }

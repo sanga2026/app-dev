@@ -275,8 +275,9 @@ export class PlatformPaymentsService {
     try {
       // Head-office admins, and for a branch's payment also that branch's manager.
       const admins = await runAsPlatform(this.dataSource, () => this.dataSource.query(
-        `SELECT id, "branchId" FROM users WHERE "bankId" = $1 AND "isActive" = true AND deleted_at IS NULL
-            AND (("branchId" IS NULL AND "roleType" = 'BANK_ADMIN') OR ($2::uuid IS NOT NULL AND "branchId" = $2::uuid AND "roleType" = 'BRANCH_MANAGER'))`,
+        `SELECT u.id, u."branchId" FROM users u JOIN roles r ON r.id = u."roleId"
+          WHERE u."bankId" = $1 AND u."isActive" = true AND u.deleted_at IS NULL AND (r.permissions->'billing'->>'read') = 'true'
+            AND (u."branchId" IS NULL OR ($2::uuid IS NOT NULL AND u."branchId" = $2::uuid))`,
         [bankId, branchId]), bankId);
       for (const u of admins) {
         await this.notifications.notify(u.id, {

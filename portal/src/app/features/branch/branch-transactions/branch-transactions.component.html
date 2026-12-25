@@ -66,8 +66,8 @@
         </tr>
       </thead>
       <tbody>
-        <tr *ngFor="let t of transactions" [routerLink]="['/branch/accounts', t.accountId]"
-            [queryParams]="{ from: '/branch/transactions' }"
+        <tr *ngFor="let t of transactions" (click)="openTxn(t)" data-testid="txn-row"
+            tabindex="0" (keydown.enter)="openTxn(t)"
             class="hover:bg-slate-50 dark:hover:bg-slate-800/50 transition-colors cursor-pointer">
           <td><span class="font-mono text-xs font-bold text-primary-600 dark:text-primary-400 bg-primary-50 dark:bg-primary-900/30 px-2 py-0.5 rounded-lg">{{ t.transactionNumber || '—' }}</span></td>
           <td class="text-sm text-slate-500">{{ t.createdAt | date:'dd MMM yyyy, h:mm a' }}</td>
@@ -100,3 +100,103 @@
     </div>
   </div>
 </div>
+
+<!-- One transaction's details, opened from its row. Everything shown comes
+     from the row itself, so opening it costs no extra request. -->
+<app-modal-shell [visible]="!!selectedTxn" (dismissed)="closeTxn()" size="lg"
+                 [headerTitle]="'BRANCH_TRANSACTIONS.DETAIL.TITLE' | translate"
+                 [headerSubtitle]="selectedTxn?.transactionNumber || ''" headerIcon="pi-receipt" [showFooter]="true">
+  <div *ngIf="selectedTxn as t" class="space-y-5" data-testid="txn-detail">
+    <div class="flex items-center justify-between gap-4 p-4 rounded-xl"
+         [class.bg-emerald-50]="t.type === 'CREDIT'" [class.dark:bg-emerald-900/20]="t.type === 'CREDIT'"
+         [class.bg-red-50]="t.type === 'DEBIT'" [class.dark:bg-red-900/20]="t.type === 'DEBIT'">
+      <div class="flex items-center gap-3">
+        <span class="w-11 h-11 rounded-xl flex items-center justify-center text-white shadow-md"
+              [class.bg-emerald-500]="t.type === 'CREDIT'" [class.bg-red-500]="t.type === 'DEBIT'">
+          <i class="pi" [class.pi-arrow-down-left]="t.type === 'CREDIT'" [class.pi-arrow-up-right]="t.type === 'DEBIT'"></i>
+        </span>
+        <div>
+          <p class="text-[11px] font-bold uppercase tracking-wider"
+             [class.text-emerald-700]="t.type === 'CREDIT'" [class.text-red-700]="t.type === 'DEBIT'">
+            {{ (t.type === 'CREDIT' ? 'BRANCH_TRANSACTIONS.CREDITS' : 'BRANCH_TRANSACTIONS.DEBITS') | translate }}
+          </p>
+          <p class="text-sm text-slate-600 dark:text-slate-300">{{ t.note || ('BRANCH_TRANSACTIONS.DETAIL.NO_NARRATION' | translate) }}</p>
+        </div>
+      </div>
+      <p class="text-2xl font-bold tabular-nums whitespace-nowrap" data-testid="txn-detail-amount"
+         [class.text-emerald-600]="t.type === 'CREDIT'" [class.text-red-600]="t.type === 'DEBIT'">
+        {{ t.type === 'CREDIT' ? '+' : '−' }}₹{{ t.amount | number:'1.2-2' }}
+      </p>
+    </div>
+
+    <div *ngIf="t.reversed || t.reversalOfTransactionId" class="flex items-start gap-2 p-3 rounded-lg bg-amber-50 dark:bg-amber-900/20 text-amber-800 dark:text-amber-300 text-xs">
+      <i class="pi pi-replay mt-0.5"></i>
+      <span>{{ (t.reversed ? 'BRANCH_TRANSACTIONS.DETAIL.REVERSED' : 'BRANCH_TRANSACTIONS.DETAIL.IS_REVERSAL') | translate }}<ng-container *ngIf="t.reversalReason"> — {{ t.reversalReason }}</ng-container></span>
+    </div>
+
+    <div class="grid grid-cols-2 sm:grid-cols-3 gap-x-5 gap-y-4">
+      <div>
+        <p class="field-label">{{ 'BRANCH_TRANSACTIONS.DETAIL.NUMBER' | translate }}</p>
+        <p class="text-sm font-semibold font-mono text-slate-800 dark:text-slate-200 inline-flex items-center gap-1">
+          {{ t.transactionNumber || '—' }}
+          <app-copy-button *ngIf="t.transactionNumber" [value]="t.transactionNumber" [label]="'BRANCH_TRANSACTIONS.DETAIL.NUMBER' | translate"></app-copy-button>
+        </p>
+      </div>
+      <div>
+        <p class="field-label">{{ 'BRANCH_TRANSACTIONS.DETAIL.POSTED_AT' | translate }}</p>
+        <p class="text-sm font-semibold text-slate-800 dark:text-slate-200">{{ t.createdAt | date:'dd MMM yyyy, h:mm a' }}</p>
+      </div>
+      <div>
+        <p class="field-label">{{ 'BRANCH_TRANSACTIONS.DETAIL.VALUE_DATE' | translate }}</p>
+        <p class="text-sm font-semibold text-slate-800 dark:text-slate-200">{{ (t.valueDate | date:'dd MMM yyyy') || '—' }}</p>
+      </div>
+      <div>
+        <p class="field-label">{{ 'BRANCH_TRANSACTIONS.DETAIL.CHANNEL' | translate }}</p>
+        <p class="text-sm font-semibold text-slate-800 dark:text-slate-200">{{ channelLabel(t.channel) }}</p>
+      </div>
+      <div>
+        <p class="field-label">{{ 'BRANCH_TRANSACTIONS.BALANCE_AFTER' | translate }}</p>
+        <p class="text-sm font-semibold font-mono text-slate-800 dark:text-slate-200">₹{{ t.runningBalanceSnapshot | number:'1.2-2' }}</p>
+      </div>
+      <div *ngIf="t.reference">
+        <p class="field-label">{{ 'BRANCH_TRANSACTIONS.DETAIL.REFERENCE' | translate }}</p>
+        <p class="text-sm font-semibold font-mono text-slate-800 dark:text-slate-200 break-all">{{ t.reference }}</p>
+      </div>
+      <div *ngIf="t.principalComponent != null">
+        <p class="field-label">{{ 'BRANCH_TRANSACTIONS.DETAIL.PRINCIPAL' | translate }}</p>
+        <p class="text-sm font-semibold font-mono text-slate-800 dark:text-slate-200">₹{{ t.principalComponent | number:'1.2-2' }}</p>
+      </div>
+      <div *ngIf="t.interestComponent != null">
+        <p class="field-label">{{ 'BRANCH_TRANSACTIONS.DETAIL.INTEREST' | translate }}</p>
+        <p class="text-sm font-semibold font-mono text-amber-600 dark:text-amber-400">₹{{ t.interestComponent | number:'1.2-2' }}</p>
+      </div>
+    </div>
+
+    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+      <button type="button" (click)="openTxnAccount()" data-testid="txn-detail-account"
+              class="text-left p-3.5 rounded-xl border border-slate-200 dark:border-slate-700 hover:border-primary-300 hover:bg-primary-50/40 dark:hover:bg-primary-900/10 transition-colors group">
+        <p class="field-label">{{ 'BRANCH_TRANSACTIONS.DETAIL.ACCOUNT' | translate }}</p>
+        <p class="text-sm font-bold font-mono text-slate-900 dark:text-white flex items-center justify-between gap-2">
+          {{ t.account?.accountNumber }}
+          <i class="pi pi-arrow-right text-[11px] text-slate-300 group-hover:text-primary-500 group-hover:translate-x-0.5 transition-all"></i>
+        </p>
+        <p class="text-[11px] text-slate-400 mt-0.5">{{ 'BRANCH_TRANSACTIONS.DETAIL.ACCOUNT_BALANCE_NOW' | translate: { amount: (t.account?.availableBalance | number:'1.2-2') } }}</p>
+      </button>
+      <button type="button" (click)="openTxnCustomer()" [disabled]="!t.account?.customer?.id"
+              class="text-left p-3.5 rounded-xl border border-slate-200 dark:border-slate-700 hover:border-primary-300 hover:bg-primary-50/40 dark:hover:bg-primary-900/10 transition-colors group disabled:opacity-60 disabled:cursor-default">
+        <p class="field-label">{{ 'BRANCH_TRANSACTIONS.DETAIL.CUSTOMER' | translate }}</p>
+        <p class="text-sm font-bold text-slate-900 dark:text-white flex items-center justify-between gap-2">
+          {{ t.account?.customer?.firstName }} {{ t.account?.customer?.lastName }}
+          <i class="pi pi-arrow-right text-[11px] text-slate-300 group-hover:text-primary-500 group-hover:translate-x-0.5 transition-all"></i>
+        </p>
+        <p class="text-[11px] text-slate-400 font-mono mt-0.5">{{ t.account?.customer?.customerNumber }}</p>
+      </button>
+    </div>
+  </div>
+  <div modal-footer class="flex justify-end gap-2 w-full">
+    <button type="button" class="btn-secondary" (click)="closeTxn()">{{ 'COMMON.CLOSE' | translate }}</button>
+    <button type="button" class="btn-primary" (click)="openTxnAccount()">
+      <i class="pi pi-external-link text-xs mr-1"></i>{{ 'BRANCH_TRANSACTIONS.DETAIL.OPEN_ACCOUNT' | translate }}
+    </button>
+  </div>
+</app-modal-shell>

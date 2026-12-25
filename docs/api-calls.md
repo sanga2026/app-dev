@@ -59,6 +59,31 @@ security.
 - **Dashboard tiles:** each tile only shows when the user may read that list.
 - **Branch plans card:** only for head office with `banks:read`.
 
-**Not yet done:** a full sweep of every page against this checklist. Pages
-are brought in line as they are changed; any `403` seen in the browser
-network tab for a normal user is a bug to fix.
+- **Banks list (platform):** plan prices load only with
+  `subscription-plans:read`, so a support user no longer gets a `403`.
+- **Accounts list:** the type and status filters fetch again only when the
+  value really changes (the dropdown settling on its first value used to
+  load the list twice).
+- **Ledger:** the control-head check reads the chart of heads the page
+  already loads instead of asking for it a second time.
+- **GL catalogue:** the code boundary and the code bands come from one call.
+- **Dropdowns (all pages):** a dropdown no longer auto-picks an empty
+  "All" choice. Doing so fired the page's filter change, and a page that
+  rebuilds its option list on every check (System Messages, while its
+  categories were loading) reloaded itself forever and froze the tab.
+
+## Page-by-page sweep (2026-12-24)
+
+Every sidebar page was opened as a branch manager, a teller, a platform
+owner, a platform support user and a bank admin, recording each API call.
+
+- **No `403`s, failed calls or page errors** remain on any page.
+- **Expected repeats at sign-in:** platform settings load once when the
+  app starts and again after sign-in (the signed-in answer can differ). The
+  server health check runs every 5 seconds (offline detection). The offline
+  pre-fetch of look-up lists runs at most once every 12 hours per person.
+- **Expected `404`:** a branch with no plan yet answers "not found" on its
+  Billing page; the page shows "no plan yet" without an error.
+
+Pages changed later are brought in line as they are changed; any `403`
+seen in the browser network tab for a normal user is a bug to fix.

@@ -384,18 +384,17 @@ export class LoanOnboardingController {
   @Get('stats')
   @RequirePermissions('loans', 'read')
   @ApiOperation({ summary: 'Get loan portfolio statistics' })
-  async getLoanStats(@CurrentUser() user: UserEntity) {
-    // getVaultStats() only scopes when GIVEN a bankId/branchId — omitting
-    // them (as this call previously did) returns the whole PLATFORM's
-    // portfolio. Every role that holds `loans:read` (Bank Admin, Branch
-    // Manager, Staff, Loan Officer, ...) was seeing every other bank's
-    // aggregate loan counts/₹ totals too. Mirrors searchLoans() above for
-    // the bank scope, plus branch-scoping a branch-level user the same way
-    // every other stats/usage endpoint in this app does.
-    return await this.makerCheckerService.getVaultStats(
-      LoanApplicationEntity,
-      user.bankId ?? undefined,
-      user.branchId ?? undefined,
-    );
+  async getLoanStats(
+    @CurrentUser() user: UserEntity,
+    @Query('bankId') qBankId?: string,
+    @Query('branchId') qBranchId?: string,
+  ) {
+    // Narrowing only: a branch user is always held to their own branch and a
+    // bank user to their own bank; the query can only pick a branch inside
+    // that (or, for a platform viewer, a bank). Bad ids just match nothing.
+    const uuid = /^[0-9a-f-]{36}$/i;
+    const bankId = user.bankId ?? (qBankId && uuid.test(qBankId) ? qBankId : undefined);
+    const branchId = user.branchId ?? (qBranchId && uuid.test(qBranchId) ? qBranchId : undefined);
+    return await this.makerCheckerService.getVaultStats(LoanApplicationEntity, bankId, branchId);
   }
 }

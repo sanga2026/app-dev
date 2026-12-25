@@ -241,7 +241,7 @@
               {{ 'AUTH.LOGIN.APPROVAL.WAITING_TITLE' | translate }}
             </h2>
             <p class="mt-2 text-sm max-w-xs" style="color:#8b96b3">
-              {{ 'AUTH.LOGIN.APPROVAL.WAITING_DESC' | translate }}
+              {{ (pendingApproval?.approver === 'MANAGER' ? 'AUTH.LOGIN.APPROVAL.WAITING_DESC_MANAGER' : 'AUTH.LOGIN.APPROVAL.WAITING_DESC') | translate }}
             </p>
 
             <div class="mt-5 px-4 py-2.5 rounded-full bg-white/[.07] border border-white/10

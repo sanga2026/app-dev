@@ -31,9 +31,9 @@ const PRIORITY_OPTIONS: { value: TicketPriority; label: string; slaHint: string 
 ];
 
 const STATUS_FILTERS: { value: TicketStatus | 'ACTIVE' | 'DONE' | ''; label: string }[] = [
+  { value: '', label: 'TICKETS_LIST.STATUSES.ALL' },
   { value: 'ACTIVE', label: 'TICKETS_LIST.STATUSES.ACTIVE' },
   { value: 'DONE', label: 'TICKETS_LIST.STATUSES.DONE' },
-  { value: '', label: 'TICKETS_LIST.STATUSES.ALL' },
   { value: 'OPEN', label: 'TICKETS_LIST.STATUSES.OPEN' },
   { value: 'IN_PROGRESS', label: 'TICKETS_LIST.STATUSES.IN_PROGRESS' },
   { value: 'WAITING_ON_REPORTER', label: 'TICKETS_LIST.STATUSES.WAITING_ON_REPORTER' },
@@ -103,7 +103,8 @@ export class TicketsListComponent implements OnInit, OnDestroy {
   ticketOffset = 0;
   readonly ticketLimit = this.globalSettings.getPageSize('tickets');
   searchQuery = '';
-  statusFilter: TicketStatus | 'ACTIVE' | 'DONE' | '' = 'ACTIVE';
+  // Every filter starts on All (2026-12-24).
+  statusFilter: TicketStatus | 'ACTIVE' | 'DONE' | '' = '';
   /** Tab: platform → mine (assigned to me) / unassigned / all;
    * bank → mine (raised by me) / all. */
   view: 'mine' | 'unassigned' | 'all' = 'all';
@@ -248,12 +249,12 @@ export class TicketsListComponent implements OnInit, OnDestroy {
   }
 
   hasActiveFilters(): boolean {
-    return !!this.searchQuery || this.statusFilter !== 'ACTIVE' || !!this.priorityFilter || !!this.bankFilter;
+    return !!this.searchQuery || !!this.statusFilter || !!this.priorityFilter || !!this.bankFilter;
   }
 
   clearFilters() {
     this.searchQuery = '';
-    this.statusFilter = 'ACTIVE';
+    this.statusFilter = '';
     this.priorityFilter = '';
     this.bankFilter = null;
     this.applyFilters();

@@ -1,3 +1,4 @@
+import { NumberSeriesService } from '../number-ranges/number-series.service';
 import { Injectable, Logger } from '@nestjs/common';
 import { personName } from '../notifications/alert-values';
 import { InjectRepository } from '@nestjs/typeorm';
@@ -491,7 +492,7 @@ export class LedgerAdjustmentService {
     }
 
     return runInTransaction(async () => {
-      const number = await this.nextNumber(bankId, fy.startYear);
+      const number = await this.nextNumber(bankId, fy.startYear, branchId);
       const row = await this.repo.save(
         this.repo.create({
           bankId,
@@ -1177,19 +1178,13 @@ export class LedgerAdjustmentService {
     return a.length === b.length && a.every((v, i) => v === b[i]);
   }
 
-  /** ADJ-<FY start>-<seq>, from MAX + 1 under an advisory lock (never COUNT). */
-  private async nextNumber(bankId: string, startYear: number): Promise<string> {
-    const prefix = `ADJ-${startYear}-`;
-    const mgr = this.dataSource.manager;
-    await mgr.query('SELECT pg_advisory_xact_lock(hashtext($1))', [`gl-adjustment:${bankId}:${startYear}`]);
-    const row = await mgr
-      .createQueryBuilder(LedgerAdjustmentEntity, 'a')
-      .withDeleted()
-      .select(`COALESCE(MAX(NULLIF(regexp_replace(a."adjustmentNumber", '^.*-', ''), '')::int), 0)`, 'max')
-      .where('a."bankId" = :bankId', { bankId })
-      .andWhere('a."adjustmentNumber" LIKE :p', { p: `${prefix}%` })
-      .getRawOne<{ max: string }>();
-    return `${prefix}${String(Number(row?.max ?? 0) + 1).padStart(5, '0')}`;
+  /** Branch number series (created lazily: only needs the database). */
+  private _series?: NumberSeriesService;
+  private get series(): NumberSeriesService { return (this._series ??= new NumberSeriesService(this.dataSource)); }
+
+  /** ADJ number from the branch's yearly series, in the year being adjusted. */
+  private async nextNumber(bankId: string, startYear: number, branchId: string | null): Promise<string> {
+    return this.series.next(bankId, 'ADJUSTMENT', { branchId, date: `${startYear}-04-01` });
   }
 
   private dateOnly(v: string | Date | null | undefined): string {

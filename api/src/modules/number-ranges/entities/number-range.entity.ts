@@ -1,11 +1,13 @@
 // src/modules/number-ranges/entities/number-range.entity.ts
 
-import { Entity, Column, Index, Unique, ManyToOne, JoinColumn } from 'typeorm';
+import { Entity, Column, Index, ManyToOne, JoinColumn } from 'typeorm';
 import { BaseBankingEntity } from '../../../common/entities/base-banking.entity';
 import { BankEntity } from '../../banks/entities/bank.entity';
+import { BranchEntity } from '../../branches/entities/branch.entity';
 
 @Entity('number_ranges')
-@Unique(['bankId', 'type']) // 🛡️ CRITICAL: Prevents duplicate sequences for the same bank/type
+// One series per kind per branch (partial unique indexes UQ_nr_branch_type /
+// UQ_nr_bank_type, migration 1787660000000); branchId null = head office.
 export class NumberRangeEntity extends BaseBankingEntity {
   // --- 1. TENANT LINKAGE (The Institutional Anchor) ---
 
@@ -16,6 +18,33 @@ export class NumberRangeEntity extends BaseBankingEntity {
   @ManyToOne(() => BankEntity, { onDelete: 'CASCADE' })
   @JoinColumn({ name: 'bankId' })
   bank: BankEntity;
+
+  /** The branch this series belongs to; null = head office (branch codes,
+   *  and banks set up before ranges moved to branches). */
+  @Index()
+  @Column({ type: 'uuid', nullable: true })
+  branchId: string | null;
+
+  @ManyToOne(() => BranchEntity, { onDelete: 'CASCADE', nullable: true })
+  @JoinColumn({ name: 'branchId' })
+  branch?: BranchEntity;
+
+  /** Put the branch's code in the number (SB-003-001001). Needed for branch
+   *  series that share a prefix, so numbers stay unique across the bank. */
+  @Column({ type: 'boolean', default: false })
+  showBranch: boolean;
+
+  /** Put the financial year's start in the number (JV-003-2026-000001). */
+  @Column({ type: 'boolean', default: false })
+  showYear: boolean;
+
+  /** Start counting again from the first number every 1 April. */
+  @Column({ type: 'boolean', default: false })
+  resetEachYear: boolean;
+
+  /** The financial year (its start year) the count currently belongs to. */
+  @Column({ type: 'int', nullable: true })
+  lastYear: number | null;
 
   // --- 2. SEQUENCE IDENTITY ---
 

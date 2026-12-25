@@ -82,6 +82,6 @@ import { LedgerAdjustmentController } from './ledger-adjustment.controller';
   ],
   controllers: [GeneralLedgerController, VoucherApproverController, GlCounterpartyController, GlCatalogueController, LedgerAdjustmentController],
   providers: [CashBankService, GeneralLedgerService, LedgerReportsService, JournalService, LedgerPostingService, PeriodCloseService, VoucherApprovalService, LedgerSchedulesService, VoucherApproverService, GlCounterpartyService, GlCatalogueService, GlHeadRequestService, BackdatedPostingService, LedgerAdjustmentService],
-  exports: [JournalService, LedgerPostingService, GeneralLedgerService, GlCatalogueService, BackdatedPostingService, LedgerReportsService, CashBankService, LedgerAdjustmentService, LedgerSchedulesService, VoucherApprovalService, PeriodCloseService],
+  exports: [JournalService, LedgerPostingService, GeneralLedgerService, GlCatalogueService, GlCounterpartyService, BackdatedPostingService, LedgerReportsService, CashBankService, LedgerAdjustmentService, LedgerSchedulesService, VoucherApprovalService, PeriodCloseService],
 })
 export class GeneralLedgerModule {}

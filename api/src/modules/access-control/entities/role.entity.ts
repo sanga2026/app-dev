@@ -152,7 +152,18 @@ export type PermissionAction =
   //                 keep the branch's adjustment approver list. Nobody
   //                 approves their own — see LedgerAdjustmentService.
   | 'adjustEntries'
-  | 'approveAdjustment';
+  | 'approveAdjustment'
+  // 'billing' (a bank's or branch's own bill) — paying it and changing
+  // the plan are separate trust from seeing it.
+  | 'pay'
+  | 'changePlan'
+  // 'dashboard' — which parts of the Home page a role sees.
+  | 'finance'
+  | 'followUps'
+  // 'chat' — platform help desk (listed to every bank) and the bank-side
+  // people platform staff may start a chat with.
+  | 'helpDesk'
+  | 'platformContact';
 
 export type ResourcePermissions = Partial<Record<PermissionAction, boolean>>;
 
@@ -172,9 +183,12 @@ export type NavigationVisibility = Partial<Record<string, boolean>>;
 //  - platformIdentity: this role represents a platform identity (hidden from
 //    bank-scoped role pickers) — previously a hardcoded [PLATFORM_OWNER, SUPPORT]
 //    list in RolesService.
+//  - branchLevel: a user with this role must belong to a branch (the
+//    standard Auditor) — previously a hardcoded `role === 'AUDITOR'` check.
 export interface HierarchyTraits {
   managerTier?: boolean;
   platformIdentity?: boolean;
+  branchLevel?: boolean;
 }
 
 export interface PermissionMatrix {

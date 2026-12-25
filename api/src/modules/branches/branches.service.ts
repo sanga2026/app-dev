@@ -13,6 +13,7 @@ import { UserEntity } from '../users/entities/user.entity';
 import { CustomerEntity } from '../customers/entities/customer.entity';
 import { AccountEntity } from '../accounting/entities/account.entity';
 import { LoanApplicationEntity } from '../loans/entities/loan-application.entity';
+import { NumberSeriesService } from '../number-ranges/number-series.service';
 import { NumberRangeService } from '../number-ranges/number-range.service';
 import { SystemLoggingService } from '../system-logs/system-logging.service';
 import { EntityChangeLogService } from '../../common/services/entity-change-log.service';
@@ -60,6 +61,7 @@ export class BranchesService {
     @Inject(forwardRef(() => UsersService))
     private readonly usersService: UsersService,
     private readonly nrService: NumberRangeService,
+    private readonly numberSeries: NumberSeriesService,
     private readonly planLimits: PlanLimitsService,
     private readonly recordLockService: RecordLockService,
     private readonly systemLogging: SystemLoggingService,
@@ -311,6 +313,17 @@ export class BranchesService {
         branch,
       )) as unknown as BranchEntity;
       await this.planLimits.recordBranchSetup(bank.id, planQuote, saved, user.id);
+
+      // 6b. The branch's own number series (customers, accounts, loans,
+      // ledger), in one step. Never blocks onboarding: any series not made
+      // here is made the first time that number is needed.
+      if (dto.setupNumberRanges !== false) {
+        try {
+          await this.numberSeries.setupBranch(bank.id, saved.id, user.id);
+        } catch (e) {
+          this.logger.warn(`[BRANCH_NUMBER_RANGES] ${saved.id}: ${e instanceof Error ? e.message : String(e)}`);
+        }
+      }
 
       // 🛡️ 7. SUBSCRIPTION CREATION — only under BANK_AND_BRANCH mode; a
       // BANK_ONLY bank's branches never get a BranchSubscriptionEntity row
@@ -1175,6 +1188,8 @@ export class BranchesService {
       where: { branchId: branch.id, isActive: true },
     });
     const hasStaff = staffCount > 0;
+    // This branch's own number series (customers, accounts, loans, ledger).
+    const missingRanges = await this.numberSeries.missingForBranch(bankId, branch.id);
 
     // Bank-level baseline — reuses BanksService.getDeployChecklist() rather
     // than re-deriving product/range/deposit status here, so the two never
@@ -1196,6 +1211,7 @@ export class BranchesService {
         meta: item.meta,
       })),
       { key: 'STAFF', passed: hasStaff, meta: { staffCount } },
+      { key: 'NUMBER_RANGES', passed: missingRanges.length === 0, meta: { missingTypes: missingRanges } },
     ];
 
     if (billingMode === BranchBillingMode.BANK_AND_BRANCH) {

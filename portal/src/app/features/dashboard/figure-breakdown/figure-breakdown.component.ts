@@ -91,7 +91,7 @@ export class FigureBreakdownComponent implements OnInit, OnDestroy {
     const qp = this.route.snapshot.queryParamMap;
     let params = new HttpParams();
     this.scopeQuery = {};
-    for (const k of ['period', 'from', 'to', 'bankId', 'branchId', 'type', 'bucket', 'status']) {
+    for (const k of ['period', 'from', 'to', 'bankId', 'branchId', 'type', 'family', 'bucket', 'status']) {
       const v = qp.get(k);
       if (v) { params = params.set(k, v); if (k !== 'type' && k !== 'bucket' && k !== 'status') this.scopeQuery[k] = v; }
     }

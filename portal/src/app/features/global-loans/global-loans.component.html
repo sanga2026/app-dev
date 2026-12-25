@@ -14,6 +14,29 @@
     </ng-container>
   </div>
 
+  <!-- Stage tiles: count per stage (and money asked / still owed). A tile
+       filters the list; clicking it again goes back to all. -->
+  <div *ngIf="statTiles.length" class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3 animate-fade-in-up" data-testid="loan-stat-tiles">
+    <button *ngFor="let t of statTiles; trackBy: trackTile" type="button" (click)="pickStatTile(t.status)"
+            [attr.data-testid]="'loan-tile-' + t.status" [attr.aria-pressed]="activeStatus === t.status"
+            class="loan-tile group text-left rounded-2xl border p-4 transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500"
+            [ngClass]="activeStatus === t.status
+              ? 'border-primary-500 bg-primary-50 dark:bg-primary-900/20 shadow-sm'
+              : 'border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900'">
+      <div class="flex items-center justify-between gap-2">
+        <span class="text-[11px] font-bold uppercase tracking-wide text-slate-500 dark:text-slate-400">{{ t.label | translate }}</span>
+        <span class="w-8 h-8 rounded-xl flex items-center justify-center shrink-0" [ngClass]="toneClass[t.tone]">
+          <i class="pi text-sm" [ngClass]="t.icon"></i>
+        </span>
+      </div>
+      <p class="mt-2 text-2xl font-extrabold text-slate-900 dark:text-white tabular-nums">{{ t.count }}</p>
+      <p class="mt-0.5 text-xs text-slate-500 dark:text-slate-400 tabular-nums truncate">
+        <ng-container *ngIf="t.status === 'DISBURSED'; else asked">{{ 'GLOBAL_LOANS.TILES.OWED' | translate: { amount: ('₹' + (t.amount ?? 0 | number:'1.0-0':'en-IN')) } }}</ng-container>
+        <ng-template #asked>{{ 'GLOBAL_LOANS.TILES.ASKED' | translate: { amount: ('₹' + (t.amount ?? 0 | number:'1.0-0':'en-IN')) } }}</ng-template>
+      </p>
+    </button>
+  </div>
+
   <!-- Filters + search — single row, matching every other list page's
        standardized filter layout (Banks, Global Branches, etc.): pills left,
        search flush right via ml-auto, flex-wrap handles narrow viewports
@@ -21,7 +44,7 @@
   <div class="card p-4 flex flex-wrap items-center gap-2 animate-fade-in-up">
     <div class="w-40 shrink-0">
       <app-search-select [options]="statusSelectOptions" [ngModel]="activeStatus"
-                          (ngModelChange)="setStatusFilter($event ?? '')"
+                          (ngModelChange)="setStatusFilter($event ?? '')" leadIcon="pi-flag" [fieldName]="'GLOBAL_LOANS.TABLE.STATUS' | translate"
                           [placeholder]="'GLOBAL_LOANS.STATUS_ALL' | translate"></app-search-select>
     </div>
     <!-- Loan type — this bank's own CONFIGURED loan products, not a
@@ -30,7 +53,7 @@
          with no bank picked has no single product catalog to enumerate). -->
     <div *ngIf="loanTypeOptions.length > 0" class="w-48 shrink-0">
       <app-search-select [options]="loanTypeSelectOptions" [ngModel]="loanTypeFilter"
-                          (ngModelChange)="onLoanTypeFilterChange($event ?? '')"
+                          (ngModelChange)="onLoanTypeFilterChange($event ?? '')" leadIcon="pi-tag" [fieldName]="'GLOBAL_LOANS.TABLE.LOAN_TYPE' | translate"
                           [placeholder]="'GLOBAL_LOANS.ALL_LOAN_TYPES' | translate"></app-search-select>
     </div>
     <app-bank-filter *ngIf="isPlatformViewer" [selectedBankId]="selectedBankId"

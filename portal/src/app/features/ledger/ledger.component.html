@@ -13,11 +13,11 @@
       </p>
     </div>
     <div class="flex items-center gap-2 shrink-0">
-      <ng-container *appHasPermission="['general-ledger', 'postVoucher']">
+      <ng-container *ngIf="canDo('postVoucher')">
         <app-button *ngIf="enabled" [label]="'LEDGER.NEW_VOUCHER' | translate" icon="pi-file-edit"
                     size="sm" (onClick)="openVoucher()"></app-button>
       </ng-container>
-      <ng-container *appHasPermission="['general-ledger', 'openBooks']">
+      <ng-container *ngIf="canDo('openBooks')">
         <!-- Opening happens once. After that the control stops inviting the
              action and states the fact instead, naming the entry that did
              it, so nobody fills in the form only to be refused on submit. -->
@@ -46,7 +46,7 @@
     </div>
     <h2 class="section-title">{{ 'LEDGER.NOT_SET_UP' | translate }}</h2>
     <p class="text-sm text-slate-500 max-w-xl mx-auto leading-relaxed">{{ 'LEDGER.NOT_SET_UP_BODY' | translate }}</p>
-    <ng-container *appHasPermission="['general-ledger', 'manageChart']">
+    <ng-container *ngIf="canDo('manageChart')">
       <app-button [label]="'LEDGER.SETUP_BTN' | translate" icon="pi-sitemap" [loading]="loading"
                   (onClick)="setupChart()" customClass="mx-auto"></app-button>
     </ng-container>
@@ -895,13 +895,13 @@
         <!-- The branch case: can ask for a head, cannot make one. Shown only
              to somebody who lacks manageChart, because anybody holding it
              would simply use New head beside it. -->
-        <ng-container *appHasPermission="['general-ledger', 'requestHead']">
+        <ng-container *ngIf="canDo('requestHead')">
           <div *ngIf="!canDecideHeadRequest" class="flex items-center gap-2 shrink-0 flex-wrap">
             <app-button [label]="'LEDGER.HR.ASK' | translate" icon="pi-inbox" size="sm"
                         customClass="whitespace-nowrap" (onClick)="openHeadRequest()"></app-button>
           </div>
         </ng-container>
-        <ng-container *appHasPermission="['general-ledger', 'manageChart']">
+        <ng-container *ngIf="canDo('manageChart')">
           <div class="flex items-center gap-2 shrink-0 flex-wrap">
             <!-- A society arriving with its own printed index should not have
                  to key it in, and the heads that exist only because of who
@@ -950,7 +950,7 @@
                 <span *ngIf="a.kind === 'CONTROL'" class="badge text-[9px] shrink-0">{{ 'LEDGER.CONTROL' | translate }}</span>
                 <span *ngIf="a.kind === 'SUSPENSE'" class="badge badge-red text-[9px] shrink-0">{{ 'LEDGER.SUSPENSE' | translate }}</span>
                 <span *ngIf="a.isActive === false" class="badge badge-amber text-[9px] shrink-0">{{ 'COMMON.INACTIVE' | translate }}</span>
-                <ng-container *appHasPermission="['general-ledger', 'manageChart']">
+                <ng-container *ngIf="canDo('manageChart')">
                   <!-- Revealed on hover so a chart of sixty heads stays
                        readable, but always reachable by keyboard. -->
                   <button type="button" (click)="openHead(a)"
@@ -1004,7 +1004,7 @@
       </div>
 
       <div class="card p-4 flex flex-wrap items-center gap-2">
-        <ng-container *appHasPermission="['general-ledger', 'bankTransfer']">
+        <ng-container *ngIf="canDo('bankTransfer')">
           <app-button [label]="'LEDGER.CASH_BANK.DEPOSIT_BTN' | translate" icon="pi-arrow-up-right"
                       [disabled]="!cashBank.banks?.length" (onClick)="openTransfer('DEPOSIT')"></app-button>
           <app-button [label]="'LEDGER.CASH_BANK.WITHDRAW_BTN' | translate" icon="pi-arrow-down-left"
@@ -1092,7 +1092,7 @@
             <!-- The fix for an unmapped type is a head for it, so offer that
                  here rather than making someone find the Chart tab and work
                  out what to create. -->
-            <ng-container *appHasPermission="['general-ledger', 'manageChart']">
+            <ng-container *ngIf="canDo('manageChart')">
               <button type="button" (click)="createHeadForType(u.accountType)"
                       class="font-bold text-primary-600 hover:underline shrink-0">
                 {{ 'LEDGER.HEAD.CREATE_FOR_TYPE' | translate }}
@@ -1530,7 +1530,7 @@
                 {{ 'LEDGER.HR.STATUS.' + hr.status | translate }}
               </span>
               <ng-container *ngIf="hr.status === 'PENDING'">
-                <ng-container *appHasPermission="['general-ledger', 'manageChart']">
+                <ng-container *ngIf="canDo('manageChart')">
                   <app-button [label]="'LEDGER.HR.APPROVE' | translate" icon="pi-check" size="sm"
                               [loading]="decidingHeadRequest" [disabled]="decidingHeadRequest"
                               customClass="whitespace-nowrap" (onClick)="approveHeadRequest(hr)"></app-button>
@@ -1741,7 +1741,7 @@
                    gated on approveVoucher - the server checks ownership. -->
               <app-button *ngIf="isMine(v)" [label]="'LEDGER.VR.WITHDRAW' | translate" variant="secondary" size="sm"
                           (onClick)="cancelVoucherRequest(v)"></app-button>
-              <ng-container *appHasPermission="['general-ledger', 'approveVoucher']">
+              <ng-container *ngIf="canDo('approveVoucher')">
                 <ng-container *ngIf="!isMine(v)">
                   <app-button [label]="'LEDGER.VR.REJECT' | translate" icon="pi-times" variant="danger-light" size="sm"
                               [disabled]="decidingVoucher" (onClick)="openRejectVoucher(v)"></app-button>
@@ -1794,7 +1794,7 @@
           </div>
         </div>
         <div class="flex items-center gap-2 shrink-0 flex-wrap">
-          <ng-container *appHasPermission="['general-ledger', 'closePeriod']">
+          <ng-container *ngIf="canDo('closePeriod')">
             <app-button [label]="'LEDGER.PERIOD.CLOSE_DAY' | translate" icon="pi-calendar" variant="secondary" size="sm" (onClick)="openClose('DAY')"></app-button>
             <app-button [label]="'LEDGER.PERIOD.CLOSE_MONTH' | translate" icon="pi-calendar-times" variant="secondary" size="sm" (onClick)="openClose('MONTH')"></app-button>
             <app-button [label]="'LEDGER.PERIOD.CLOSE_YEAR' | translate" icon="pi-verified" size="sm" (onClick)="openClose('YEAR')"></app-button>
@@ -1850,7 +1850,7 @@
                   </ng-container>
                 </td>
                 <td class="text-right">
-                  <ng-container *appHasPermission="['general-ledger', 'closePeriod']">
+                  <ng-container *ngIf="canDo('closePeriod')">
                     <button *ngIf="!p.isReopened" type="button" (click)="openReopen(p)"
                             class="text-xs font-bold text-amber-600 hover:text-amber-700 hover:underline">
                       {{ 'LEDGER.PERIOD.REOPEN' | translate }}
@@ -2944,7 +2944,7 @@
         <button type="button" (click)="viewYearPl(y)" class="font-bold text-primary-600 hover:underline" data-testid="earlier-see-pl">
           {{ 'LEDGER.EARLIER.SEE_PL' | translate }} &rarr;
         </button>
-        <button *appHasPermission="['general-ledger', 'closePeriod']" type="button" (click)="closeEarlierYear(y)"
+        <button *ngIf="canDo('closePeriod')" type="button" (click)="closeEarlierYear(y)"
                 class="font-bold text-primary-600 hover:underline" data-testid="earlier-close">
           {{ 'LEDGER.EARLIER.CLOSE' | translate }} &rarr;
         </button>

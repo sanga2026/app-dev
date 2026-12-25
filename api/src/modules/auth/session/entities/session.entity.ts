@@ -41,6 +41,11 @@ export class SessionEntity {
   @Column({ type: 'date', nullable: true })
   workingDate: string | null;
 
+  /** Set when signed in from a trusted device: no time limit, and removing
+   *  the device (or signing this session out from Profile) ends it. */
+  @Column({ type: 'uuid', nullable: true })
+  trustedDeviceId: string | null;
+
   @ManyToOne(() => UserEntity, (user) => user.id, { onDelete: 'CASCADE' })
   user: UserEntity;
 }

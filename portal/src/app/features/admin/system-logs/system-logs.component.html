@@ -74,7 +74,7 @@
       <app-branch-filter *ngIf="isBankTier" [bankId]="ownBankId" [selectedBranchId]="filterBranchId" (selectedBranchIdChange)="filterBranchId = $event; onFilterChange()" [placeholder]="'SYSTEM_LOGS.ALL_BRANCHES' | translate"></app-branch-filter>
       <div class="relative w-full sm:w-64 ml-auto">
         <i class="pi pi-search absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 text-sm pointer-events-none z-10"></i>
-        <input type="text" [(ngModel)]="search" (ngModelChange)="onFilterChange()" [placeholder]="'SYSTEM_LOGS.SEARCH_PLACEHOLDER' | translate"
+        <input type="text" [(ngModel)]="search" (ngModelChange)="onSearchChange()" [placeholder]="'SYSTEM_LOGS.SEARCH_PLACEHOLDER' | translate"
                style="padding-left: 2.5rem !important"
                class="w-full pr-3 py-2 text-sm rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-700 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-primary-500/40" />
       </div>

@@ -16,8 +16,12 @@ import { BranchUsersComponent } from './tabs/branch-users/branch-users.component
 import { BranchCustomersComponent } from './tabs/branch-customers/branch-customers.component';
 import { BranchLoanApprovalLimitsComponent } from '../../../branch/branch-loan-approval-limits/branch-loan-approval-limits.component';
 import { BranchSubscriptionComponent } from './tabs/branch-subscription/branch-subscription.component';
+import { BranchNumberRangesComponent } from '../../../../shared/components/number-ranges/branch-number-ranges/branch-number-ranges.component';
 import { GlobalAccountingComponent } from '../../../global-accounting/global-accounting.component';
 import { GlobalLoansComponent } from '../../../global-loans/global-loans.component';
+import { BranchTransactionsComponent } from '../../../branch/branch-transactions/branch-transactions.component';
+import { LedgerComponent } from '../../../ledger/ledger.component';
+import { InvestmentsComponent } from '../../../investments/investments.component';
 import { BackButtonComponent } from '../../../../shared/components/ui/back-button/back-button.component';
 import { CopyButtonComponent } from '../../../../shared/components/ui/copy-button/copy-button.component';
 import { ButtonComponent } from '../../../../shared/components/ui/button/button.component';
@@ -42,8 +46,9 @@ import { LifecycleReasonComponent, emptyReason, reasonComplete } from '../../../
     BranchCustomersComponent,
     BranchLoanApprovalLimitsComponent,
     BranchSubscriptionComponent,
+    BranchNumberRangesComponent,
     GlobalAccountingComponent,
-    GlobalLoansComponent,
+    GlobalLoansComponent, BranchTransactionsComponent, LedgerComponent, InvestmentsComponent,
     ToastModule,
     TooltipModule,
     TranslateModule,
@@ -147,6 +152,7 @@ export class BranchDetailComponent implements OnInit, OnDestroy {
     // underlying check reads identically everywhere it appears in the app.
     BANK_PRODUCTS: 'BANK_DETAIL.DEPLOY.CHECKLIST.PRODUCTS_LABEL',
     BANK_NUMBER_RANGES: 'BANK_DETAIL.DEPLOY.CHECKLIST.RANGES_LABEL',
+    NUMBER_RANGES: 'NUMBER_RANGES.CARDS.CHECK_LABEL',
     BANK_SUBSCRIPTION_DEPOSIT: 'BANK_DETAIL.DEPLOY.CHECKLIST.DEPOSIT_LABEL',
   };
 
@@ -216,6 +222,10 @@ export class BranchDetailComponent implements OnInit, OnDestroy {
         return item.passed
           ? this.translate.instant('BANK_DETAIL.DEPLOY.CHECKLIST.RANGES_PASS')
           : this.translate.instant('BANK_DETAIL.DEPLOY.CHECKLIST.RANGES_FAIL', { types: (m.missingTypes || []).map((t: string) => this.rangeTypeLabel(t)).join(', ') });
+      case 'NUMBER_RANGES':
+        return item.passed
+          ? this.translate.instant('NUMBER_RANGES.CARDS.CHECK_PASS')
+          : this.translate.instant('NUMBER_RANGES.CARDS.CHECK_FAIL', { count: (m.missingTypes || []).length });
       case 'BANK_SUBSCRIPTION_DEPOSIT':
         if (!m.hasSubscription) return this.translate.instant('BANK_DETAIL.DEPLOY.CHECKLIST.DEPOSIT_NO_PLAN');
         return item.passed
@@ -325,6 +335,12 @@ export class BranchDetailComponent implements OnInit, OnDestroy {
     { id: 'loan-approvals', label: 'BRANCH_DETAIL.TABS.LOAN_APPROVALS', icon: 'pi-shield', resource: 'loan-approval-limits', action: 'read' },
     { id: 'accounting', label: 'BRANCH_DETAIL.TABS.ACCOUNTING', icon: 'pi-chart-line', resource: 'accounting', action: 'read' },
     { id: 'loans', label: 'BRANCH_DETAIL.TABS.LOANS', icon: 'pi-file', resource: 'loans', action: 'read' },
+    // Head office's window on the branch's money, view only — each needs the
+    // same read permission as the matching page in the admin's role.
+    { id: 'transactions', label: 'BRANCH_DETAIL.TABS.TRANSACTIONS', icon: 'pi-arrow-right-arrow-left', resource: 'accounting', action: 'read' },
+    { id: 'ledger', label: 'BRANCH_DETAIL.TABS.LEDGER', icon: 'pi-book', resource: 'general-ledger', action: 'read' },
+    { id: 'investments', label: 'BRANCH_DETAIL.TABS.INVESTMENTS', icon: 'pi-briefcase', resource: 'investments', action: 'read' },
+    { id: 'number-ranges', label: 'BRANCH_DETAIL.TABS.NUMBER_RANGES', icon: 'pi-sort-numeric-up', resource: 'number-ranges', action: 'read' },
     { id: 'subscription', label: 'BRANCH_DETAIL.TABS.SUBSCRIPTION', icon: 'pi-wallet', resource: 'branches', action: 'read' },
   ];
   
@@ -391,6 +407,8 @@ ngOnInit() {
 private recomputeVisibleTabs(): any[] {
   return this.allBranchTabs.filter((tab) => {
     if (!this.isPlatformScoped) {
+      // The plan & bills tab also needs Billing → View bill.
+      if (tab.id === 'subscription' && !this.authService.hasPermission('billing', 'read')) return false;
       return this.authService.hasPermission(tab.resource, tab.action as 'read' | 'create' | 'update' | 'delete');
     }
     return this.bankId ? this.grantsService.covers(this.bankId, tab.resource) : false;

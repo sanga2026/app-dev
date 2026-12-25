@@ -22,6 +22,8 @@ import { AuthService } from '../../auth/auth.service';
 import { RecordCountComponent } from '../../../shared/components/ui/record-count/record-count.component';
 import { SearchSelectComponent, SearchSelectOption } from '../../../shared/components/ui/search-select/search-select.component';
 import { ButtonComponent } from '../../../shared/components/ui/button/button.component';
+import { RoleCopyModalComponent } from '../../../shared/components/modals/role-copy-modal/role-copy-modal.component';
+import { PermissionScope, permissionTally } from '../../../shared/models/role.model';
 
 @Component({
   selector: 'app-roles',
@@ -30,9 +32,8 @@ import { ButtonComponent } from '../../../shared/components/ui/button/button.com
     CommonModule, FormsModule, TranslateModule, TableModule,
     HasPermissionDirective, InfiniteScrollDirective,
     RoleOnboardModalComponent, LoadingSkeletonComponent, ConfirmModalComponent, RecordCountComponent, SearchSelectComponent,
-    ButtonComponent,
+    ButtonComponent, RoleCopyModalComponent,
   ],
-  providers: [MessageService],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './roles.component.html',
 })
@@ -51,13 +52,14 @@ export class RolesComponent implements OnInit, OnDestroy {
 
   state = { data: [] as any[], limit: this.globalSettings.getDefaultPageSize(), offset: 0, hasMore: true, isLoading: false, searchQuery: '', total: 0 };
 
-  activeScope  = 'ALL';
+  /** '' = All, STANDARD = delivered by the platform, CUSTOM = made by a bank. Filtered by the API. */
+  activeScope  = '';
   showRoleModal = false;
   createBankId  = '';  // empty string = platform owner creates a system-level role
 
   readonly scopeFilters = [
-    { label: 'COMMON.FILTERS.ALL', value: 'ALL' },
-    { label: 'ROLES_MODULE.FILTERS.SCOPE_SYSTEM', value: 'SYSTEM' },
+    { label: 'COMMON.FILTERS.ALL', value: '' },
+    { label: 'ROLES_MODULE.FILTERS.SCOPE_SYSTEM', value: 'STANDARD' },
     { label: 'ROLES_MODULE.FILTERS.SCOPE_CUSTOM', value: 'CUSTOM' },
   ];
 
@@ -83,7 +85,7 @@ export class RolesComponent implements OnInit, OnDestroy {
     // hard refresh (they're literally part of the current URL already).
     const qp = readListFilters(this.route);
     if (qp['search']) this.state.searchQuery = qp['search'];
-    if (qp['scope']) this.activeScope = qp['scope'];
+    if (qp['scope'] === 'STANDARD' || qp['scope'] === 'CUSTOM') this.activeScope = qp['scope'];
     if (qp['status']) this.statusFilter = qp['status'];
 
     this.searchSubject.pipe(takeUntil(this.destroy$), debounceTime(500), distinctUntilChanged()).subscribe((query) => {
@@ -112,16 +114,16 @@ export class RolesComponent implements OnInit, OnDestroy {
   setScopeFilter(scope: string) {
     this.activeScope = scope;
     this.persistFilters();
-    this.cdr.detectChanges();
+    this.fetch(false);
   }
 
   hasActiveFilters(): boolean {
-    return !!this.state.searchQuery || this.activeScope !== 'ALL' || !!this.statusFilter;
+    return !!this.state.searchQuery || !!this.activeScope || !!this.statusFilter;
   }
 
   clearFilters() {
     this.state.searchQuery = '';
-    this.activeScope = 'ALL';
+    this.activeScope = '';
     this.statusFilter = '';
     this.persistFilters();
     this.fetch(false);
@@ -148,6 +150,7 @@ export class RolesComponent implements OnInit, OnDestroy {
     let params = new HttpParams().set('limit', this.state.limit.toString()).set('offset', this.state.offset.toString());
     if (this.state.searchQuery) params = params.set('search', this.state.searchQuery);
     if (this.statusFilter) params = params.set('isActive', this.statusFilter);
+    if (this.activeScope) params = params.set('type', this.activeScope);
 
     this.http.get<any>('/roles', { params })
       .pipe(takeUntil(this.destroy$), finalize(() => { this.state.isLoading = false; this.cdr.detectChanges(); }))
@@ -164,15 +167,47 @@ export class RolesComponent implements OnInit, OnDestroy {
       });
   }
 
-  filteredRoles(): any[] {
-    let list = this.state.data;
-    // Scope is filtered client-side over the pages loaded so far — the
-    // backend paginates by recency/name, not by system-vs-custom, so this
-    // narrows what's currently on screen, not the full server-side result.
-    if (this.activeScope === 'SYSTEM') list = list.filter(r => r.bankId === null);
-    else if (this.activeScope === 'CUSTOM') list = list.filter(r => r.bankId !== null);
-    return list;
+  filteredRoles(): any[] { return this.state.data; }
+
+  /** Same scope as the role editor: bank roles, and every role a bank user sees, leave out platform switches. */
+  private scopeOf(role: any): PermissionScope {
+    return !role?.bankId && this.authService.getUserProfile()?.hierarchyLevel === 'L1' ? 'platform' : 'bank';
   }
+
+  /** Switched on / available, counted exactly like the role editor counts them. */
+  tally(role: any): { granted: number; total: number } {
+    return permissionTally(role?.permissions, this.scopeOf(role));
+  }
+
+  permissionShare(role: any): number {
+    const t = this.tally(role);
+    return t.total ? Math.min(100, Math.round(t.granted * 100 / t.total)) : 0;
+  }
+
+  /** Level traits shown as chips on each card. */
+  traits(role: any): string[] {
+    const h = role?.permissions?.hierarchy ?? {};
+    const out: string[] = [];
+    if (h.platformIdentity) out.push('PLATFORM');
+    if (h.managerTier) out.push('MANAGER');
+    if (h.branchLevel) out.push('BRANCH');
+    return out;
+  }
+
+  canToggle(role: any): boolean {
+    return this.authService.hasPermission('roles', 'update')
+      && (!role.isSystemRole || this.authService.hasPermission('roles', 'manageSystem'));
+  }
+
+  copyTarget: any = null;
+  showCopy = false;
+  startCopy(role: any, ev: Event) {
+    ev.stopPropagation();
+    this.copyTarget = role;
+    this.showCopy = true;
+  }
+
+  trackById = (_: number, r: any) => r.id;
 
   onSearch(event: Event) { this.searchSubject.next((event.target as HTMLInputElement).value); }
 

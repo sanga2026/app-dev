@@ -126,6 +126,10 @@
                       class="text-primary-600 dark:text-primary-400 font-semibold hover:underline ml-1">
                 {{ 'BRANCH_DETAIL.HEADER.GO_TO_SUBSCRIPTION' | translate }}
               </button>
+              <button *ngIf="item.key === 'NUMBER_RANGES' && !item.passed" type="button" (click)="setTab('number-ranges')"
+                      class="text-primary-600 dark:text-primary-400 font-semibold hover:underline ml-1">
+                {{ 'DASHBOARD.SETUP_CHECKLIST.GO_FIX' | translate }} →
+              </button>
               <button *ngIf="!item.passed && isBankAdminActionable(item.key) && (item.key === 'BANK_PRODUCTS' || item.key === 'BANK_NUMBER_RANGES')"
                       type="button" (click)="goToChecklistItem(item.key)"
                       class="text-primary-600 dark:text-primary-400 font-semibold hover:underline ml-1">
@@ -236,6 +240,24 @@
         [lockedBankId]="bankId"
         [lockedBranchId]="branchId">
       </app-global-loans>
+    </ng-container>
+
+    <ng-container *ngIf="activeTab === 'transactions'">
+      <app-branch-transactions class="block animate-fade-in-up" [lockedBankId]="bankId" [lockedBranchId]="branchId"></app-branch-transactions>
+    </ng-container>
+
+    <ng-container *ngIf="activeTab === 'ledger'">
+      <app-ledger class="block animate-fade-in-up" [lockedBranchId]="branchId"></app-ledger>
+    </ng-container>
+
+    <ng-container *ngIf="activeTab === 'investments'">
+      <app-investments class="block animate-fade-in-up" [lockedBranchId]="branchId"></app-investments>
+    </ng-container>
+
+    <ng-container *ngIf="activeTab === 'number-ranges'">
+      <div class="card p-5 animate-fade-in-up">
+        <app-branch-number-ranges [bankId]="bankId" [branchId]="branchId" (changed)="fetchChecklist()"></app-branch-number-ranges>
+      </div>
     </ng-container>
 
     <ng-container *ngIf="activeTab === 'subscription'">

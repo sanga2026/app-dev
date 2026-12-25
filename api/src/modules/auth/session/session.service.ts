@@ -1,8 +1,10 @@
+import { IsNull } from 'typeorm';
 import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import * as crypto from 'crypto';
 import { SessionEntity } from './entities/session.entity';
+import { TrustedDeviceEntity } from './entities/trusted-device.entity';
 import { simplifyUserAgent } from './session.util';
 import {
   CodedNotFoundException,
@@ -14,7 +16,53 @@ export class SessionService {
   constructor(
     @InjectRepository(SessionEntity)
     private readonly sessionRepo: Repository<SessionEntity>,
+    @InjectRepository(TrustedDeviceEntity)
+    private readonly deviceRepo: Repository<TrustedDeviceEntity>,
   ) {}
+
+  // ── Trusted devices ─────────────────────────────────────────────────────
+  /** The stored form of a device key: never the key itself. */
+  static deviceKeyHash(userId: string, deviceKey: string): string {
+    return crypto.createHash('sha256').update(`${userId}:${deviceKey}`).digest('hex');
+  }
+
+  findTrustedDevice(userId: string, keyHash: string): Promise<TrustedDeviceEntity | null> {
+    return this.deviceRepo.findOne({ where: { userId, keyHash, revokedAt: IsNull() } });
+  }
+
+  countTrustedDevices(userId: string): Promise<number> {
+    return this.deviceRepo.count({ where: { userId, revokedAt: IsNull() } });
+  }
+
+  /** Trusts the device (again, if it was removed before). */
+  async trustDevice(userId: string, keyHash: string, label: string, approvedBy: string | null): Promise<TrustedDeviceEntity> {
+    const old = await this.deviceRepo.findOne({ where: { userId, keyHash } });
+    if (old) {
+      old.revokedAt = null; old.label = label.slice(0, 120); old.approvedBy = approvedBy; old.lastUsedAt = new Date();
+      return this.deviceRepo.save(old);
+    }
+    return this.deviceRepo.save(this.deviceRepo.create({ userId, keyHash, label: label.slice(0, 120), approvedBy, lastUsedAt: new Date() }));
+  }
+
+  async touchTrustedDevice(id: string): Promise<void> {
+    await this.deviceRepo.update(id, { lastUsedAt: new Date() });
+  }
+
+  async listTrustedDevices(userId: string, currentSessionId?: string | null) {
+    const rows = await this.deviceRepo.find({ where: { userId, revokedAt: IsNull() }, order: { lastUsedAt: 'DESC' } });
+    let currentDeviceId: string | null = null;
+    if (currentSessionId) currentDeviceId = (await this.sessionRepo.findOne({ where: { id: currentSessionId } }))?.trustedDeviceId ?? null;
+    return rows.map((d) => ({ id: d.id, label: d.label, createdAt: d.createdAt, lastUsedAt: d.lastUsedAt, isCurrent: d.id === currentDeviceId }));
+  }
+
+  /** Removes a trusted device and signs out every session it has. */
+  async revokeTrustedDevice(id: string, userId: string): Promise<void> {
+    const d = await this.deviceRepo.findOne({ where: { id } });
+    if (!d || d.userId !== userId) throw new CodedNotFoundException('AUTH.DEVICE_NOT_FOUND', 'Device not found.');
+    await this.deviceRepo.update(id, { revokedAt: new Date() });
+    await this.sessionRepo.update({ trustedDeviceId: id, isActive: true }, { isActive: false });
+  }
+
 
   // modules/session/session.service.ts
 
@@ -24,6 +72,7 @@ export class SessionService {
       device: string;
       ipAddress: string;
       refreshTokenHash: string;
+      trustedDeviceId?: string | null;
     },
     // The login-approval flow (AuthService.respondToPendingLogin) sets this —
     // that login was already confirmed as a genuinely separate device by a
@@ -135,6 +184,7 @@ export class SessionService {
           ipAddress: session.ipAddress,
           lastActive: session.lastActive,
           isCurrent: isCurrent,
+          trusted: !!session.trustedDeviceId,
         };
       })
       .sort((a, b) => {
@@ -208,6 +258,12 @@ export class SessionService {
       throw new CodedForbiddenException('AUTH.UNAUTHORIZED_SESSION_REVOKE', 'You are not authorized to revoke this session.');
     }
 
+    // Signing a session out from Profile also stops trusting its device, so
+    // that device has to be approved again (2026-12-24).
+    if (session.trustedDeviceId) {
+      await this.deviceRepo.update(session.trustedDeviceId, { revokedAt: new Date() });
+      await this.sessionRepo.update({ trustedDeviceId: session.trustedDeviceId, isActive: true }, { isActive: false });
+    }
     await this.sessionRepo.delete(sessionId);
   }
 
@@ -230,6 +286,7 @@ export class SessionService {
    * credentials. `hours === null` means "Never" (no cap).
    */
   isWithinExpiryPolicy(session: SessionEntity, hours: number | null): boolean {
+    if (session.trustedDeviceId) return true; // trusted device: until signed out
     if (hours === null) return true;
     const deadline = session.createdAt.getTime() + hours * 60 * 60 * 1000;
     return Date.now() < deadline;

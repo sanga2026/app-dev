@@ -447,6 +447,11 @@
                     <input type="checkbox" [checked]="isCurrentAccountToggle" (change)="setCurrentAccountToggle($any($event.target).checked)" />
                     <span class="font-semibold text-slate-600 dark:text-slate-300">{{ 'BANK_ACCOUNT_PRODUCTS.WIZARD.CURRENT_ACCOUNT_TOGGLE' | translate }}</span>
                   </label>
+                  <label *ngIf="!editing && selectedUiCategory === 'SAVINGS_CURRENT'" data-testid="pigmy-toggle"
+                         class="flex items-center gap-2 px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 cursor-pointer text-xs">
+                    <input type="checkbox" [checked]="isPigmyToggle" (change)="setPigmyToggle($any($event.target).checked)" />
+                    <span class="font-semibold text-slate-600 dark:text-slate-300">{{ 'BANK_ACCOUNT_PRODUCTS.WIZARD.PIGMY_TOGGLE' | translate }}</span>
+                  </label>
                   <label *ngIf="!editing && selectedUiCategory === 'LOAN'"
                          class="flex items-center gap-2 px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 cursor-pointer text-xs">
                     <input type="checkbox" [checked]="isLoanAgainstDepositToggle" (change)="setLoanAgainstDepositToggle($any($event.target).checked)" />

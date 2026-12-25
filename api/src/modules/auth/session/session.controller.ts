@@ -40,6 +40,19 @@ export class SessionController {
     };
   }
 
+  /** This user's trusted devices (Profile -> Active sessions). */
+  @Get('devices')
+  async myDevices(@Req() req: any) {
+    return { success: true, data: await this.sessionService.listTrustedDevices(req.user.id, req.user.sessionId) };
+  }
+
+  /** Stop trusting a device: it is signed out and must be approved again. */
+  @Delete('devices/:id')
+  async removeDevice(@Param('id') id: string, @Req() req: any) {
+    await this.sessionService.revokeTrustedDevice(id, req.user.id);
+    return { success: true };
+  }
+
   @Delete(':id')
   async revokeSession(@Param('id') sessionId: string, @Req() req: any) {
     return this.sessionService.revoke(sessionId, req.user.id);

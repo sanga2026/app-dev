@@ -9,7 +9,7 @@ import { HttpClient } from '@angular/common/http';
 import { Router, RouterModule } from '@angular/router';
 import { MessageService } from 'primeng/api';
 import { Subject, interval } from 'rxjs';
-import { takeUntil, finalize, debounceTime, distinctUntilChanged } from 'rxjs/operators';
+import { takeUntil, finalize, debounceTime } from 'rxjs/operators';
 import { TranslateModule, TranslateService } from '@ngx-translate/core';
 
 import { AppValidators } from '../../../../../../core/utils/app-validators.util';
@@ -21,8 +21,11 @@ import { DigitsOnlyDirective } from '../../../../../../shared/directives/digits-
 import { AuthService } from '../../../../../auth/auth.service';
 import { getFieldErrorMessage } from '../../../../../../shared/utils/validation.util';
 import { RecordLockService } from '../../../../../../shared/services/record-lock.service';
-import { DropdownModule } from 'primeng/dropdown';
-import { InputSwitchModule } from 'primeng/inputswitch';
+import { RolePickerComponent, PickableRole } from '../../../../../../shared/components/users/role-picker/role-picker.component';
+import { UserDutiesComponent } from '../../../../../../shared/components/users/user-duties/user-duties.component';
+import { USER_DUTIES, dutyAllowed } from '../../../../../../shared/utils/user-duties.util';
+import { levelForRole } from '../../../../../../shared/utils/can-manage-user.util';
+import { permissionTally } from '../../../../../../shared/models/role.model';
 import { CopyButtonComponent } from '../../../../../../shared/components/ui/copy-button/copy-button.component';
 import { GlobalSettingsService } from '../../../../../../core/services/global-settings.service';
 import { PlatformLanguageService, PlatformLanguage } from '../../../../../../core/services/platform-language.service';
@@ -45,46 +48,19 @@ interface RoleOption {
   isSystemRole: boolean;
   isActive: boolean;
   bankId: string | null;
+  permissions?: any;
 }
-
-// Plain human labels, no raw L1-L4 code prefix — matches profile.component.ts's
-// hierarchyLevelLabels, which is the canonical (cleaner) version of this same map.
-export const HIERARCHY_LEVEL_OPTIONS = [
-  { value: 'L1', label: 'Platform Owner' },
-  { value: 'L2', label: 'Bank Owner' },
-  { value: 'L3', label: 'Branch Owner / Manager' },
-  { value: 'L4', label: 'Branch Staff' },
-];
 
 // Mirrors RoleHierarchy.seniorLevelOf() / user-onboard-modal's SENIOR_LEVEL_OF
 // — the "reports to" chain: Staff -> Branch Manager -> Bank Admin -> Platform Owner.
 const SENIOR_LEVEL_OF: Record<string, string> = { L2: 'L1', L3: 'L2', L4: 'L3' };
-
-/**
- * Client-side mirror of RoleHierarchy.computeLevel() — hierarchyLevel is NOT
- * editable here; it's purely a derived fact of bankId/branchId (fixed, since
- * this form has no branch-reassignment field) + the selected role (the only
- * thing on this form that can move a branch user between L3-manager and
- * L4-staff). Used only for UX (Reports To filtering, a read-only preview
- * badge) — the server recomputes and enforces the real value independently.
- */
-function computeClientHierarchyLevel(
-  bankId: string | null | undefined,
-  branchId: string | null | undefined,
-  role: string | null | undefined,
-): string | null {
-  if (!role) return null;
-  if (!bankId && !branchId) return 'L1';
-  if (bankId && !branchId) return 'L2';
-  return role === 'BRANCH_MANAGER' ? 'L3' : 'L4';
-}
 
 @Component({
   selector: 'app-user-general',
   standalone: true,
   imports: [
     CommonModule, ReactiveFormsModule, FormsModule, TranslateModule, RouterModule,
-    DropdownModule, InputSwitchModule, HasPermissionDirective,
+    RolePickerComponent, UserDutiesComponent, HasPermissionDirective,
     DigitsOnlyDirective, CopyButtonComponent, AuditTrailComponent,
     ButtonComponent, ModalShellComponent, SearchSelectComponent,
     TranslitPreviewComponent,
@@ -126,7 +102,6 @@ export class UserGeneralComponent implements OnInit, OnChanges, OnDestroy {
   public isLoadingRoles = false;
 
   public countryCodes = DROPDOWN_OPTIONS.COUNTRY_CODES;
-  public hierarchyLevelOptions = HIERARCHY_LEVEL_OPTIONS;
 
   // Platform-managed (Platform Settings > Languages) — resolved against the
   // live list (not a hardcoded map) so a renamed/newly-added language never
@@ -141,22 +116,54 @@ export class UserGeneralComponent implements OnInit, OnChanges, OnDestroy {
     return l ? `${l.name} (${l.nativeName})` : code;
   }
 
-  public hierarchyLevelLabel(level: string | null | undefined): string {
-    return this.hierarchyLevelOptions.find(o => o.value === level)?.label
-      || this.translate.instant('USER_DETAIL.GENERAL.HIERARCHY_PLACEHOLDER');
-  }
-
   /** Derived from the CURRENT role selection in edit mode (bankId/branchId are
    * fixed — this form has no branch field), falling back to the loaded user's
    * own values when not in edit mode / before roles have loaded. */
   public get computedHierarchyLevel(): string | null {
     const roleId = this.editForm?.get('roleId')?.value;
-    const role = this.availableRoles.find(r => r.id === roleId)?.role ?? this.user?.role?.role ?? this.user?.roleType ?? null;
-    return computeClientHierarchyLevel(this.user?.bankId ?? null, this.user?.branchId ?? null, role);
+    const role = this.availableRoles.find(r => r.id === roleId) ?? this.user?.role ?? null;
+    return levelForRole(role, { bankId: this.user?.bankId ?? null, branchId: this.user?.branchId ?? null });
   }
 
   public get computedHierarchyLevelLabel(): string {
-    return this.hierarchyLevelLabel(this.computedHierarchyLevel);
+    const l = this.computedHierarchyLevel;
+    return l ? this.translate.instant('USER_ROLES.LEVEL.' + l) : '';
+  }
+
+  /** Permissions switched on in this user's role (same count as the Roles page). */
+  public get rolePermissionCount(): number | null {
+    const p = this.user?.role?.permissions;
+    if (!p) return null;
+    return permissionTally(p, p?.hierarchy?.platformIdentity ? 'platform' : 'bank').granted;
+  }
+
+  /** Link to the role, for people who may see roles. */
+  public get roleLink(): any[] | null {
+    const id = this.user?.role?.id;
+    return id && this.authService.hasPermission('roles', 'read') ? ['/roles', id] : null;
+  }
+
+  /** The role can be changed by someone who may list roles — never your own. */
+  public get canChangeRole(): boolean {
+    const me = this.authService.getUserProfile();
+    return this.authService.hasPermission('roles', 'read') && me?.id !== this.user?.id;
+  }
+
+  /** Permissions of the role chosen in the form (or the current one). */
+  public get selectedRolePermissions(): any {
+    const id = this.editForm?.get('roleId')?.value;
+    return this.availableRoles.find(r => r.id === id)?.permissions ?? this.user?.role?.permissions ?? null;
+  }
+
+  /** New role picked: ticks it can't back are switched off (the API refuses them otherwise). */
+  public onRolePicked(role: PickableRole | null) {
+    this.editForm.get('roleId')?.setValue(role?.id ?? '');
+    this.editForm.get('roleId')?.markAsDirty();
+    // Box cleared: keep the ticks until a new role is chosen.
+    for (const d of role ? USER_DUTIES : []) {
+      if (this.editForm.get(d.flag)?.value && !dutyAllowed(d, role?.permissions)) this.editForm.get(d.flag)?.setValue(false);
+    }
+    this.cdr.detectChanges();
   }
 
   /** "Reports To" is always within the same bank (enforced server-side by
@@ -188,9 +195,11 @@ export class UserGeneralComponent implements OnInit, OnChanges, OnDestroy {
   public onReportsToQueryChange(q: string) {
     this.reportsToQuery = q;
     if (this.resolvedReportsTo) this.resolvedReportsTo = null;
-    if (!q || q.length < 2) { this.reportsToSuggestions = []; this.showReportsToDropdown = false; this.cdr.detectChanges(); return; }
-    this.reportsToSearch$.next(q);
+    this.reportsToSearch$.next(q.length >= 2 ? q : '');
   }
+
+  /** Focus shows the people this user can report to, before typing. */
+  public onReportsToFocus() { this.reportsToSearch$.next(this.reportsToQuery.length >= 2 && !this.resolvedReportsTo ? this.reportsToQuery : ''); }
 
   public get reportsToRequiredLevel(): string | null {
     const level = this.computedHierarchyLevel;
@@ -248,7 +257,7 @@ export class UserGeneralComponent implements OnInit, OnChanges, OnDestroy {
     this.languageSvc.getAll().pipe(takeUntil(this.destroy$))
       .subscribe({ next: (langs) => { this.languages = langs; this.cdr.markForCheck(); } });
 
-    this.reportsToSearch$.pipe(debounceTime(300), distinctUntilChanged(), takeUntil(this.destroy$))
+    this.reportsToSearch$.pipe(debounceTime(300), takeUntil(this.destroy$))
       .subscribe(q => this._searchReportsTo(q));
 
     // Keep the edit lock alive while the form stays open.
@@ -289,6 +298,7 @@ export class UserGeneralComponent implements OnInit, OnChanges, OnDestroy {
       isKycApprover: [false],
       isVoucherApprover: [false],
       isAdjustmentApprover: [false],
+      isPigmyCollector: [false],
       isManager: [false],
     });
   }
@@ -313,9 +323,8 @@ export class UserGeneralComponent implements OnInit, OnChanges, OnDestroy {
       .subscribe({
         next: (res) => {
           const raw: RoleOption[] = res.data || res || [];
-          this.availableRoles = raw
-            .filter(r => r.isActive !== false)
-            .sort((a, b) => (b.isSystemRole ? 1 : 0) - (a.isSystemRole ? 1 : 0));
+          // Every active staff role; the picker locks the ones this person may not give.
+          this.availableRoles = raw.filter(r => r.isActive !== false && r.role !== 'CUSTOMER');
           this.rolesLoadedForBankId = this.bankId;
           // The current user's own role might not be in this canonical list yet
           // if it was pre-seeded synchronously in populateForm() — re-seed once
@@ -344,7 +353,7 @@ export class UserGeneralComponent implements OnInit, OnChanges, OnDestroy {
     if (!role?.id) return;
     if (this.availableRoles.some(r => r.id === role.id)) return;
     this.availableRoles = [
-      { id: role.id, role: role.role ?? this.user.roleType, name: role.name, isSystemRole: role.isSystemRole !== false, isActive: true, bankId: role.bankId ?? null },
+      { id: role.id, role: role.role ?? this.user.roleType, name: role.name, isSystemRole: role.isSystemRole !== false, isActive: true, bankId: role.bankId ?? null, permissions: role.permissions },
       ...this.availableRoles,
     ];
   }
@@ -417,6 +426,7 @@ export class UserGeneralComponent implements OnInit, OnChanges, OnDestroy {
       isKycApprover: !!this.user.isKycApprover,
       isVoucherApprover: !!this.user.isVoucherApprover,
       isAdjustmentApprover: !!this.user.isAdjustmentApprover,
+      isPigmyCollector: !!this.user.isPigmyCollector,
       isManager: !!this.user.isManager,
     });
 
@@ -471,6 +481,7 @@ export class UserGeneralComponent implements OnInit, OnChanges, OnDestroy {
       isKycApprover: !!vals.isKycApprover,
       isVoucherApprover: !!vals.isVoucherApprover,
       isAdjustmentApprover: !!vals.isAdjustmentApprover,
+      isPigmyCollector: !!vals.isPigmyCollector,
       isManager: !!vals.isManager,
       // Merged into the existing preferences server-side (see
       // UsersService.update()'s "SAFE JSON PREFERENCES MERGE") — doesn't

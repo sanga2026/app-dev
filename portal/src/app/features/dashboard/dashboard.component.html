@@ -419,10 +419,10 @@
 
     <!-- Where the bank (or the branch drilled into) stands TODAY, checked
          against the ledger - independent of the period buttons below. -->
-    <app-position-summary [position]="chartData()?.position ?? null" [linkQuery]="scopeQuery()"
+    <app-position-summary *ngIf="canFinance()" [position]="chartData()?.position ?? null" [linkQuery]="scopeQuery()"
                           [scope]="selectedBranchId ? 'BRANCH' : 'BANK'" [loading]="chartLoading()"></app-position-summary>
 
-    <div *ngIf="data()?.scope === 'BANK_ADMIN'" class="card p-5 animate-fade-in-up" data-testid="dashboard-branch-compare">
+    <div *ngIf="data()?.scope === 'BANK_ADMIN' && canFinance()" class="card p-5 animate-fade-in-up" data-testid="dashboard-branch-compare">
       <div class="flex items-center justify-between mb-5">
         <div class="flex items-center gap-2">
           <div class="w-8 h-8 rounded-xl bg-indigo-50 dark:bg-indigo-900/30" style="display:flex;align-items:center;justify-content:center">

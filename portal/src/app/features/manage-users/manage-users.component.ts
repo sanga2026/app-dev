@@ -24,6 +24,7 @@ import { RecordCountComponent } from '../../shared/components/ui/record-count/re
 import { SearchSelectComponent, SearchSelectOption } from '../../shared/components/ui/search-select/search-select.component';
 import { ButtonComponent } from '../../shared/components/ui/button/button.component';
 import { BankAdminsComponent } from './bank-admins/bank-admins.component';
+import { USER_DUTIES } from '../../shared/utils/user-duties.util';
 
 @Component({
   selector: 'app-manage-users',
@@ -54,6 +55,14 @@ export class ManageUsersComponent implements OnInit, OnDestroy {
   myBankId   = '';
   myBranchId = '';
   private me: any = null;
+
+  /** Duty icons on each row (no tooltip text needed beyond the label). */
+  readonly duties = USER_DUTIES.filter(d => d.flag !== 'isManager');
+  hasDuties(u: any): boolean { return this.duties.some(d => !!u?.[d.flag]); }
+  /** Avatar colour by level: platform violet, head office indigo, manager level sky, staff teal. */
+  avatarClass(u: any): string {
+    return ({ L1: 'bg-violet-500', L2: 'bg-indigo-500', L3: 'bg-sky-500', L4: 'bg-teal-500' } as Record<string, string>)[u?.hierarchyLevel] ?? 'bg-slate-400';
+  }
 
   /** May the signed-in person change this user? Others are view-only. */
   canManage(u: any): boolean { return canManageUser(this.me, u); }
@@ -113,7 +122,7 @@ export class ManageUsersComponent implements OnInit, OnDestroy {
 
     // What the list holds, said plainly in the subtitle.
     if (this.myBranchId) {
-      this.scopeLabel = profile?.roleType === 'BRANCH_MANAGER'
+      this.scopeLabel = this.authService.hasPermission('users', 'update')
         ? 'MANAGE_USERS_PAGE.SCOPE_BRANCH_MANAGER' : 'MANAGE_USERS_PAGE.SCOPE_BRANCH_STAFF';
     } else if (this.myBankId) this.scopeLabel = 'MANAGE_USERS_PAGE.SCOPE_BANK_ALL';
     else this.scopeLabel = 'MANAGE_USERS_PAGE.SCOPE_PLATFORM';
@@ -125,7 +134,12 @@ export class ManageUsersComponent implements OnInit, OnDestroy {
     if (qp['search']) this.searchQuery = qp['search'];
     if (qp['status']) this.activeStatus = qp['status'];
     // Platform: platform users only, so no bank/branch filter applies.
-    if (qp['branchId'] && this.myBankId) this.selectedBranchId = qp['branchId'];
+    // A branch user starts on their own branch; "All" is remembered in the
+    // URL as branchId=ALL so a detail-page-and-back trip keeps it.
+    if (this.myBankId) {
+      if (qp['branchId'] === 'ALL') this.selectedBranchId = null;
+      else this.selectedBranchId = qp['branchId'] || this.myBranchId || null;
+    }
     if (qp['role']) this.selectedRole = qp['role'];
     this.loadRoles();
     if (this.route.snapshot.queryParamMap.get('view') === 'bank-admins' && !profile?.bankId && !profile?.branchId) this.view = 'bank-admins';
@@ -145,7 +159,7 @@ export class ManageUsersComponent implements OnInit, OnDestroy {
       search: this.searchQuery,
       status: this.activeStatus,
       bankId: this.selectedBankId,
-      branchId: this.selectedBranchId,
+      branchId: this.selectedBranchId ?? (this.myBranchId ? 'ALL' : null),
       role: this.selectedRole,
     });
   }
@@ -227,14 +241,14 @@ export class ManageUsersComponent implements OnInit, OnDestroy {
   onBranchFilterChange(branchId: string | null) { this.selectedBranchId = branchId; this.persistFilters(); this.fetch(); }
 
   hasActiveFilters(): boolean {
-    return !!this.searchQuery || this.activeStatus !== 'ALL' || !!this.selectedBankId || !!this.selectedBranchId || !!this.selectedRole;
+    return !!this.searchQuery || this.activeStatus !== 'ALL' || !!this.selectedBankId || (this.selectedBranchId ?? '') !== (this.myBranchId || '') || !!this.selectedRole;
   }
 
   clearFilters() {
     this.searchQuery = '';
     this.activeStatus = 'ALL';
     this.selectedBankId = null;
-    this.selectedBranchId = null;
+    this.selectedBranchId = this.myBranchId || null;
     this.selectedRole = null;
     this.persistFilters();
     this.fetch();

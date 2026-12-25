@@ -96,7 +96,7 @@ export class HelpComponent implements OnInit, OnDestroy {
       const key = `${q}|${this.category}`;
       if (key !== this.loadedKey) { this.loadedKey = key; this.load(); }
       const a = m.get('a');
-      if (a) this.openArticle(a); else { this.open = null; this.openHtml = ''; }
+      if (a) this.openArticle(a); else { this.open = null; this.openHtml = ''; this.refreshRecent(); }
       this.cdr.markForCheck();
     }));
     this.subs.push(this.translate.onLangChange.subscribe(() => {
@@ -135,12 +135,47 @@ export class HelpComponent implements OnInit, OnDestroy {
         this.counts = {};
         for (const r of all) this.counts[r.category] = (this.counts[r.category] ?? 0) + 1;
         this.total = all.length;
+        if (!this.query) this.allArticles = all;
         this.articles = this.category ? all.filter((r) => r.category === this.category) : all;
+        this.refreshRecent();
+        this.refreshRelated();
         this.loading = false;
         this.cdr.markForCheck();
       },
       error: (e) => { this.loading = false; this.fail(e); },
     });
+  }
+
+  /** Every article (not narrowed by search), for "related" and "recent". */
+  allArticles: HelpArticle[] = [];
+  recent: HelpArticle[] = [];
+  related: HelpArticle[] = [];
+
+  /** Kept per user on this computer, newest first, five at most. */
+  private recentKey(): string { return 'help.recent.' + (this.auth.getUserProfile()?.id ?? 'anon'); }
+  private recentSlugs(): string[] {
+    try { const v = JSON.parse(localStorage.getItem(this.recentKey()) || '[]'); return Array.isArray(v) ? v.filter((x) => typeof x === 'string') : []; } catch { return []; }
+  }
+  private rememberOpened(slug: string) {
+    const list = [slug, ...this.recentSlugs().filter((x) => x !== slug)].slice(0, 5);
+    try { localStorage.setItem(this.recentKey(), JSON.stringify(list)); } catch { /* storage full or blocked: recent list just stays as it was */ }
+  }
+  private refreshRecent() {
+    const by = new Map(this.allArticles.map((a) => [a.slug, a]));
+    this.recent = this.recentSlugs().map((x) => by.get(x)).filter((a): a is HelpArticle => !!a);
+  }
+  /** Up to three others from the same section, for the foot of an article. */
+  private refreshRelated() {
+    const o = this.open;
+    this.related = o ? this.allArticles.filter((a) => a.category === o.category && a.slug !== o.slug).slice(0, 3) : [];
+  }
+
+  /** Copies a link that opens this article straight away. */
+  copyLink() {
+    if (!this.open) return;
+    const url = `${location.origin}/help?a=${encodeURIComponent(this.open.slug)}`;
+    const done = () => this.toast.add({ severity: 'success', summary: this.translate.instant('HELP.LINK_COPIED') });
+    if (navigator.clipboard?.writeText) navigator.clipboard.writeText(url).then(done, () => {});
   }
 
   get visibleCategories(): HelpCategory[] {
@@ -163,6 +198,8 @@ export class HelpComponent implements OnInit, OnDestroy {
       next: (a) => {
         this.open = a;
         this.openHtml = renderHelpMarkdown(this.pick(a.body));
+        this.rememberOpened(a.slug);
+        this.refreshRelated();
         this.openLoading = false;
         this.cdr.markForCheck();
         setTimeout(() => document.querySelector<HTMLElement>('[data-testid="help-article"]')?.scrollIntoView({ block: 'start' }));

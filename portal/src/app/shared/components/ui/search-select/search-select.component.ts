@@ -64,6 +64,10 @@ export class SearchSelectComponent implements ControlValueAccessor, Validator, O
   @Input() options: SearchSelectOption[] = [];
   /** i18n key by default — pass an already-resolved literal to override. */
   @Input() placeholder = 'COMMON.SEARCH_SELECT.PLACEHOLDER';
+  /** Optional icon shown in place of the tick, e.g. 'pi-flag' for a status filter. */
+  @Input() leadIcon: string | null = null;
+  /** What the box filters ("Status"), shown on hover over that icon and read by screen readers. */
+  @Input() fieldName: string | null = null;
   @Input() emptyDataText = 'COMMON.SEARCH_SELECT.NO_DATA';
   @Input() noResultsText = 'COMMON.SEARCH_SELECT.NO_RESULTS';
   @Input() loading = false;
@@ -126,6 +130,12 @@ export class SearchSelectComponent implements ControlValueAccessor, Validator, O
     const real = this.options.filter((o) => !o.heading);
     if (real.length !== 1) return;
     const only = real[0];
+    // An empty value is the "All" / "Any" choice of a filter, not a real
+    // record. Picking it changes nothing on screen but still fires the
+    // parent's change handler, and a parent that rebuilds its option list on
+    // every check would then pick it again forever (this froze the System
+    // Messages page while its categories were loading).
+    if (only.value === '' || only.value == null) return;
     // After this change-detection pass: a parent reacting to valueChanges must
     // not update its own bindings mid-check.
     Promise.resolve().then(() => {

@@ -21,6 +21,7 @@ import { SupportViewBarComponent } from '../../shared/components/support-access/
 import { SupportViewService } from '../../core/support-view/support-view.service';
 import { KeyboardNavService } from '../../core/services/keyboard-nav.service';
 import { KeyboardHelpComponent } from '../../shared/components/ui/keyboard-help/keyboard-help.component';
+import { QuickSearchComponent } from '../../shared/components/quick-search/quick-search.component';
 import { PdfPreviewComponent } from '../../shared/components/ui/pdf-preview/pdf-preview.component';
 
 export interface ActiveSupportGrant {
@@ -58,11 +59,17 @@ interface NavItem {
   // System page (updates, backups, licence) only exists on an office server.
   cloudOnly?: boolean;
   onPremiseOnly?: boolean;
+  /** When the menu key (resource) differs from the data behind the page: the
+   * item also needs this resource's 'read' permission, and an unconfigured
+   * menu falls back to it. E.g. Branch profile = menu key 'branch-profile',
+   * data 'branches' — so head office's Branches list and a branch's own
+   * profile can be shown or hidden separately. */
+  dataResource?: string;
 }
 
 @Component({
   selector: 'app-layout', standalone: true,
-  imports: [CommonModule, RouterModule, TranslateModule, HeaderComponent, ChatWidgetComponent, LoginApprovalModalComponent, WorkingDateBannerComponent, OfflineBannerComponent, OfflineEntriesPanelComponent, LicenceBannerComponent, BillingBannerComponent, SupportViewBarComponent, KeyboardHelpComponent, PdfPreviewComponent],
+  imports: [CommonModule, RouterModule, TranslateModule, HeaderComponent, ChatWidgetComponent, LoginApprovalModalComponent, WorkingDateBannerComponent, OfflineBannerComponent, OfflineEntriesPanelComponent, LicenceBannerComponent, BillingBannerComponent, SupportViewBarComponent, KeyboardHelpComponent, PdfPreviewComponent, QuickSearchComponent],
   templateUrl: './main-layout.component.html',
 })
 export class LayoutComponent implements OnInit, OnDestroy {
@@ -70,6 +77,8 @@ export class LayoutComponent implements OnInit, OnDestroy {
   private keyboard = inject(KeyboardNavService);
   /** The keyboard-shortcuts list (opened with "?"). */
   showKeyboardHelp = false;
+  /** Quick search window (Ctrl+K or the top-bar search icon). */
+  showQuickSearch = false;
   public supportView = inject(SupportViewService);
   enteringGrantId: string | null = null;
   private workingDate = inject(WorkingDateService);
@@ -151,7 +160,7 @@ export class LayoutComponent implements OnInit, OnDestroy {
     // "Who do I work for" — combined bank + branch profile, one page (see
     // BranchProfileComponent). Gated on 'branches' since both Branch
     // Manager and Staff hold at least read on it.
-    { label: 'NAV.BRANCH_PROFILE', route: '/branch/profile', icon: 'pi-building', group: '', resource: 'branches', branchOnly: true },
+    { label: 'NAV.BRANCH_PROFILE', route: '/branch/profile', icon: 'pi-building', group: '', resource: 'branch-profile', dataResource: 'branches', branchOnly: true },
     { label: 'NAV.MY_TASKS', route: '/my-tasks',         icon: 'pi-briefcase', group: '', resource: 'loans',      branchOnly: true, requiresApprover: true },
     { label: 'NAV.LOANS',    route: '/branch/loans',     icon: 'pi-file',      group: '', resource: 'loans',      branchOnly: true },
     { label: 'NAV.CUSTOMERS',route: '/branch/customers', icon: 'pi-id-card',   group: '', resource: 'customers',  branchOnly: true },
@@ -162,7 +171,7 @@ export class LayoutComponent implements OnInit, OnDestroy {
     { label: 'NAV.TICKETS', route: '/tickets',           icon: 'pi-ticket',    group: '', resource: 'tickets',    branchOnly: true },
     { label: 'NAV.MANAGE_USERS', route: '/users',        icon: 'pi-users',     group: '', resource: 'users',      branchOnly: true },
     { label: 'NAV.LOAN_APPROVAL_LIMITS', route: '/branch/loan-approvals', icon: 'pi-shield', group: '', resource: 'loan-approval-limits', branchOnly: true },
-    { label: 'NAV.BILLING', route: '/branch/subscription', icon: 'pi-credit-card', group: '', resource: 'billing', branchOnly: true, cloudOnly: true },
+    { label: 'NAV.BILLING', route: '/branch/subscription', icon: 'pi-credit-card', group: '', resource: 'billing', dataResource: 'billing', branchOnly: true, cloudOnly: true },
     // Bank-wide/branch-wide oversight & compliance documents for a CA/
     // auditor/tax filer — Bank Admin/Branch Manager only (Auditor and Super
     // Admin too), never Branch Staff — driven entirely by the already-seeded
@@ -208,11 +217,11 @@ export class LayoutComponent implements OnInit, OnDestroy {
     // BankDetailComponent's `restrictTabs` route-data handling) so it reads
     // as a dedicated page, not a tab-strip UI they'd have to pick a tab in.
     { label: 'NAV.BANK_PROFILE', route: '/bank/profile', icon: 'pi-info-circle', group: 'Banking', resource: 'bank-profile', noBranch: true, bankOnly: true },
-    { label: 'NAV.BILLING',    route: '/bank/subscription', icon: 'pi-credit-card', group: 'Banking', resource: 'billing', noBranch: true, bankOnly: true, cloudOnly: true },
+    { label: 'NAV.BILLING',    route: '/bank/subscription', icon: 'pi-credit-card', group: 'Banking', resource: 'billing', dataResource: 'billing', noBranch: true, bankOnly: true, cloudOnly: true },
     { label: 'NAV.SUBSCRIPTION_PLANS', route: '/subscription-plans', icon: 'pi-credit-card', group: 'Banking', resource: 'subscription-plans', noBranch: true, cloudOnly: true },
     { label: 'NAV.PROMOTIONS', route: '/promotions', icon: 'pi-tag', group: 'Banking', resource: 'promotions', noBranch: true, cloudOnly: true },
     { label: 'NAV.FEATURE_ACCESS', route: '/feature-access', icon: 'pi-sliders-v', group: 'Admin', resource: 'feature-access' },
-    { label: 'NAV.NUMBER_RANGES', route: '/number-ranges', icon: 'pi-sort-numeric-up', group: 'Banking', resource: 'number-ranges', noBranch: true },
+    { label: 'NAV.NUMBER_RANGES', route: '/number-ranges', icon: 'pi-sort-numeric-up', group: 'Admin', resource: 'number-ranges' },
     { label: 'NAV.REPORTS', route: '/reports', icon: 'pi-chart-bar', group: 'Banking', resource: 'reports', noBranch: true },
     { label: 'NAV.DOCUMENT_TEMPLATES', route: '/document-templates', icon: 'pi-file-edit', group: 'Banking', resource: 'document-templates', noBranch: true },
     { label: 'NAV.MESSAGE_TEMPLATES', route: '/message-templates', icon: 'pi-envelope', group: 'Banking', resource: 'message-templates', noBranch: true },
@@ -270,6 +279,7 @@ export class LayoutComponent implements OnInit, OnDestroy {
     this.keyboard.start();
     this.keyboard.toggleSidebar$.pipe(takeUntil(this.destroy$)).subscribe(() => { this.toggleSidebar(); this.cdr.markForCheck(); });
     this.keyboard.showHelp$.pipe(takeUntil(this.destroy$)).subscribe(() => { this.showKeyboardHelp = true; this.cdr.markForCheck(); });
+    this.keyboard.openSearch$.pipe(takeUntil(this.destroy$)).subscribe(() => this.openQuickSearch());
     this.syncUIState();
     this.buildMenu();
     this.updateActiveContext();
@@ -334,6 +344,13 @@ export class LayoutComponent implements OnInit, OnDestroy {
         .subscribe(() => this.fetchActiveSupportGrants());
     }
   }
+  /** Opens quick search, but only for a user it can find something for. */
+  openQuickSearch(): void {
+    if (!QuickSearchComponent.canUse(this.authService)) return;
+    this.showQuickSearch = true;
+    this.cdr.markForCheck();
+  }
+
   ngOnDestroy() { this.destroy$.next(); this.destroy$.complete(); }
 
   /** Open the bank's own screens under one of the approved requests. */
@@ -439,7 +456,8 @@ export class LayoutComponent implements OnInit, OnDestroy {
       // Platform-level per-bank exclusion (Platform Settings > Feature
       // Access) — checked before the permission-matrix nav override below,
       // same precedence the backend/route-guard both use.
-      if (this.authService.isFeatureExcluded(item.resource)) return false;
+      if (this.authService.isFeatureExcluded(item.dataResource ?? item.resource)) return false;
+      if (item.dataResource && !this.authService.hasPermission(item.dataResource, 'read')) return false;
       const navPerms = (perms as any)['navigation'];
       // Two-tier fallback, must exactly match role-general.component.ts's own
       // initForm() default (its doc comment: "once ANY key has been
@@ -459,7 +477,7 @@ export class LayoutComponent implements OnInit, OnDestroy {
       if (navPerms == null) {
         // Never configured AT ALL — same bootstrap fallback as always, for
         // a role that predates the nav-restriction feature entirely.
-        return this.authService.hasPermission(item.resource, item.action || 'read');
+        return this.authService.hasPermission(item.dataResource ?? item.resource, item.action || 'read');
       }
       if (item.resource in navPerms) return navPerms[item.resource] === true;
       // 'dashboard' is the one exception to "absent key = hidden": it was

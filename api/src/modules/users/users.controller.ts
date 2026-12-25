@@ -1,4 +1,3 @@
-import { isPlatformRoleType } from '../../common/utils/role-hierarchy.util';
 import {
   Controller,
   Post,
@@ -81,51 +80,9 @@ export class UsersController {
       dto.bankId = admin.bankId; // Force the bankId to match the admin's bank context
     }
 
-    // 🛡️ 2. PRIVILEGE ESCALATION GUARD:
-    // Prevent non-PlatformOwners from onboarding other high-level admins or
-    // Support staff — both are bankId-null platform identities. Defense in
-    // depth: UsersService.createUser() re-checks this against the resolved
-    // RoleEntity (not the raw, client-supplied dto.roleType) regardless.
-    if (
-      admin.role?.role !== UserRole.PLATFORM_OWNER &&
-      isPlatformRoleType(dto.roleType)
-    ) {
-      // This is the guard that actually fires for the common case (a literal
-      // roleType match) — UsersService.createUser()'s identical-looking
-      // check only ever reaches its own log call for the edge cases this
-      // one misses (e.g. case variation), so it's logged here too. 403s
-      // aren't in the global exception filter's NOTEWORTHY_4XX set.
-      this.systemLogging
-        .logError({
-          severity: 'WARNING',
-          category: 'BUSINESS_LOGIC',
-          message: `Privilege escalation attempt: non-Platform-Owner tried to onboard a ${dto.roleType} account.`,
-          operation: 'UsersController.createUser',
-          bankId: admin.bankId ?? null,
-          userId: admin.id,
-          statusCode: 403,
-          context: { attemptedRoleType: dto.roleType },
-        })
-        .catch(() => {});
-      throw new CodedForbiddenException(
-        'USERS.ESCALATION_DENIED_ONBOARD',
-        'Escalation Denied: Insufficient authority to create a Platform Owner or Support account.',
-      );
-    }
-
-    // 🛡️ 3. DATA INTEGRITY: Ensure bankId exists for institutional users —
-    // Platform Owner and Support are the only two roles genuinely allowed to
-    // have no bank at all (both are platform-scoped identities).
-    if (
-      !dto.bankId &&
-      admin.role?.role === UserRole.PLATFORM_OWNER &&
-      !isPlatformRoleType(dto.roleType)
-    ) {
-      throw new CodedBadRequestException(
-        'USERS.BANK_ID_MANDATORY',
-        'A bankId is mandatory for institutional users.',
-      );
-    }
+    // Who may give which role (including platform roles) is decided in
+    // UsersService.createUser() against the resolved role's own settings and
+    // permissions — never the role's name (see UserReach).
 
     this.logger.log(
       `[ONBOARDING] ${admin.email} is registering a new ${dto.roleType} for Bank: ${dto.bankId}`,

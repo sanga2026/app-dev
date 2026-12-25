@@ -3,6 +3,7 @@ import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { HttpClient, HttpParams } from '@angular/common/http';
 import { Router } from '@angular/router';
+import { openRunAccount, openRunLoan, RunLine } from '../run-links';
 import { TranslateModule, TranslateService } from '@ngx-translate/core';
 import { MessageService } from 'primeng/api';
 import { BankFilterComponent } from '../../../../shared/components/ui/bank-filter/bank-filter.component';
@@ -39,6 +40,11 @@ export class LoanReminderRunsComponent implements OnInit {
   readonly isPlatformTier = !this.ownBankId;
 
   goBack() { this.router.navigate(['/system-jobs']); }
+
+  readonly ownBranchId: string | null = this.authService.getUserProfile()?.branchId ?? null;
+  /** Run details → the account (and its transactions) or the loan. */
+  goAccount(d: RunLine, txn = false) { this.selectedRun = null; openRunAccount(this.router, this.ownBranchId, d, this.router.url, txn); }
+  goLoan(d: RunLine) { this.selectedRun = null; openRunLoan(this.router, d, this.router.url); }
 
   runs: any[] = [];
   loadingRuns = false;

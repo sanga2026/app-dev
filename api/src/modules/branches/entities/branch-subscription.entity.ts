@@ -95,6 +95,21 @@ export class BranchSubscriptionEntity extends BaseBankingEntity {
   @Column({ type: 'timestamptz' })
   nextBillingDate: Date;
 
+  /** A plan change asked for at the end of the current period: the new
+   *  terms, copied from the plan when it was asked for. */
+  @Column({ type: 'jsonb', nullable: true })
+  pendingTerms: Record<string, any> | null;
+
+  /** When that change takes effect (the current period's end). */
+  @Column({ type: 'timestamptz', nullable: true })
+  pendingFrom: Date | null;
+
+  @Column({ type: 'uuid', nullable: true })
+  pendingRequestedBy: string | null;
+
+  @Column({ type: 'timestamptz', nullable: true })
+  pendingRequestedAt: Date | null;
+
   @Column({ type: 'varchar', length: 20, nullable: true })
   lastReminderStage: ReminderStage | null;
 

@@ -32,7 +32,7 @@ import { ButtonComponent } from '../../shared/components/ui/button/button.compon
 import { ModalShellComponent } from '../../shared/components/ui/modal-shell/modal-shell.component';
 import { TimeAgoPipe } from '../../shared/pipes/time-ago.pipe';
 import { PositionSummaryComponent } from '../../shared/components/dashboard/position-summary/position-summary.component';
-import { DepositFlow } from '../../shared/components/dashboard/deposit-flow/deposit-flow.component';
+import { ProductFlowInput } from '../../shared/components/dashboard/product-flow/product-flow.component';
 
 import { CustomerAnalyticsComponent } from '../../shared/components/dashboard/customer-analytics/customer-analytics.component';
 @Component({
@@ -144,7 +144,7 @@ export class DashboardComponent implements OnInit, OnDestroy {
   headOfficeBankId(): string | null {
     const u: any = this.authService.getUserProfile();
     if (this.isPlatformScoped() || !u?.bankId || u?.branchId) return null;
-    return this.authService.hasPermission('banks', 'read') ? u.bankId : null;
+    return this.authService.hasPermission('billing', 'read') ? u.bankId : null;
   }
 
   // ── First-time-setup readiness checklist ─────────────────────────────────
@@ -485,7 +485,11 @@ export class DashboardComponent implements OnInit, OnDestroy {
       });
   }
 
+  /** Money figures and charts need Home page → "Money figures & charts". */
+  canFinance(): boolean { return this.authService.hasPermission('dashboard', 'finance'); }
+
   loadCharts() {
+    if (!this.canFinance()) return;
     this.chartLoading.set(true);
     const params = (this.activeFrom && this.activeTo)
       ? `from=${this.activeFrom}&to=${this.activeTo}`
@@ -795,7 +799,7 @@ export class DashboardComponent implements OnInit, OnDestroy {
   }
 
   // ── Opening / Closing balance ────────────────────────────────────
-  balanceSummary(): DepositFlow | null {
+  balanceSummary(): ProductFlowInput | null {
     return this.chartData()?.balanceSummary || null;
   }
 

@@ -30,25 +30,31 @@ import { BusinessClock } from '../../common/business-date/business-clock';
  */
 const ROLES: Record<CounterpartyHeadRole, {
   group: GlGroupType;
+  /** File the head beside this standard head (same group), when the chart has it. */
+  near?: string;
   label: string;
   name: (short: string, balanceKind: string) => string;
 }> = {
   [CounterpartyHeadRole.BALANCE]: {
+    near: 'BANK_BALANCE',
     group: GlGroupType.ASSET,
     label: 'Balance held at them',
     name: (s, k) => `${s} ${k}`,
   },
   [CounterpartyHeadRole.DEPOSIT]: {
+    near: 'INVESTMENTS',
     group: GlGroupType.ASSET,
     label: 'Deposit placed with them',
     name: (s) => `${s} Deposit`,
   },
   [CounterpartyHeadRole.SHARE]: {
+    near: 'INVESTMENTS',
     group: GlGroupType.ASSET,
     label: 'Shares held in them',
     name: (s) => `Share Deposit ${s}`,
   },
   [CounterpartyHeadRole.INTEREST]: {
+    near: 'INCOME_INVESTMENT_INTEREST',
     group: GlGroupType.INCOME,
     label: 'Interest they pay us',
     name: (s) => `Interest Received on Deposit — ${s}`,
@@ -414,7 +420,12 @@ export class GlCounterpartyService {
           continue;
         }
         const spec = ROLES[role];
-        const group = groups.find((g) => g.type === spec.group);
+        // Beside its standard neighbour when the chart has one: a deposit with
+        // the DCC bank belongs under Investments, not under Cash in Hand just
+        // because that happens to be the first asset group.
+        const nearHead = spec.near ? existing.find((a) => a.systemKey === spec.near) : undefined;
+        const group = (nearHead && groups.find((g) => g.id === nearHead.groupId && g.type === spec.group))
+          ?? groups.find((g) => g.type === spec.group);
         if (!group) {
           skipped.push({ role, reason: `This chart has no ${spec.group} group to file it under.` });
           continue;

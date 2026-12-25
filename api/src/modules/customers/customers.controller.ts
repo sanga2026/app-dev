@@ -5,6 +5,7 @@ import {
   Param,
   Get,
   Patch,
+  Delete,
   Query,
   Logger,
   HttpStatus,
@@ -147,6 +148,17 @@ export class CustomersController {
       'customer records for this branch',
     );
     return await this.customerService.update(id, dto, user);
+  }
+
+  @Delete(':id')
+  @RequirePermissions('customers', 'delete')
+  async remove(
+    @Param('bankId', ParseUUIDPipe) bankId: string,
+    @Param('branchId', ParseUUIDPipe) branchId: string,
+    @Param('id', ParseUUIDPipe) id: string,
+    @CurrentUser() user: UserEntity,
+  ) {
+    return await this.customerService.remove(bankId, branchId, id, user);
   }
 
   @Patch(':id/status')

@@ -56,7 +56,7 @@
   <!-- ── Quick Actions — operational tasks ── -->
   <div>
     <p class="text-xs font-bold text-slate-400 uppercase tracking-widest mb-4">{{ 'BRANCH_DASHBOARD.QUICK_ACTIONS_TITLE' | translate }}</p>
-    <div class="grid grid-cols-3 md:grid-cols-6 gap-3">
+    <div class="grid grid-cols-3 md:grid-cols-4 xl:grid-cols-7 gap-3">
 
       <ng-container *appHasPermission="['customers', 'create']">
         <button type="button" (click)="showNewCustomer = true"
@@ -147,16 +147,39 @@
         </button>
       </ng-container>
 
+      <!-- Day-end cash count: count the drawer note by note and compare with the books. -->
+      <ng-container *appHasPermission="['accounting', 'create']">
+        <button type="button" (click)="showCashCount = true" data-testid="quick-cash-count"
+                class="group card p-4 flex flex-col items-center gap-2.5 hover:shadow-lg hover:-translate-y-1.5 transition-all duration-300 cursor-pointer text-center border-0 bg-emerald-50/60 dark:bg-emerald-900/10 animate-fade-in-up"
+                style="animation-delay:360ms">
+          <div class="w-12 h-12 rounded-2xl bg-emerald-500 shadow-lg shadow-emerald-500/30 flex items-center justify-center transition-all group-hover:scale-110">
+            <i class="pi pi-wallet text-white text-xl"></i>
+          </div>
+          <div>
+            <p class="text-xs font-bold text-slate-800 dark:text-slate-200">{{ 'CASH_COUNT.ACTION' | translate }}</p>
+            <p class="text-[10px] text-slate-400 mt-0.5">{{ 'CASH_COUNT.ACTION_SUB' | translate }}</p>
+          </div>
+        </button>
+      </ng-container>
+
     </div>
   </div>
 
-  <!-- ── Branch Financial Analytics — decision-makers only (Branch Manager /
-       anyone with loan or KYC approval authority); a pure data-entry Staff
-       member gets the lighter Quick-Actions-only view above instead. ── -->
-  <div *ngIf="isBranchDecisionMaker" class="space-y-4 animate-fade-in-up">
+  <!-- ── Cards below are shown by permission, never by role: money figures
+       and charts need Home page → "Money figures & charts", the call list
+       needs "Follow-ups", and each card also needs the data it shows. ── -->
+  <div *ngIf="canFinance || canFollowUps || can('accounting')" class="space-y-5 animate-fade-in-up">
     <!-- Where the branch stands TODAY — not tied to the period buttons
          below, and checked against the ledger. -->
-    <app-position-summary [position]="chartData()?.position ?? null" scope="BRANCH" [loading]="chartLoading()"></app-position-summary>
+    <app-position-summary *ngIf="canFinance" class="block" [position]="chartData()?.position ?? null" scope="BRANCH" [loading]="chartLoading()"></app-position-summary>
+
+    <!-- Who to call today: deposits maturing, loans overdue, KYC waiting. -->
+    <app-follow-ups *ngIf="canFollowUps" class="block"></app-follow-ups>
+
+    <!-- Door-step pigmy collections today (Pigmy Collect app), per agent. -->
+    <app-pigmy-today *ngIf="can('accounting')" class="block" [bankId]="bankId" [branchId]="branchId"></app-pigmy-today>
+
+  <ng-container *ngIf="canFinance">
 
     <div class="flex items-center justify-between flex-wrap gap-3">
       <div>
@@ -174,27 +197,36 @@
       </div>
     </div>
 
-    <div *ngIf="showCustomRange()" class="flex items-center gap-2 animate-fade-in-up">
-      <input type="date" [(ngModel)]="customFrom" [max]="today | date:'yyyy-MM-dd'"
-             class="text-xs px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-700 dark:text-slate-200 outline-none focus:ring-2 focus:ring-primary-500/30" />
-      <span class="text-[10px] text-slate-400 font-bold">to</span>
-      <input type="date" [(ngModel)]="customTo" [max]="today | date:'yyyy-MM-dd'"
-             class="text-xs px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-700 dark:text-slate-200 outline-none focus:ring-2 focus:ring-primary-500/30" />
-      <app-button [label]="'DASHBOARD.CHARTS.APPLY' | translate" size="sm" [disabled]="!customFrom || !customTo" (onClick)="applyCustomRange()"></app-button>
+    <div *ngIf="showCustomRange()" class="flex justify-end animate-fade-in-up" data-testid="custom-range">
+      <div class="inline-flex flex-wrap items-end gap-3 px-3 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/60">
+        <label class="flex flex-col gap-1">
+          <span class="text-[10px] font-semibold uppercase tracking-wider text-slate-400">{{ 'DASHBOARD.CHARTS.RANGE_FROM' | translate }}</span>
+          <input type="date" [(ngModel)]="customFrom" [max]="customTo || (today | date:'yyyy-MM-dd')" data-testid="range-customFrom"
+                 class="w-[9.5rem] text-xs px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 outline-none focus:border-primary-400 focus:ring-2 focus:ring-primary-500/20" />
+        </label>
+        <i class="pi pi-arrow-right text-[10px] text-slate-300 pb-2.5" aria-hidden="true"></i>
+        <label class="flex flex-col gap-1">
+          <span class="text-[10px] font-semibold uppercase tracking-wider text-slate-400">{{ 'DASHBOARD.CHARTS.RANGE_TO' | translate }}</span>
+          <input type="date" [(ngModel)]="customTo" [min]="customFrom || undefined" [max]="today | date:'yyyy-MM-dd'" data-testid="range-customTo"
+                 class="w-[9.5rem] text-xs px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 outline-none focus:border-primary-400 focus:ring-2 focus:ring-primary-500/20" />
+        </label>
+        <div class="flex items-center gap-1.5">
+          <app-button [label]="'COMMON.ACTIONS.CANCEL' | translate" size="sm" variant="secondary" (onClick)="toggleCustomRange()"></app-button>
+          <app-button [label]="'DASHBOARD.CHARTS.APPLY' | translate" size="sm" [disabled]="!customFrom || !customTo" (onClick)="applyCustomRange()"></app-button>
+        </div>
+      </div>
     </div>
 
-    <!-- Members' deposits over the selected period. The five tiles add up:
-         start + paid in + interest − taken out = end. -->
-    <app-deposit-flow [flow]="balanceSummary()" [periodLabel]="activeFrom && activeTo ? ('DEPOSIT_FLOW.CUSTOM' | translate) : period()" [linkQuery]="flowQuery()"></app-deposit-flow>
-    <!-- The society's own money: opening + received − paid out = closing. -->
-    <app-cash-flow [flow]="chartData()?.cashFlow ?? null" [linkQuery]="flowQuery()"></app-cash-flow>
+    <!-- How money moved in each delivered product type over the period:
+         start + money in − money out = end for each, plus loans given and recovered. -->
+    <app-product-flow [flow]="balanceSummary()" [loans]="loanTotals()" [loansOutNow]="chartData()?.position?.loans?.principal ?? 0" [periodLabel]="activeFrom && activeTo ? ('DEPOSIT_FLOW.CUSTOM' | translate) : period()" [linkQuery]="flowQuery()"></app-product-flow>
 
   <!-- ── Row 1: Customer Growth + Loans Disbursed — same sequence as
        bank/platform level (dashboard.component.ts's chartsRow1), so a
        manager comparing screens across levels sees charts in the same
        order everywhere. ── -->
   <div class="grid grid-cols-1 lg:grid-cols-2 gap-5">
-    <div class="card p-5 animate-fade-in-up">
+    <div *ngIf="can('customers')" class="card p-5 animate-fade-in-up">
       <div class="flex items-center gap-2 mb-2">
         <div class="w-8 h-8 rounded-xl bg-emerald-50 dark:bg-emerald-900/30 flex items-center justify-center">
           <i class="pi pi-chart-line text-emerald-600 dark:text-emerald-400 text-sm"></i>
@@ -220,7 +252,7 @@
                             [loading]="chartLoading()" [height]="200" (pointClick)="onGrowthPointClick($event)"></app-trend-area-chart>
     </div>
 
-    <div class="card p-5 animate-fade-in-up">
+    <div *ngIf="can('loans')" class="card p-5 animate-fade-in-up">
       <div class="flex items-center justify-between mb-5">
         <div class="flex items-center gap-2">
           <div class="w-8 h-8 rounded-xl bg-blue-50 dark:bg-blue-900/30 flex items-center justify-center">
@@ -267,7 +299,7 @@
   <!-- ── Row 2: Deposits vs Withdrawals + Loan Pipeline — matches
        chartsRow2's first pair at bank/platform level. ── -->
   <div class="grid grid-cols-1 lg:grid-cols-2 gap-5">
-    <div class="card p-5">
+    <div *ngIf="can('accounting')" class="card p-5">
       <div class="flex items-center gap-2 mb-2">
         <div class="w-8 h-8 rounded-xl bg-primary-50 dark:bg-primary-900/30 flex items-center justify-center">
           <i class="pi pi-chart-line text-primary-600 dark:text-primary-400 text-sm"></i>
@@ -281,16 +313,18 @@
                     (onClick)="expandChart('txnVolume', 'DASHBOARD.CHARTS.DEPOSITS_VS_WITHDRAWALS')"></app-button>
       </div>
       <div class="grid grid-cols-3 gap-2 mb-2" data-testid="txn-sum">
-        <div class="rounded-xl bg-emerald-50 dark:bg-emerald-900/20 px-3 py-2">
+        <a [routerLink]="['/figures', 'FLOW_PAID_IN']" [queryParams]="flowQuery()" data-testid="txn-sum-in"
+           class="rounded-xl bg-emerald-50 dark:bg-emerald-900/20 px-3 py-2 no-underline hover:shadow-md hover:-translate-y-0.5 transition-all">
           <p class="text-[10px] font-bold uppercase tracking-wider text-emerald-700 dark:text-emerald-300">{{ 'DASH_CHART.PAID_IN' | translate }}</p>
           <p class="text-sm font-bold font-mono tabular-nums text-emerald-800 dark:text-emerald-200">{{ money(txnTotals().in) }}</p>
           <p class="text-[10px] text-slate-500">{{ 'DASH_CHART.N_ENTRIES' | translate:{ n: txnTotals().inCount } }}</p>
-        </div>
-        <div class="rounded-xl bg-red-50 dark:bg-red-900/20 px-3 py-2">
+        </a>
+        <a [routerLink]="['/figures', 'FLOW_TAKEN_OUT']" [queryParams]="flowQuery()" data-testid="txn-sum-out"
+           class="rounded-xl bg-red-50 dark:bg-red-900/20 px-3 py-2 no-underline hover:shadow-md hover:-translate-y-0.5 transition-all">
           <p class="text-[10px] font-bold uppercase tracking-wider text-red-600 dark:text-red-300">{{ 'DASH_CHART.TAKEN_OUT' | translate }}</p>
           <p class="text-sm font-bold font-mono tabular-nums text-red-700 dark:text-red-200">{{ money(txnTotals().out) }}</p>
           <p class="text-[10px] text-slate-500">{{ 'DASH_CHART.N_ENTRIES' | translate:{ n: txnTotals().outCount } }}</p>
-        </div>
+        </a>
         <div class="rounded-xl bg-slate-50 dark:bg-slate-800/50 px-3 py-2">
           <p class="text-[10px] font-bold uppercase tracking-wider text-slate-500">{{ 'DASH_CHART.NET' | translate }}</p>
           <p class="text-sm font-bold font-mono tabular-nums" [class.text-emerald-700]="txnTotals().net >= 0" [class.text-red-600]="txnTotals().net < 0">
@@ -306,7 +340,7 @@
                            (pointClick)="onChartPointClick($event)"></app-txn-flow-chart>
     </div>
 
-    <div class="card p-5 animate-fade-in-up">
+    <div *ngIf="can('loans')" class="card p-5 animate-fade-in-up">
       <div class="flex items-center justify-between mb-5">
         <div class="flex items-center gap-2">
           <div class="w-8 h-8 rounded-xl bg-primary-50 dark:bg-primary-900/30 flex items-center justify-center">
@@ -330,13 +364,10 @@
     </div>
   </div>
 
-  <!-- ── Row 3: Support Tickets + Account Mix + KYC Status — matches
-       chartsRow2's second group at bank/platform level (which continues
-       with Bank/Branch Activity as a 4th slot; that widget doesn't apply
-       once you're already down at a single branch, so this row is 3-wide
-       instead of 4 — see [[project_dashboard_ux_polish_round3]]). ── -->
-  <div class="grid grid-cols-1 lg:grid-cols-3 gap-5">
-    <div class="card p-5 animate-fade-in-up">
+  <!-- ── Row 3: Support Tickets + KYC Status. Accounts by product type are
+       the product cards at the top of the page, so no Account Mix here. ── -->
+  <div class="grid grid-cols-1 lg:grid-cols-2 gap-5">
+    <div *ngIf="can('tickets')" class="card p-5 animate-fade-in-up">
       <div class="flex items-center justify-between mb-5">
         <div class="flex items-center gap-2">
           <div class="w-8 h-8 rounded-xl bg-amber-50 dark:bg-amber-900/30 flex items-center justify-center">
@@ -359,22 +390,7 @@
                         [loading]="chartLoading()" [height]="210" (sliceClick)="onTicketSliceClick($event)"></app-donut-chart>
     </div>
 
-    <div class="card p-5 animate-fade-in-up">
-      <div class="flex items-center gap-2 mb-2">
-        <div class="w-8 h-8 rounded-xl bg-blue-50 dark:bg-blue-900/30 flex items-center justify-center">
-          <i class="pi pi-wallet text-blue-600 dark:text-blue-400 text-sm"></i>
-        </div>
-        <div>
-          <p class="text-sm font-semibold text-slate-900 dark:text-white">{{ 'DASHBOARD.CHARTS.ACCOUNT_MIX' | translate }}</p>
-          <p class="text-[11px] text-slate-400">{{ 'DASHBOARD.CHARTS.BY_PRODUCT_TYPE' | translate }}</p>
-        </div>
-      </div>
-      <app-donut-chart [slices]="accountTypeChartData()" [loading]="loadingStats()" [centerLabel]="'DASHBOARD.CHARTS.ACCOUNTS_LABEL' | translate"
-                        [emptyLabel]="'DASHBOARD.CHARTS.NO_ACCOUNTS_YET' | translate" [height]="220"
-                        (sliceClick)="onAccountTypeSliceClick($event)"></app-donut-chart>
-    </div>
-
-    <div class="card p-5 animate-fade-in-up">
+    <div *ngIf="can('customers')" class="card p-5 animate-fade-in-up">
       <div class="flex items-center gap-2 mb-5">
         <div class="w-8 h-8 rounded-xl bg-emerald-50 dark:bg-emerald-900/30 flex items-center justify-center">
           <i class="pi pi-verified text-emerald-600 dark:text-emerald-400 text-sm"></i>
@@ -390,8 +406,9 @@
     </div>
   </div>
 
+  </ng-container>
   </div>
-  <!-- ^ closes *ngIf="isBranchDecisionMaker" opened above — this was
+  <!-- ^ closes the permission-gated block opened above — this was
        previously (and incorrectly) closed right after the balance-summary
        KPI row, which left every chart row below completely ungated: a pure
        data-entry Staff member saw the full analytics section (empty-state
@@ -510,6 +527,10 @@
   [bankId]="bankId" [branchId]="branchId"
   (transactionPosted)="onTxnPosted()">
 </app-quick-transaction-modal>
+
+<ng-container *appHasPermission="['accounting', 'create']">
+  <app-cash-count-modal [(visible)]="showCashCount" [bankId]="bankId" [branchId]="branchId"></app-cash-count-modal>
+</ng-container>
 
 <app-quick-transfer-modal
   [(visible)]="showTransfer"

@@ -10,7 +10,7 @@ import { Subject } from 'rxjs';
  *    Enter or Space opens the row, ← goes back to the sidebar.
  *  - Tabs: ← / → move to the next tab and open it.
  *  - Alt+S sidebar, Alt+M page, Alt+B collapse/expand the sidebar,
- *    / search box, ? the list of shortcuts. Esc already closes windows.
+ *    / search box, Ctrl+K quick search, ? the list of shortcuts. Esc already closes windows.
  *
  * Arrow keys are left alone while typing in a field or inside a dropdown, so
  * forms behave exactly as before.
@@ -25,6 +25,8 @@ export class KeyboardNavService {
   /** The layout listens for these (it owns the sidebar state and the help panel). */
   readonly toggleSidebar$ = new Subject<void>();
   readonly showHelp$ = new Subject<void>();
+  /** Ctrl+K: find a customer or account from anywhere. */
+  readonly openSearch$ = new Subject<void>();
 
   start(): void {
     if (this.started || typeof document === 'undefined') return;
@@ -62,6 +64,9 @@ export class KeyboardNavService {
       if (k === 'm') { e.preventDefault(); this.focusPage(); return; }
       if (k === 'b') { e.preventDefault(); this.zone.run(() => this.toggleSidebar$.next()); return; }
       return;
+    }
+    if ((e.ctrlKey || e.metaKey) && !e.altKey && e.key.toLowerCase() === 'k') {
+      e.preventDefault(); this.zone.run(() => this.openSearch$.next()); return;
     }
     if (e.ctrlKey || e.metaKey || typing || this.inOverlay(t)) return;
 

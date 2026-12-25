@@ -8,7 +8,7 @@ import {
   forwardRef,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository } from 'typeorm';
+import { IsNull, Repository } from 'typeorm';
 import slugify from 'slugify';
 
 // Entities & Enums
@@ -62,13 +62,9 @@ import {
 export class BanksService {
   private readonly logger = new Logger(BanksService.name);
 
-  private readonly BASELINE_NUMBER_RANGE_TYPES = [
-    'BRANCH',
-    'CUSTOMER',
-    'SAVINGS',
-    'LOAN',
-    'LOAN_ACCOUNT',
-  ];
+  // Head office's own series only — customers, accounts, loans and ledger
+  // numbers belong to each branch and are checked on the branch.
+  private readonly BASELINE_NUMBER_RANGE_TYPES = ['BRANCH'];
 
 
   constructor(
@@ -895,7 +891,7 @@ export class BanksService {
     const hasProducts = missingProductCategories.length === 0;
 
     const ranges = await this.numberRangeRepo.find({
-      where: { bankId: bank.id, isActive: true },
+      where: { bankId: bank.id, isActive: true, branchId: IsNull() },
       select: ['type'],
     });
     const presentTypes = new Set(ranges.map((r) => r.type));

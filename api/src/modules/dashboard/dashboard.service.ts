@@ -60,6 +60,26 @@ const PERIOD_CONFIG: Record<
 export const DEPOSIT_TYPES = ['SAVINGS', 'SAVINGS_BASIC', 'CURRENT', 'FIXED_DEPOSIT', 'RECURRING_DEPOSIT', 'PIGMY', 'NRE_SAVINGS', 'NRO_SAVINGS'];
 export const DEPOSIT_TYPES_SQL = DEPOSIT_TYPES.map((t) => `'${t}'`).join(', ');
 
+/**
+ * The four product types the platform delivers (Products → New product).
+ * Every product a bank makes is one of these, so the dashboard groups by them.
+ */
+export const PRODUCT_FAMILIES = {
+  SAVINGS_CURRENT: ['SAVINGS', 'SAVINGS_BASIC', 'CURRENT', 'NRE_SAVINGS', 'NRO_SAVINGS'],
+  // Pigmy: a savings-type account paid into daily at the member's door (Pigmy
+  // Collect app). It has its own card so the branch sees the door-step money
+  // apart from counter savings; never with term deposits (2026-12-24).
+  PIGMY: ['PIGMY'],
+  TERM_DEPOSIT: ['FIXED_DEPOSIT', 'RECURRING_DEPOSIT'],
+  SHARE: ['SHARE'],
+} as const;
+export type ProductFamily = keyof typeof PRODUCT_FAMILIES | 'LOAN';
+export const sqlList = (types: readonly string[]) => types.map((t) => `'${t}'`).join(', ');
+/** Account types of a deposit-side family, or null for an unknown key. */
+export function familyTypes(family?: string | null): readonly string[] | null {
+  return family && family in PRODUCT_FAMILIES ? PRODUCT_FAMILIES[family as keyof typeof PRODUCT_FAMILIES] : null;
+}
+
 export interface RangeCfg {
   bucket: string;
   labelFmt: string;
@@ -463,18 +483,16 @@ export class DashboardService {
       this.customerGrowthSeries(cfg, bankId, null),
       this.loanDisbursedSeries(cfg, bankId, null),
       this.txnVolumeSeries(cfg, bankId, null),
-      this.balanceSummary(cfg, bankId, null),
+      this.balanceSummary(cfg, bankId, null, null, true),
       this.loanPipelineSeries(cfg, bankId, null),
       this.ticketBreakdownSeries(cfg, bankId, null),
     ]);
-    const [position, cashFlow] = await Promise.all([
-      this.positionSummary(bankId, null),
-      this.cashFlowSummary(cfg, bankId, null),
-    ]);
+    // Cash for the period is in the Ledger's day book; the dashboard shows
+    // today's cash in the position cards, so no separate cash table here.
+    const position = await this.positionSummary(bankId, null);
     return {
       period: this.serializeRange(cfg),
       position,
-      cashFlow,
       customerGrowth,
       loanDisbursed,
       txnVolume,
@@ -500,87 +518,22 @@ export class DashboardService {
       this.customerGrowthSeries(cfg, bankId, branchId),
       this.loanDisbursedSeries(cfg, bankId, branchId),
       this.txnVolumeSeries(cfg, bankId, branchId),
-      this.balanceSummary(cfg, bankId, branchId),
+      this.balanceSummary(cfg, bankId, branchId, null, true),
       this.loanPipelineSeries(cfg, bankId, branchId),
       this.ticketBreakdownSeries(cfg, bankId, branchId),
     ]);
-    const [position, cashFlow] = await Promise.all([
-      this.positionSummary(bankId, branchId),
-      this.cashFlowSummary(cfg, bankId, branchId),
-    ]);
+    // Cash for the period is in the Ledger's day book; the dashboard shows
+    // today's cash in the position cards, so no separate cash table here.
+    const position = await this.positionSummary(bankId, branchId);
     return {
       period: this.serializeRange(cfg),
       position,
-      cashFlow,
       customerGrowth,
       loanDisbursed,
       txnVolume,
       balanceSummary,
       loanPipeline,
       ticketBreakdown,
-    };
-  }
-
-  /**
-   * Opening and closing balance of the society's own money — cash in the
-   * drawer and money held at other banks — for the selected period, read
-   * from the ledger:
-   *
-   *     opening (everything dated before the period)
-   *   + received (debits to the head in the period)
-   *   − paid out (credits to the head in the period)
-   *   = closing (the balance now — the same figure as the position tiles)
-   *
-   * By entry date, so a back-dated entry moves the opening of a period that
-   * starts after it, exactly as the ledger reads. Null before the books are
-   * opened, or with no single bank in view.
-   */
-  async cashFlowSummary(cfg: RangeCfg, bankId: string | null, branchId: string | null) {
-    if (!bankId) return null;
-    const params: any[] = [...cfg.dateParams, bankId];
-    const bankArg = `$${params.length}`;
-    let eb = '';
-    if (branchId) { params.push(branchId); eb = `AND e."branchId" = $${params.length}`; }
-    // A custom range arrives as UTC midnight / UTC end-of-day (see
-    // resolveRangeCfg), so its days are read in UTC — in IST the "to" bound
-    // (23:59:59Z) is already the next morning. Presets are instants of local
-    // time (midnight today, NOW()) and are read locally.
-    // The period's last day: today for the presets, the chosen "to" day for
-    // a custom range — so a single past day reads as that day's own book.
-    const { start, end } = periodDays(cfg);
-    const rows = await this.dataSource.query(
-      `SELECT CASE WHEN g."systemKey" = 'CASH_IN_HAND' THEN 'CASH' ELSE 'BANKS' END AS head,
-              COALESCE(SUM(CASE WHEN e."entryDate" < ${start} THEN l.debit - l.credit END), 0) AS opening,
-              COALESCE(SUM(CASE WHEN e."entryDate" BETWEEN ${start} AND ${end} THEN l.debit END), 0) AS received,
-              COALESCE(SUM(CASE WHEN e."entryDate" BETWEEN ${start} AND ${end} THEN l.credit END), 0) AS paid_out,
-              COUNT(DISTINCT CASE WHEN e."entryDate" BETWEEN ${start} AND ${end} THEN e.id END) AS entries,
-              COALESCE(SUM(CASE WHEN e."entryDate" <= ${end} THEN l.debit - l.credit END), 0) AS closing
-         FROM journal_lines l
-         JOIN journal_entries e ON e.id = l."entryId" AND e.deleted_at IS NULL
-         JOIN gl_accounts g ON g.id = l."glAccountId"
-        WHERE e."bankId" = ${bankArg} ${eb} AND l.deleted_at IS NULL
-          AND (g."systemKey" IN ('CASH_IN_HAND', 'BANK_BALANCE') OR g."counterpartyRole" = 'BALANCE')
-        GROUP BY 1`,
-      params,
-    );
-    if (!rows.length) return null;
-    const r2 = (n: number) => Number(Number(n).toFixed(2));
-    const line = (k: string) => {
-      const r = rows.find((x: any) => x.head === k);
-      return {
-        opening: r2(r?.opening ?? 0), received: r2(r?.received ?? 0), paidOut: r2(r?.paid_out ?? 0),
-        closing: r2(r?.closing ?? 0), entries: Number(r?.entries ?? 0),
-      };
-    };
-    const cash = line('CASH');
-    const banks = line('BANKS');
-    const sum = (k: 'opening' | 'received' | 'paidOut' | 'closing') => r2(cash[k] + banks[k]);
-    const [d] = await this.dataSource.query(`SELECT ${start}::text AS d, ${end}::text AS e`, cfg.dateParams);
-    return {
-      from: d.d,
-      to: d.e,
-      cash, banks,
-      total: { opening: sum('opening'), received: sum('received'), paidOut: sum('paidOut'), closing: sum('closing') },
     };
   }
 
@@ -724,13 +677,14 @@ export class DashboardService {
   ) {
     const params: any[] = [...cfg.dateParams];
     const where: string[] = [
-      cfg.dateWhere('t."valueDate"'),
+      // Same days as balanceSummary(), so the chart and the lines agree.
+      `t."valueDate" BETWEEN ${periodDays(cfg).start} AND ${periodDays(cfg).end}`,
       `t.deleted_at IS NULL`,
-      // Exactly the deposit-flow tiles' rule (balanceSummary): interest
-      // postings are their own tile, everything else is paid in / taken
-      // out. Using a different rule here made the chart and the tile above
-      // it disagree by the interest-related entries.
-      `t."interestComponent" IS NULL`,
+      // Members' own deposits and withdrawals only - exactly the
+      // "Deposited by members" / "Withdrawn by members" lines of
+      // balanceSummary(). Loan money paid into savings, interest and fees
+      // are their own lines there, not deposits or withdrawals.
+      `(${FLOW_IS_DEPOSITED} OR ${FLOW_IS_WITHDRAWN})`,
       `a.deleted_at IS NULL`,
       `a."accountType" IN (${DEPOSIT_TYPES_SQL})`,
     ];
@@ -741,10 +695,10 @@ export class DashboardService {
     const rows = await this.dataSource.query(
       `WITH b AS (${series}),
        m AS (SELECT DATE_TRUNC('${cfg.bucket}', ${at}) AS bucket_ts,
-                    COUNT(*) FILTER (WHERE t.type = 'CREDIT') AS credit,
-                    COUNT(*) FILTER (WHERE t.type = 'DEBIT') AS debit,
-                    COALESCE(SUM(t.amount) FILTER (WHERE t.type = 'CREDIT'), 0) AS credit_amt,
-                    COALESCE(SUM(t.amount) FILTER (WHERE t.type = 'DEBIT'), 0) AS debit_amt
+                    COUNT(*) FILTER (WHERE ${FLOW_IS_DEPOSITED}) AS credit,
+                    COUNT(*) FILTER (WHERE ${FLOW_IS_WITHDRAWN}) AS debit,
+                    COALESCE(SUM(t.amount) FILTER (WHERE ${FLOW_IS_DEPOSITED}), 0) AS credit_amt,
+                    COALESCE(SUM(t.amount) FILTER (WHERE ${FLOW_IS_WITHDRAWN}), 0) AS debit_amt
                FROM transactions t JOIN accounts a ON a.id = t."accountId"
               WHERE ${where.join(' AND ')} GROUP BY 1)
        SELECT TO_CHAR(b.bucket_ts, '${cfg.labelFmt}') AS label, b.bucket_ts,
@@ -850,8 +804,13 @@ export class DashboardService {
     cfg: RangeCfg,
     bankId: string | null,
     branchId: string | null,
-  ) {
-    const scope: string[] = [`a.deleted_at IS NULL`, `a."accountType" IN (${DEPOSIT_TYPES_SQL})`];
+    /** Limit to these account types (one product family); default: all member deposits. */
+    types?: readonly string[] | null,
+    /** Also return the same figures for each product family. */
+    withFamilies = false,
+  ): Promise<any> {
+    const typesSql = types?.length ? sqlList(types) : DEPOSIT_TYPES_SQL;
+    const scope: string[] = [`a.deleted_at IS NULL`, `a."accountType" IN (${typesSql})`];
     const sp: any[] = [];
     if (bankId) { scope.push(`a."bankId" = $${sp.length + 1}`); sp.push(bankId); }
     if (branchId) { scope.push(`a."branchId" = $${sp.length + 1}`); sp.push(branchId); }
@@ -861,7 +820,7 @@ export class DashboardService {
     );
     const params: any[] = [...cfg.dateParams];
     const days = periodDays(cfg);
-    const where: string[] = [`t."valueDate" BETWEEN ${days.start} AND ${days.end}`, `t.deleted_at IS NULL`, `a."accountType" IN (${DEPOSIT_TYPES_SQL})`];
+    const where: string[] = [`t."valueDate" BETWEEN ${days.start} AND ${days.end}`, `t.deleted_at IS NULL`, `a."accountType" IN (${typesSql})`];
     if (bankId) { where.push(`a."bankId" = $${params.length + 1}`); params.push(bankId); }
     if (branchId) { where.push(`a."branchId" = $${params.length + 1}`); params.push(branchId); }
     const [m] = await this.dataSource.query(
@@ -897,7 +856,15 @@ export class DashboardService {
     const closingBalance = r2(balanceToday - (+after.net));
     const netChange = deposited + loanIn + interest - withdrawn - charges;
     const openingBalance = r2(closingBalance - netChange);
+    let byFamily: Record<string, any> | undefined;
+    if (withFamilies) {
+      byFamily = {};
+      for (const [k, t] of Object.entries(PRODUCT_FAMILIES)) {
+        byFamily[k] = await this.balanceSummary(cfg, bankId, branchId, t);
+      }
+    }
     return {
+      ...(byFamily ? { byFamily } : {}),
       openingBalance,
       closingBalance,
       /** Members' own money in: cash, cheques, transfers. */
@@ -937,7 +904,24 @@ export class DashboardService {
     );
     const deposits = byType.filter((r: any) => DEPOSIT_TYPES.includes(r.type));
     const shares = byType.filter((r: any) => r.type === 'SHARE');
+    // The same accounts by product, for the product-type cards.
+    const byProduct = await this.dataSource.query(
+      `SELECT a."accountType" AS type, a."productId" AS "productId", COALESCE(ap."productName", '') AS name,
+              COUNT(*)::int AS count, COALESCE(SUM(a."currentBalance"), 0)::float8 AS balance
+         FROM accounts a LEFT JOIN account_products ap ON ap.id = a."productId"
+        WHERE a."bankId" = $1 ${br} AND a.deleted_at IS NULL AND a.status <> 'CLOSED'
+        GROUP BY 1, 2, 3 ORDER BY 5 DESC`,
+      p,
+    );
     const lb = branchId ? `AND l."branchId" = $2` : '';
+    const loanProducts = await this.dataSource.query(
+      `SELECT l."productId" AS "productId", COALESCE(ap."productName", '') AS name,
+              COUNT(*)::int AS count, COALESCE(SUM(l."principalOutstanding"), 0)::float8 AS balance
+         FROM loan_applications l LEFT JOIN account_products ap ON ap.id = l."productId"
+        WHERE l."bankId" = $1 ${lb} AND l.status = 'DISBURSED' AND l.deleted_at IS NULL
+        GROUP BY 1, 2 ORDER BY 4 DESC`,
+      p,
+    );
     const loans = await this.dataSource.query(
       `SELECT l."principalOutstanding" AS p, l."interestOutstanding" AS i, l."dueDate" AS due,
               l."interestRate", l."lastInterestAccrualDate", l."interestAccrualFrequency",
@@ -1020,8 +1004,27 @@ export class DashboardService {
     const shareTotal = r2(shares.reduce((s: number, r: any) => s + Number(r.balance), 0));
     const glDeposits = r2(-sumGl((r) => DEPOSIT_TYPES.includes(r.ctl)));
     const glLoans = sumGl((r) => !!r.ctl && !DEPOSIT_TYPES.includes(r.ctl) && r.ctl !== 'SHARE');
+    const familyCard = (key: string, types: readonly string[]) => {
+      const rows = byProduct.filter((r: any) => types.includes(r.type));
+      return {
+        key,
+        accounts: rows.reduce((s: number, r: any) => s + r.count, 0),
+        balance: r2(rows.reduce((s: number, r: any) => s + r.balance, 0)),
+        products: rows.map((r: any) => ({ productId: r.productId, name: r.name, type: r.type, count: r.count, balance: r2(r.balance) })),
+      };
+    };
+    const families = [
+      ...Object.entries(PRODUCT_FAMILIES).map(([k, t]) => familyCard(k, t)),
+      {
+        key: 'LOAN',
+        accounts: loans.length,
+        balance: r2(principal),
+        products: loanProducts.map((r: any) => ({ productId: r.productId, name: r.name, type: null, count: r.count, balance: r2(r.balance) })),
+      },
+    ];
     return {
       asOf: new Date().toISOString(),
+      families,
       deposits: {
         total: depositTotal,
         accounts: deposits.reduce((s: number, r: any) => s + Number(r.count), 0),

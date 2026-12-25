@@ -42,7 +42,20 @@
               {{ user.role?.name || (roleTypeLabel(user.role?.role || user.roleType) | translate) || ('COMMON.NOT_AVAILABLE' | translate) }}
             </span>
           </h1>
-          <div class="flex items-center gap-2 mt-1">
+          <div class="flex items-center gap-2 mt-1.5 flex-wrap" data-testid="user-header-chips">
+            <span class="inline-flex items-center gap-1 text-[11px] font-medium px-2 py-0.5 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300">
+              <i class="pi text-[10px]" [ngClass]="user.branch?.name ? 'pi-sitemap' : (user.bank?.name ? 'pi-building-columns' : 'pi-globe')"></i>
+              {{ user.branch?.name || user.bank?.name || ('USER_ROLES.LEVEL.L1' | translate) }}
+            </span>
+            <span class="inline-flex items-center gap-1 text-[11px] font-medium px-2 py-0.5 rounded-full bg-amber-50 dark:bg-amber-900/20 text-amber-700 dark:text-amber-300">
+              <i class="pi pi-sort-amount-up text-[10px]"></i>{{ 'USER_ROLES.LEVEL.' + (user.hierarchyLevel || 'L4') | translate }}
+            </span>
+            <span *ngIf="!canManageTarget" class="inline-flex items-center gap-1 text-[11px] font-medium px-2 py-0.5 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-500" data-testid="user-view-only-chip"
+                  [title]="'MANAGE_USERS_PAGE.VIEW_ONLY_TIP' | translate">
+              <i class="pi pi-eye text-[10px]"></i>{{ 'MANAGE_USERS_PAGE.VIEW_ONLY' | translate }}
+            </span>
+          </div>
+          <div class="flex items-center gap-2 mt-1.5">
             <span class="text-xs font-medium text-slate-400">{{ 'USER_DETAIL.GENERAL.USERNAME_LABEL' | translate }}:</span>
             <span class="font-mono text-xs font-bold text-slate-700 dark:text-slate-300
                          bg-slate-100 dark:bg-slate-800 px-1.5 py-0.5 rounded select-all">

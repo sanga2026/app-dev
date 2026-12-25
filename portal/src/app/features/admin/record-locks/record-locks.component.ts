@@ -1,4 +1,5 @@
 import { Component, OnInit, OnDestroy, inject, ChangeDetectorRef, ChangeDetectionStrategy } from '@angular/core';
+import { FormsModule } from '@angular/forms';
 import { CommonModule } from '@angular/common';
 import { HttpClient } from '@angular/common/http';
 import { TranslateModule, TranslateService } from '@ngx-translate/core';
@@ -61,7 +62,7 @@ const RESOURCE_LABELS: Record<string, string> = {
 @Component({
   selector: 'app-record-locks',
   standalone: true,
-  imports: [CommonModule, TranslateModule, ButtonComponent, ConfirmModalComponent, LoadingSkeletonComponent, EmptyStateComponent, TooltipModule, TimeAgoPipe],
+  imports: [CommonModule, FormsModule, TranslateModule, ButtonComponent, ConfirmModalComponent, LoadingSkeletonComponent, EmptyStateComponent, TooltipModule, TimeAgoPipe],
   templateUrl: './record-locks.component.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
@@ -80,13 +81,61 @@ export class RecordLocksComponent implements OnInit, OnDestroy {
   public isUnlocking = false;
   public pendingLock: RecordLockRow | null = null;
 
+  public search = '';
+  public unlockingAll = false;
+  private refreshTimer: ReturnType<typeof setInterval> | null = null;
+
   ngOnInit() {
     this.load();
+    // Locks come and go every minute: refresh every 30 s while this page is
+    // open and visible, quietly (no skeleton).
+    this.refreshTimer = setInterval(() => { if (!document.hidden && !this.isLoading && !this.isUnlocking) this.load(true); }, 30000);
   }
 
   ngOnDestroy() {
+    if (this.refreshTimer) clearInterval(this.refreshTimer);
     this.destroy$.next();
     this.destroy$.complete();
+  }
+
+  public get activeCount(): number {
+    return this.locks.filter((l) => !l.isStale).length;
+  }
+
+  /** Locks matching the search (record, its name, or the person). */
+  public get shown(): RecordLockRow[] {
+    const q = this.search.trim().toLowerCase();
+    if (!q) return this.locks;
+    return this.locks.filter((l) =>
+      [this.resourceLabel(l.resource), l.entityDisplayName ?? '', l.lockedByName].some((v) => v.toLowerCase().includes(q)));
+  }
+
+  public initials(name: string): string {
+    return (name || '?').split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]).join('').toUpperCase();
+  }
+
+  public trackById = (_: number, l: RecordLockRow) => l.id;
+
+  /** Unlocks every idle lock (nobody has been active on it) in one go. */
+  unlockAllIdle() {
+    const idle = this.locks.filter((l) => l.isStale);
+    if (!idle.length || this.unlockingAll) return;
+    this.unlockingAll = true;
+    let done = 0;
+    let left = idle.length;
+    for (const l of idle) {
+      this.http.delete<any>(`/record-locks-admin/${l.id}`).pipe(takeUntil(this.destroy$)).subscribe({
+        next: () => { done++; },
+        error: () => finish(),
+        complete: () => finish(),
+      });
+    }
+    const finish = () => {
+      if (--left > 0) return;
+      this.unlockingAll = false;
+      this.messageService.add({ severity: 'success', summary: this.translate.instant('RECORD_LOCKS.UNLOCKED_MANY', { count: done }) });
+      this.load(true);
+    };
   }
 
   public resourceLabel(resource: string): string {
@@ -97,8 +146,8 @@ export class RecordLocksComponent implements OnInit, OnDestroy {
     return this.locks.filter((l) => l.isStale).length;
   }
 
-  load() {
-    this.isLoading = true;
+  load(quiet = false) {
+    if (!quiet) this.isLoading = true;
     this.http.get<any>('/record-locks-admin')
       .pipe(takeUntil(this.destroy$), finalize(() => { this.isLoading = false; this.cdr.markForCheck(); }))
       .subscribe({
@@ -115,7 +164,6 @@ export class RecordLocksComponent implements OnInit, OnDestroy {
   }
 
   openUnlockConfirm(lock: RecordLockRow) {
-    if (!lock.isStale) return;
     this.pendingLock = lock;
     this.showConfirmModal = true;
   }

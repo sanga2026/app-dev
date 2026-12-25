@@ -9,87 +9,101 @@
     </div>
   </div>
 
-  <app-loading-skeleton *ngIf="isLoading && grants.length === 0" [lines]="5" class="animate-fade-in-up"></app-loading-skeleton>
-
-  <app-empty-state *ngIf="!isLoading && grants.length === 0 && !statusFilter"
-                   icon="pi-shield"
-                   [title]="'SUPPORT_ACCESS.QUEUE_EMPTY' | translate"
-                   class="animate-fade-in-up">
-  </app-empty-state>
-
-  <div *ngIf="grants.length > 0 || statusFilter" class="shrink-0 flex flex-wrap items-center gap-2 animate-fade-in-up">
-    <div class="w-40 shrink-0">
-      <app-search-select [options]="statusOptions" [ngModel]="statusFilter"
-                          (ngModelChange)="statusFilter = $event ?? ''"
-                          [placeholder]="'COMMON.FILTERS.ALL_STATUS' | translate"></app-search-select>
+  <!-- How it works: the platform cannot open anything here without your yes. -->
+  <div class="card p-4 grid grid-cols-1 md:grid-cols-3 gap-3 animate-fade-in-up" data-testid="sa-how">
+    <div *ngFor="let step of howSteps; let i = index" class="flex items-start gap-3">
+      <span class="w-9 h-9 rounded-xl bg-primary-50 dark:bg-primary-900/30 text-primary-600 dark:text-primary-300 flex items-center justify-center shrink-0">
+        <i class="pi text-sm" [ngClass]="step.icon"></i>
+      </span>
+      <div class="min-w-0">
+        <p class="text-sm font-bold text-slate-800 dark:text-slate-100">{{ i + 1 }}. {{ step.title | translate }}</p>
+        <p class="text-xs text-slate-500 dark:text-slate-400 mt-0.5 leading-relaxed">{{ step.body | translate }}</p>
+      </div>
     </div>
-    <button *ngIf="statusFilter" type="button" (click)="statusFilter = ''"
-            class="flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-bold text-slate-500 dark:text-slate-400
-                   hover:text-primary-600 dark:hover:text-primary-400 hover:bg-primary-50 dark:hover:bg-primary-900/20 transition-all shrink-0">
-      <i class="pi pi-filter-slash text-[10px]"></i> {{ 'COMMON.ACTIONS.CLEAR_FILTERS' | translate }}
+  </div>
+
+  <!-- Status tabs (filtered on the server so paging stays true). -->
+  <div class="shrink-0 flex flex-wrap items-center gap-2 animate-fade-in-up" role="tablist">
+    <button *ngFor="let t of statusTabs" type="button" role="tab" [attr.aria-selected]="statusFilter === t.value"
+            [attr.data-testid]="'sa-tab-' + (t.value || 'ALL')" (click)="statusFilter = t.value"
+            class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold border transition-all"
+            [ngClass]="statusFilter === t.value
+              ? 'bg-primary-600 border-primary-600 text-white shadow-sm'
+              : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:border-primary-300'">
+      <i class="pi text-[11px]" [ngClass]="t.icon"></i>{{ t.label | translate }}
+      <span *ngIf="statusFilter === t.value && !isLoading" class="ml-0.5 px-1.5 rounded-md bg-white/20 tabular-nums">{{ total }}</span>
     </button>
     <div class="ml-auto">
       <app-record-count [loaded]="grants.length" [total]="total" (refresh)="load()" [refreshing]="isLoading"></app-record-count>
     </div>
   </div>
 
-  <app-empty-state *ngIf="!isLoading && statusFilter && grants.length === 0"
-                   icon="pi-filter-slash"
-                   [title]="'SUPPORT_ACCESS.MINE_NO_MATCH' | translate"
-                   class="animate-fade-in-up">
+  <app-loading-skeleton *ngIf="isLoading && grants.length === 0" [lines]="4" class="animate-fade-in-up"></app-loading-skeleton>
+
+  <app-empty-state *ngIf="!isLoading && grants.length === 0"
+                   [icon]="statusFilter ? 'pi-filter-slash' : 'pi-shield'"
+                   [title]="(statusFilter === 'PENDING' ? 'SUPPORT_ACCESS.QUEUE_EMPTY_PENDING' : statusFilter ? 'SUPPORT_ACCESS.MINE_NO_MATCH' : 'SUPPORT_ACCESS.QUEUE_EMPTY') | translate"
+                   [message]="statusFilter ? undefined : ('SUPPORT_ACCESS.QUEUE_EMPTY_HINT' | translate)"
+                   class="animate-fade-in-up" data-testid="sa-empty">
   </app-empty-state>
 
   <div *ngIf="grants.length > 0" #grantsScroll data-testid="queue-scroll"
-       class="card flex-1 min-h-0 overflow-auto animate-fade-in-up">
-    <table class="w-full data-table [&_thead_th]:sticky [&_thead_th]:top-0 [&_thead_th]:z-[5] [&_thead_th]:bg-white dark:[&_thead_th]:bg-slate-900">
-      <thead>
-        <tr>
-          <th>{{ 'SUPPORT_ACCESS.COL_STATUS' | translate }}</th>
-          <th *ngIf="!isBranchScoped">{{ 'SUPPORT_ACCESS.COL_TARGET' | translate }}</th>
-          <th>{{ 'SUPPORT_ACCESS.COL_RESOURCES' | translate }}</th>
-          <th>{{ 'SUPPORT_ACCESS.COL_TICKET' | translate }}</th>
-          <th>{{ 'SUPPORT_ACCESS.COL_REQUESTED_BY' | translate }}</th>
-          <th>{{ 'SUPPORT_ACCESS.COL_REQUESTED_AT' | translate }}</th>
-          <th>{{ 'SUPPORT_ACCESS.COL_EXPIRES' | translate }}</th>
-          <th class="w-8"></th>
-        </tr>
-      </thead>
-      <tbody>
-        <tr *ngFor="let g of filteredGrants" (click)="openDetailModal(g)"
-            class="cursor-pointer hover:bg-slate-50 dark:hover:bg-slate-800/40 transition-colors">
-          <td>
-            <span class="badge" [class.badge-amber]="statusLabel(g) === 'PENDING'"
-                  [class.badge-green]="statusLabel(g) === 'ACTIVE'"
-                  [class.badge-gray]="statusLabel(g) === 'EXPIRED'"
-                  [class.badge-red]="statusLabel(g) === 'REVOKED' || statusLabel(g) === 'DENIED'">
-              {{ ('SUPPORT_ACCESS.STATUS_' + statusLabel(g)) | translate }}
-            </span>
-          </td>
-          <td *ngIf="!isBranchScoped" class="text-xs text-slate-500 dark:text-slate-400">
-            <span *ngIf="!g.branch" class="italic text-slate-400">{{ 'SUPPORT_ACCESS.BANK_WIDE' | translate }}</span>
-            <span *ngIf="g.branch"><i class="pi pi-map-marker text-[10px] text-slate-400 mr-1"></i>{{ g.branch.name }}</span>
-          </td>
-          <td class="text-xs text-slate-500 dark:text-slate-400">
-            <span *ngFor="let r of g.resources; let last = last">{{ areaKey(r) | translate }}<span *ngIf="!last">, </span></span>
-          </td>
-          <td class="text-xs text-slate-500 dark:text-slate-400 max-w-[10rem] truncate" [title]="g.ticketReference || ''">
-            <span class="inline-flex items-center gap-1" *ngIf="g.ticketReference">
-              <i class="pi pi-ticket text-[10px] text-slate-400"></i>{{ g.ticketReference }}
-            </span>
-            <span *ngIf="!g.ticketReference">—</span>
-          </td>
-          <td class="text-xs text-slate-500 dark:text-slate-400">{{ actorName(g.requestedBy) }}</td>
-          <td class="whitespace-nowrap text-xs text-slate-500 dark:text-slate-400">{{ g.createdAt | date:'medium' }}</td>
-          <td class="whitespace-nowrap text-xs text-slate-500 dark:text-slate-400">
-            {{ g.expiresAt | date:'medium' }}
-            <span *ngIf="g.viewCount" class="block text-[10px] text-slate-400">{{ 'SUPPORT_VIEW.PAGES_OPENED' | translate:{ n: g.viewCount } }}</span>
-          </td>
-          <td class="text-right text-slate-300 dark:text-slate-600">
-            <i class="pi pi-chevron-right text-[10px]"></i>
-          </td>
-        </tr>
-      </tbody>
-    </table>
+       class="flex-1 min-h-0 overflow-auto space-y-3 animate-fade-in-up pr-1">
+    <div *ngFor="let g of filteredGrants; trackBy: trackGrant" (click)="openDetailModal(g)" data-testid="sa-row"
+         class="card p-4 cursor-pointer hover:shadow-md hover:-translate-y-0.5 transition-all duration-200 border-l-4"
+         [ngClass]="borderOf[statusLabel(g)]">
+      <div class="flex flex-col lg:flex-row lg:items-center gap-3">
+        <div class="flex items-start gap-3 min-w-0 flex-1">
+          <span class="w-10 h-10 rounded-2xl flex items-center justify-center shrink-0" [ngClass]="iconBg[statusLabel(g)]">
+            <i class="pi text-base" [ngClass]="statusIcon[statusLabel(g)]"></i>
+          </span>
+          <div class="min-w-0">
+            <div class="flex flex-wrap items-center gap-2">
+              <p class="text-sm font-bold text-slate-800 dark:text-slate-100">{{ actorName(g.requestedBy) }}</p>
+              <span class="badge" [class.badge-amber]="statusLabel(g) === 'PENDING'"
+                    [class.badge-green]="statusLabel(g) === 'ACTIVE'"
+                    [class.badge-gray]="statusLabel(g) === 'EXPIRED'"
+                    [class.badge-red]="statusLabel(g) === 'REVOKED' || statusLabel(g) === 'DENIED'">
+                {{ ('SUPPORT_ACCESS.STATUS_' + statusLabel(g)) | translate }}
+              </span>
+              <span class="badge" [class.badge-blue]="g.scope !== 'READ_WRITE'" [class.badge-amber]="g.scope === 'READ_WRITE'">
+                {{ (g.scope === 'READ_WRITE' ? 'SUPPORT_ACCESS.SCOPE_CHANGE_SHORT' : 'SUPPORT_ACCESS.SCOPE_VIEW_SHORT') | translate }}
+              </span>
+              <span *ngIf="!isBranchScoped" class="text-xs text-slate-400">
+                <i class="pi pi-map-marker text-[10px] mr-0.5"></i>{{ g.branch?.name || ('SUPPORT_ACCESS.BANK_WIDE' | translate) }}
+              </span>
+            </div>
+            <div class="flex flex-wrap gap-1.5 mt-2">
+              <span *ngFor="let r of g.resources" class="px-2 py-0.5 rounded-lg bg-slate-100 dark:bg-slate-800 text-[11px] font-semibold text-slate-600 dark:text-slate-300">{{ areaKey(r) | translate }}</span>
+            </div>
+            <p *ngIf="g.reason" class="text-xs text-slate-500 dark:text-slate-400 mt-2 line-clamp-2">“{{ g.reason }}”</p>
+            <p class="text-[11px] text-slate-400 mt-2 flex flex-wrap gap-x-3 gap-y-1">
+              <span><i class="pi pi-clock text-[10px] mr-1"></i>{{ 'SUPPORT_ACCESS.ASKED_AT' | translate:{ when: (g.createdAt | date:'d MMM, h:mm a') } }}</span>
+              <span *ngIf="g.expiresAt && statusLabel(g) === 'ACTIVE'"><i class="pi pi-hourglass text-[10px] mr-1"></i>{{ 'SUPPORT_ACCESS.ENDS_AT' | translate:{ when: (g.expiresAt | date:'d MMM, h:mm a') } }}</span>
+              <span *ngIf="g.ticketReference"><i class="pi pi-ticket text-[10px] mr-1"></i>{{ g.ticketReference }}</span>
+              <span *ngIf="g.viewCount"><i class="pi pi-eye text-[10px] mr-1"></i>{{ 'SUPPORT_VIEW.PAGES_OPENED' | translate:{ n: g.viewCount } }}</span>
+            </p>
+          </div>
+        </div>
+        <div class="flex items-center gap-2 shrink-0 lg:pl-3" (click)="$event.stopPropagation()">
+          <ng-container *ngIf="statusLabel(g) === 'PENDING' && canDecide(g)">
+            <button type="button" data-testid="sa-deny" (click)="openDenyModal(g.id)"
+                    class="px-3.5 py-2 rounded-xl text-xs font-bold border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:border-rose-300 hover:text-rose-600 transition-all">
+              <i class="pi pi-times text-[10px] mr-1"></i>{{ 'SUPPORT_ACCESS.DENY' | translate }}
+            </button>
+            <button type="button" data-testid="sa-approve" (click)="approve(g.id)"
+                    class="px-3.5 py-2 rounded-xl text-xs font-bold bg-primary-600 hover:bg-primary-700 text-white shadow-sm transition-all">
+              <i class="pi pi-check text-[10px] mr-1"></i>{{ 'SUPPORT_ACCESS.APPROVE' | translate }}
+            </button>
+          </ng-container>
+          <button *ngIf="statusLabel(g) === 'ACTIVE' && canRevoke()" type="button" data-testid="sa-revoke" (click)="openRevokeModal(g.id)"
+                  class="px-3.5 py-2 rounded-xl text-xs font-bold border border-rose-200 text-rose-600 hover:bg-rose-50 dark:border-rose-900 dark:hover:bg-rose-900/20 transition-all">
+            <i class="pi pi-ban text-[10px] mr-1"></i>{{ 'SUPPORT_ACCESS.REVOKE_NOW' | translate }}
+          </button>
+          <i class="pi pi-chevron-right text-[11px] text-slate-300 dark:text-slate-600 hidden lg:inline"></i>
+        </div>
+      </div>
+    </div>
     <div *ngIf="hasMore" appInfiniteScroll [appInfiniteScrollRoot]="grantsScroll" [scrollDisabled]="isLoadingMore" (scrolled)="loadMore()"
          data-testid="queue-more" class="p-3 flex justify-center items-center gap-2 min-h-[40px]">
       <ng-container *ngIf="isLoadingMore">

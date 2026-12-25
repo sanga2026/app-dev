@@ -90,6 +90,11 @@ export class BranchOnboardModalComponent implements OnInit, OnDestroy, OnChanges
   // see fetchBankBillingMode(). Defaults to hidden (BANK_ONLY, the
   // platform-wide default) until the bank's actual mode is fetched, to
   // match this modal's original zero-friction behavior for the common case.
+  /** Make the branch's number series together with the branch (one step). */
+  public setupNumberRanges = true;
+  /** Financial year shown in the example number (April start). */
+  public readonly fyStart = (() => { const d = new Date(); return d.getMonth() >= 3 ? d.getFullYear() : d.getFullYear() - 1; })();
+
   public get steps() {
     return this.branchBillingMode === 'BANK_AND_BRANCH' ? this.allSteps : this.allSteps.filter(s => s.label !== 'BANK_DETAIL.BRANCH_MODAL.STEPS.SUBSCRIPTION');
   }
@@ -655,6 +660,7 @@ export class BranchOnboardModalComponent implements OnInit, OnDestroy, OnChanges
     const selectedVillage = this.filteredBranchVillages.find(v => v.id === vals.village);
 
     const payload = {
+      setupNumberRanges: this.setupNumberRanges,
       name:         vals.name.trim(),
       branchType:   vals.branchType,
       openingDate:  vals.openingDate,
@@ -725,6 +731,7 @@ export class BranchOnboardModalComponent implements OnInit, OnDestroy, OnChanges
     this.visible = false;
     this.visibleChange.emit(false);
     this.currentStep = 0;
+    this.setupNumberRanges = true;
     this.resetForm();
   }
 

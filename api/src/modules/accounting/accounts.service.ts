@@ -7,7 +7,7 @@ import {
   CodedBadRequestException,
 } from '../../common/utils/coded-exception.util';
 import { InjectRepository } from '@nestjs/typeorm';
-import { DataSource, Repository, MoreThanOrEqual, SelectQueryBuilder, EntityManager, IsNull } from 'typeorm';
+import { DataSource, Repository, MoreThanOrEqual, SelectQueryBuilder, EntityManager, IsNull, In } from 'typeorm';
 import { runInTransaction } from 'typeorm-transactional';
 import { LedgerPostingService, fundingHeadForChannel } from '../general-ledger/ledger-posting.service';
 import { AccountEntity, AccountStatus, AccountType } from './entities/account.entity';
@@ -1363,7 +1363,28 @@ export class AccountsService {
     id: string,
     filters: { limit: number; offset: number; dateFrom?: string; dateTo?: string },
   ) {
-    return this.changeLogService.list('account', id, filters);
+    const page = await this.changeLogService.list('account', id, filters);
+    // A collecting agent is stored as a user id; show the person's name.
+    const ids = new Set<string>();
+    for (const row of page.data) {
+      const c = (row.changes as any)?.agentUserId;
+      if (c?.old) ids.add(String(c.old));
+      if (c?.new) ids.add(String(c.new));
+    }
+    if (ids.size) {
+      const users = await this.dataSource.getRepository(UserEntity).find({
+        where: { id: In([...ids]) },
+        select: { id: true, firstName: true, lastName: true, username: true },
+      });
+      const name = new Map(users.map((u) => [u.id, [u.firstName, u.lastName].filter(Boolean).join(' ').trim() || u.username || u.id]));
+      for (const row of page.data) {
+        const c = (row.changes as any)?.agentUserId;
+        if (!c) continue;
+        if (c.old) c.old = name.get(String(c.old)) ?? c.old;
+        if (c.new) c.new = name.get(String(c.new)) ?? c.new;
+      }
+    }
+    return page;
   }
 
   /**
@@ -1708,6 +1729,12 @@ export class AccountsService {
       );
     }
 
+    // Pigmy only: who collects from this member (checked, not trusted).
+    // Required for a pigmy account.
+    if (dto.agentUserId !== undefined || dto.accountType === AccountType.PIGMY) {
+      dto.agentUserId = await this.checkPigmyAgent(bankId, branchId, dto.accountType, dto.agentUserId);
+    }
+
     let product: AccountProductEntity | null = null;
     let isSeniorCitizen = false;
     if (dto.productId) {
@@ -1803,19 +1830,10 @@ export class AccountsService {
     // make every FD/RD/Current/Share/... account number start "SB-" on any
     // bank that never had that specific sequence configured.
     const accountNumberType = `ACCOUNT_${dto.accountType}`;
-    const nextAccountNumber = async (): Promise<string> => {
-      try {
-        return await this.nrService.getNextNumber(bankId, accountNumberType);
-      } catch {
-        try {
-          await this.nrService.ensureAccountTypeSequence(bankId, dto.accountType);
-          return await this.nrService.getNextNumber(bankId, accountNumberType);
-        } catch {
-          // Last resort: timestamp-based number
-          return `${Date.now()}`.slice(-14);
-        }
-      }
-    };
+    // The branch's own series for this account type — made on first use if
+    // the branch doesn't have it yet. It skips numbers already taken itself.
+    const nextAccountNumber = async (): Promise<string> =>
+      this.nrService.getNextNumber(bankId, accountNumberType, { branchId });
 
     // Skip past any number that's somehow already taken on this bank rather
     // than letting the INSERT die on accounts' UQ_ACCOUNT_NUMBER_PER_BANK
@@ -2349,6 +2367,62 @@ export class AccountsService {
     return { opened, skipped };
   }
 
+  /**
+   * The collecting agent on a pigmy account: an active staff member of the
+   * account's own branch whose role can take collections (accounting:
+   * create, the same right the Pigmy Collect app needs). Null or empty
+   * clears it. Other account types have no agent.
+   */
+  private async checkPigmyAgent(
+    bankId: string,
+    branchId: string,
+    accountType: AccountType | string,
+    agentUserId: string | null | undefined,
+  ): Promise<string | null> {
+    if (!agentUserId) {
+      if (accountType === AccountType.PIGMY) {
+        throw new CodedBadRequestException('ACCOUNTS.AGENT_REQUIRED', 'Choose the collecting agent for this pigmy account.');
+      }
+      return null;
+    }
+    if (accountType !== AccountType.PIGMY) {
+      throw new CodedBadRequestException('ACCOUNTS.AGENT_PIGMY_ONLY', 'Only a pigmy account has a collecting agent.');
+    }
+    const agent = await this.dataSource.getRepository(UserEntity).findOne({
+      where: { id: agentUserId },
+      relations: ['role'],
+    });
+    if (!agent || agent.bankId !== bankId || agent.branchId !== branchId) {
+      throw new CodedBadRequestException(
+        'ACCOUNTS.AGENT_NOT_IN_BRANCH',
+        'The collecting agent must be a staff member of this branch.',
+      );
+    }
+    const name = [agent.firstName, agent.lastName].filter(Boolean).join(' ').trim() || agent.username || agent.email || 'This user';
+    if (!agent.isActive) {
+      throw new CodedBadRequestException(
+        'ACCOUNTS.AGENT_INACTIVE',
+        `${name} is no longer active. Choose another collecting agent.`,
+        { name },
+      );
+    }
+    if (agent.isPigmyCollector !== true) {
+      throw new CodedBadRequestException(
+        'ACCOUNTS.AGENT_NOT_COLLECTOR',
+        `${name} is not marked as a pigmy collector. Turn on "Pigmy collector" on their user page first.`,
+        { name },
+      );
+    }
+    if ((agent.role?.permissions as any)?.accounting?.create !== true) {
+      throw new CodedBadRequestException(
+        'ACCOUNTS.AGENT_CANNOT_COLLECT',
+        `${name}'s role cannot take collections. Choose someone who can, or give the role "Accounting: create".`,
+        { name },
+      );
+    }
+    return agent.id;
+  }
+
   async update(
     bankId: string,
     branchId: string,
@@ -2378,6 +2452,12 @@ export class AccountsService {
 
     if (account.status === AccountStatus.CLOSED)
       throw new CodedBadRequestException('ACCOUNTS.CANNOT_MODIFY_CLOSED', 'Cannot modify a closed account.');
+
+    // A changed collecting agent is checked like at opening; the change log
+    // below keeps who it was before.
+    if (dto.agentUserId !== undefined) {
+      dto.agentUserId = await this.checkPigmyAgent(bankId, branchId, account.accountType, dto.agentUserId);
+    }
 
     // NOTE: NestJS's ValidationPipe transform step can leave UpdateAccountDto
     // fields NOT present in the request body as own-enumerable `undefined`
@@ -3557,6 +3637,25 @@ export class AccountsService {
           'A reversal transaction cannot itself be reversed.',
         );
       }
+      // One side of a transfer is booked together with the other side, so
+      // undoing it alone would leave the books and the two accounts apart.
+      // The transfer's ledger entry is linked to the sending side only; both
+      // sides share the transfer reference, so look through that too.
+      const [transferLeg] = await manager.query(
+        `SELECT 1 FROM journal_entries e
+           JOIN transactions t ON t.id = e."transactionId"
+          WHERE e."sourceType" IN ('TRANSFER', 'TRANSFER_IN', 'TRANSFER_OUT')
+            AND e.deleted_at IS NULL
+            AND (t.id = $1 OR ($2::text IS NOT NULL AND t.reference = $2))
+          LIMIT 1`,
+        [original.id, original.reference ?? null],
+      );
+      if (transferLeg) {
+        throw new CodedBadRequestException(
+          'ACCOUNTS.CANNOT_REVERSE_TRANSFER_LEG',
+          'This is one side of a transfer. To undo it, transfer the money back.',
+        );
+      }
       if (original.interestComponent != null || original.principalComponent != null) {
         throw new CodedBadRequestException(
           'ACCOUNTS.CANNOT_REVERSE_LOAN_OR_INTEREST_TXN',
@@ -3667,6 +3766,12 @@ export class AccountsService {
       reversal.updatedBy = user.id;
 
       const saved = await manager.save(reversal);
+      // The society's side: undo the voucher booked for the original, in
+      // the same database transaction, so the books never drift.
+      await this.ledger.onTransactionReversed(
+        { bankId, transactionId: original.id, reason: reason.trim(), userId: user.id },
+        manager,
+      );
       await this.backdated.finishDeposit(manager, account, user.id);
       this.logger.warn(
         `[TXN_REVERSED] ${original.type} ₹${amount} (${original.transactionNumber}) on ${account.accountNumber} reversed by ${user.email} — reason: ${reason.trim()}`,

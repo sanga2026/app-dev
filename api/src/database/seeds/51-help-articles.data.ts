@@ -66,7 +66,7 @@ Inside a text box or a drop-down the arrow keys work as usual.`,
   {
     slug: 'add-customer', category: 'CUSTOMERS', sortOrder: 10, tags: 'customer member kyc new cif documents',
     title: { en: 'Adding a customer and KYC', kn: 'ಗ್ರಾಹಕರನ್ನು ಸೇರಿಸುವುದು ಮತ್ತು KYC', hi: 'ग्राहक जोड़ना और KYC' },
-    summary: { en: 'Create a member, upload their documents and get KYC verified.', kn: 'ಸದಸ್ಯರನ್ನು ರಚಿಸಿ, ದಾಖಲೆಗಳನ್ನು ಅಪ್‌ಲೋಡ್ ಮಾಡಿ ಮತ್ತು KYC ಪರಿಶೀಲಿಸಿ.', hi: 'सदस्य बनाएँ, दस्तावेज़ अपलोड करें और KYC सत्यापित कराएँ।' },
+    summary: { en: 'Create a customer, upload their documents and get KYC verified.', kn: 'ಗ್ರಾಹಕರನ್ನು ರಚಿಸಿ, ದಾಖಲೆಗಳನ್ನು ಅಪ್‌ಲೋಡ್ ಮಾಡಿ ಮತ್ತು KYC ಪರಿಶೀಲಿಸಿ.', hi: 'ग्राहक बनाएँ, दस्तावेज़ अपलोड करें और KYC सत्यापित कराएँ।' },
     body: `1. **Customers → New Customer.** Fill in the name, date of birth, phone and address. The address lists (District, Taluk, Village) follow each other; a list with only one choice fills itself.
 2. Add the identity documents (Aadhaar, PAN, voter ID…) and upload clear photos or scans.
 3. **Save.** The customer gets a CIF number and KYC shows *Pending*.
@@ -96,6 +96,7 @@ Fixed and recurring deposits show their maturity date and amount before you save
 - A **receipt** opens after saving; print it or save it as PDF.
 - **Transfer** moves money between two accounts in one step.
 - A debit needs enough balance above the product's minimum. Large amounts may need a second person's approval if your bank set limits.
+- Cash paid out from the branch cannot be more than the cash in hand.
 - A wrong entry is never deleted: a manager **reverses** it, which posts the opposite entry and keeps both on record.
 
 Without internet, deposits are saved on the computer and posted when the line returns; withdrawals and transfers need the internet so a balance is never paid out twice.`,
@@ -103,11 +104,19 @@ Without internet, deposits are saved on the computer and posted when the line re
   {
     slug: 'loan-process', category: 'LOANS', sortOrder: 10, tags: 'loan apply approve disburse guarantor deduction',
     title: { en: 'Loans: apply, approve and pay out', kn: 'ಸಾಲ: ಅರ್ಜಿ, ಅನುಮೋದನೆ ಮತ್ತು ವಿತರಣೆ', hi: 'ऋण: आवेदन, स्वीकृति और वितरण' },
-    summary: { en: 'From the application to the money in the member’s account, with guarantors and deductions.', kn: 'ಅರ್ಜಿಯಿಂದ ಸದಸ್ಯರ ಖಾತೆಗೆ ಹಣದವರೆಗೆ, ಜಾಮೀನುದಾರರು ಮತ್ತು ಕಡಿತಗಳೊಂದಿಗೆ.', hi: 'आवेदन से सदस्य के खाते में पैसे तक, जमानतदार और कटौतियों के साथ।' },
+    summary: { en: 'From the application to the money in the customer’s account, with guarantors and deductions.', kn: 'ಅರ್ಜಿಯಿಂದ ಗ್ರಾಹಕರ ಖಾತೆಗೆ ಹಣದವರೆಗೆ, ಜಾಮೀನುದಾರರು ಮತ್ತು ಕಡಿತಗಳೊಂದಿಗೆ.', hi: 'आवेदन से ग्राहक के खाते में पैसे तक, जमानतदार और कटौतियों के साथ।' },
     body: `1. **Apply.** On the customer, press **Apply for Loan**. Pick the loan product; its rate, interest frequency and penalty come with it. Enter the amount and the term. The box shows the **total to repay by the due date** and the interest schedule before you submit.
 2. Add **guarantors** — their amounts must cover the loan — and any **other deductions** (fees, share money).
-3. **Approve.** The loan goes to the approvers for that amount (see *Approvers and limits*). If none are set, it is approved at once.
-4. **Pay out (disburse).** The money goes to the member's savings account, less the deductions. Interest starts from that moment.
+3. **Money check at apply.** The form shows the branch's money. If the amount is more than the branch has **free to lend** (cash plus the branch's bank account, less loan money still waiting in customers' savings), an amber note appears and **Submit Application** stays off. Bring money into the branch first (deposits, repayments or a transfer).
+4. **Approve.** The loan goes to the approvers for that amount (see *Approvers and limits*). If none are set, it is approved at once. On the loan's page, **Approve Loan** asks you to confirm, and stays off while the branch cannot cover the loan.
+5. **Pay out (disburse).** The money goes to the customer's savings account, less the deductions. Interest starts from that moment. The same money check runs again here.
+
+## The loan's page
+- **Status bar**: Applied → Approved → Disbursed → Closed. The line fills to where the loan is now, each step shows the date it happened, and the current step pulses. A rejected or withdrawn loan shows Applied and how it ended.
+- **Branch money for this loan**: while the loan waits for approval or pay out, the card shows cash, the branch's bank account, what is free to lend and what is left after this loan, with *Enough to lend* or *Not enough*.
+
+## Example
+Kittur Fort has ₹20,000 cash and ₹5,000 in its bank account, and ₹2,000 of an earlier loan is still in a customer's savings. It has ₹23,000 free to lend. A ₹25,000 application cannot be submitted; a ₹20,000 one can, and after it ₹3,000 is left.
 
 The loan account page then shows *What this loan will cost* — what was lent, repaid, owed today, and the next interest date.`,
   },
@@ -143,7 +152,11 @@ Every payment first clears the interest up to that day, then the principal. Afte
 
 The amounts are worked out by the system; if you type a different figure you must give a reason, and it is recorded.
 
-**Send reminder** on an overdue loan messages the member and tells the branch staff.`,
+**Paid by:** choose how the money came in. **Cash at counter** goes into *Cash in Hand*. **UPI, NEFT, IMPS, RTGS** or **Online** go into the branch's bank account (*Balance with Apex / Scheduled Banks*), not the drawer. The review step shows your choice before you confirm.
+
+*Example:* a customer owes ₹800 and pays ₹100 by UPI. The loan drops to ₹700, the branch's bank balance rises by ₹100, and Cash in Hand stays the same.
+
+**Send reminder** on an overdue loan messages the customer and tells the branch staff.`,
   },
   {
     slug: 'ledger-reports', category: 'LEDGER', sortOrder: 10, tags: 'balance sheet profit loss trial balance day book pdf financial year',
@@ -195,6 +208,54 @@ Once a year is closed nobody can post or adjust entries in it.`,
 - The **register** lists every adjustment of the year with its status.`,
   },
   {
+    slug: 'cash-count', category: 'ACCOUNTS', sortOrder: 25, tags: 'cash count tally drawer denomination notes coins day end short excess',
+    title: { en: 'Day-end cash count', kn: 'ದಿನಾಂತ್ಯದ ನಗದು ಎಣಿಕೆ', hi: 'दिन के अंत की नकद गिनती' },
+    summary: { en: 'Count the drawer note by note and compare it with Cash in Hand in the books.', kn: 'ಡ್ರಾಯರ್‌ನ ನೋಟುಗಳನ್ನು ಎಣಿಸಿ ಪುಸ್ತಕದ ಕೈಯಲ್ಲಿರುವ ನಗದಿನೊಂದಿಗೆ ಹೋಲಿಸಿ.', hi: 'दराज़ के नोट गिनें और खाते के हाथ में नकद से मिलाएँ।' },
+    body: `Open **Cash count** from the branch home page.
+
+- Type how many of each **note and coin** are in the drawer. The total adds up as you type.
+- The window shows **Cash in Hand** from the books for your branch, and whether the drawer **matches**, is **short** or has **excess** cash.
+- **Review**, then **Save count**. A saved count cannot be changed; count again to record a new one. Every count of the day is kept.
+- Saving does **not** change the books. If there is a difference, recount or look for a slip not yet entered; the branch manager decides any correction.
+- **Earlier counts** lists past counts, with who counted and the notes and coins of each.`,
+  },
+  {
+    slug: 'pigmy-collect-app', category: 'ACCOUNTS', sortOrder: 26, tags: 'pigmy daily deposit agent collection mobile app door step receipt offline',
+    title: { en: 'Pigmy collections with the Pigmy Collect app', kn: 'ಪಿಗ್ಮಿ ಸಂಗ್ರಹ ಆ್ಯಪ್‌ನಿಂದ ಪಿಗ್ಮಿ ಸಂಗ್ರಹ', hi: 'पिग्मी संग्रह ऐप से पिग्मी संग्रह' },
+    summary: { en: 'Agents collect daily deposits at the customer\'s door on a phone; each one posts to the pigmy account at once.', kn: 'ಏಜೆಂಟರು ಫೋನ್‌ನಲ್ಲಿ ಗ್ರಾಹಕರ ಮನೆ ಬಾಗಿಲಲ್ಲಿ ದೈನಂದಿನ ಠೇವಣಿ ಸಂಗ್ರಹಿಸುತ್ತಾರೆ; ಪ್ರತಿಯೊಂದೂ ತಕ್ಷಣ ಪಿಗ್ಮಿ ಖಾತೆಗೆ ಜಮೆಯಾಗುತ್ತದೆ.', hi: 'एजेंट फ़ोन पर ग्राहक के घर पर दैनिक जमा लेते हैं; हर जमा तुरंत पिग्मी खाते में जाता है।' },
+    body: `A **pigmy account** is a savings-type account for small daily deposits (₹10, ₹100…). The **Pigmy Collect** app (Android and iPhone) replaces the pigmy machine.
+
+**Set up (once)**
+- The bank admin creates a pigmy product under **Account products**: choose *Savings / Current* and tick **Pigmy**. Set the interest (0% is allowed).
+- Open a pigmy account for the customer and choose the **collecting agent** who will call on them. Only users marked **Pigmy collector** can be chosen; it can be changed later on the account, and every change is kept in its history.
+- The agent signs in to the app with their normal branch login. Signing in on the phone signs them out of the web on another device.
+
+**Collecting**
+- **Customers** lists the branch's pigmy accounts. *My customers* are the ones assigned to you; customers not yet collected today come first. Search by name, phone, customer or account number.
+- Tap the customer, enter the amount (or tap ₹10, ₹20, ₹50…), check, and confirm. The deposit posts to the account straight away; the customer gets an SMS or WhatsApp if the bank has turned that message on.
+- The **receipt** shows the receipt number and the balance. **Share receipt** sends it by WhatsApp, SMS or a printer app.
+
+**No internet?** The collection is saved on the phone and sent automatically when the internet is back (or tap **Send now**). It is never posted twice. You cannot sign out while collections are waiting.
+
+**At the branch**: each collection is a normal deposit on the customer's account (see the account's transactions) and in the ledger under **Pigmy Deposit** against **Cash in Hand**. The branch home page shows **Pigmy collections today**, in total and per agent. The agent hands the cash in at the counter as usual.`,
+  },
+  {
+    slug: 'quick-search-follow-ups', category: 'GETTING_STARTED', sortOrder: 25, tags: 'search ctrl k find customer account follow ups maturing overdue kyc',
+    title: { en: 'Quick search and today\'s follow-ups', kn: 'ತ್ವರಿತ ಹುಡುಕಾಟ ಮತ್ತು ಇಂದಿನ ಅನುಸರಣೆಗಳು', hi: 'त्वरित खोज और आज के फ़ॉलो-अप' },
+    summary: { en: 'Find any customer or account from any page, and see who to call today.', kn: 'ಯಾವುದೇ ಪುಟದಿಂದ ಗ್ರಾಹಕ ಅಥವಾ ಖಾತೆಯನ್ನು ಹುಡುಕಿ, ಇಂದು ಯಾರನ್ನು ಸಂಪರ್ಕಿಸಬೇಕು ನೋಡಿ.', hi: 'किसी भी पेज से ग्राहक या खाता खोजें, और देखें आज किससे संपर्क करना है।' },
+    body: `**Quick search**: press **Ctrl + K** (or click **Search** in the top bar) on any page.
+
+- Type a name, phone number, customer number or account number. Use **↑ / ↓** to move, **Enter** to open, **Esc** to close.
+- An exact account number goes straight to that account.
+
+**Today's follow-ups** on the branch home page lists:
+- deposits **maturing** in the next 7 days,
+- loans **past their due date**, with the days late,
+- customers whose **KYC is waiting**.
+
+Click a row to open the record.`,
+  },
+  {
     slug: 'forms-and-reports', category: 'REPORTS', sortOrder: 10, tags: 'forms passbook statement certificate pdf designer print',
     title: { en: 'Printed forms (passbook, statements, certificates)', kn: 'ಮುದ್ರಿತ ನಮೂನೆಗಳು (ಪಾಸ್‌ಬುಕ್, ಹೇಳಿಕೆ, ಪ್ರಮಾಣಪತ್ರ)', hi: 'छपे फ़ॉर्म (पासबुक, विवरण, प्रमाणपत्र)' },
     summary: { en: 'Standard forms, your own custom copies, and the drag-and-drop designer.', kn: 'ಪ್ರಮಾಣಿತ ನಮೂನೆಗಳು, ನಿಮ್ಮ ಸ್ವಂತ ಪ್ರತಿಗಳು ಮತ್ತು ಡ್ರ್ಯಾಗ್-ಅಂಡ್-ಡ್ರಾಪ್ ವಿನ್ಯಾಸಕ.', hi: 'मानक फ़ॉर्म, आपकी अपनी कस्टम प्रतियाँ और ड्रैग-एंड-ड्रॉप डिज़ाइनर।' },
@@ -208,7 +269,7 @@ Once a year is closed nobody can post or adjust entries in it.`,
     slug: 'communication', category: 'COMMUNICATION', sortOrder: 10, tags: 'sms email whatsapp alerts bell notifications templates',
     title: { en: 'Messages and alerts', kn: 'ಸಂದೇಶಗಳು ಮತ್ತು ಎಚ್ಚರಿಕೆಗಳು', hi: 'संदेश और अलर्ट' },
     summary: { en: 'Email, SMS, WhatsApp and bell alerts: who gets what, switching them off, and own wording.', kn: 'ಇಮೇಲ್, SMS, WhatsApp ಮತ್ತು ಗಂಟೆ ಎಚ್ಚರಿಕೆಗಳು: ಯಾರಿಗೆ ಏನು, ಆಫ್ ಮಾಡುವುದು, ಸ್ವಂತ ಪದಗಳು.', hi: 'ईमेल, SMS, WhatsApp और घंटी अलर्ट: किसे क्या, बंद करना, अपने शब्द।' },
-    body: `**Communication** lists every message the system sends — to members, branch staff and banks — by channel.
+    body: `**Communication** lists every message the system sends — to customers, branch staff and banks — by channel.
 
 - All are **on** when a bank starts. A bank admin can switch off the ones it does not want (SMS and WhatsApp cost money per message; see *Billing & Usage*). A few, such as security alerts, cannot be switched off.
 - The **standard wording** supplied with the system cannot be edited; **copy** it to write your bank's own (marked *Custom*), and choose which one is sent.
@@ -243,13 +304,95 @@ If your branch is often without internet for days, ask us about the **office-ser
 - Nobody approves their own request (except an approver's own adjustment within the limit).`,
   },
   {
-    slug: 'users-and-roles', category: 'ADMIN', sortOrder: 20, tags: 'users roles permissions password reset menu',
+    slug: 'users-and-roles', category: 'ADMIN', sortOrder: 20, tags: 'users roles permissions copy standard custom level menu billing home password reset',
     title: { en: 'Users, roles and permissions', kn: 'ಬಳಕೆದಾರರು, ಪಾತ್ರಗಳು ಮತ್ತು ಅನುಮತಿಗಳು', hi: 'उपयोगकर्ता, भूमिकाएँ और अनुमतियाँ' },
-    summary: { en: 'Adding staff, what each role can do, and resetting a password.', kn: 'ಸಿಬ್ಬಂದಿ ಸೇರಿಸುವುದು, ಪ್ರತಿ ಪಾತ್ರ ಏನು ಮಾಡಬಹುದು, ಪಾಸ್‌ವರ್ಡ್ ಮರುಹೊಂದಿಸುವುದು.', hi: 'स्टाफ़ जोड़ना, हर भूमिका क्या कर सकती है, पासवर्ड रीसेट।' },
-    body: `- **Manage Users → Add user**: name, email, phone, branch and role. They get an email to set their password.
-- A **role** is a set of permissions (view, create, edit, delete… per area) and which menu items show. Standard roles: Bank Admin, Branch Manager, Loan Officer, KYC Officer, Branch Staff, Auditor.
-- Copy a role to make the bank's own variant.
-- **Reset password** on the user's page sends a new link. One person can be signed in on one device at a time; a second sign-in asks the first device to approve.`,
+    summary: { en: 'What a role is, making your own role, who can change whom, adding staff and their duties.', kn: 'ಪಾತ್ರ ಎಂದರೇನು, ನಿಮ್ಮ ಸ್ವಂತ ಪಾತ್ರ ಮಾಡುವುದು, ಯಾರು ಯಾರನ್ನು ಬದಲಾಯಿಸಬಹುದು, ಸಿಬ್ಬಂದಿ ಸೇರಿಸುವುದು.', hi: 'भूमिका क्या है, अपनी भूमिका बनाना, कौन किसे बदल सकता है, और स्टाफ़ जोड़ना।' },
+    body: `## What a role is
+A **role** is a list of permissions (View, Create, Edit, Delete, Approve… for each area) plus the menu items it shows. **Everything a person can see and do comes only from the permissions switched on in their role** — the role's name decides nothing. This includes the Home page: money figures and charts need *Dashboard → finance*, the follow-up list needs *Dashboard → follow-ups*, and the Billing page needs the *Billing* permissions (view bill, pay bill, change plan).
+
+## The Roles page
+**Roles** shows a card for each role with **Standard** (from the platform) or **Custom** (made by your bank), the number of users, *Permissions on* and its level (*Manager level*, *Must belong to a branch*). Filter by All / Standard / Custom.
+
+Open a role to see its permissions in sections (Customers, Accounts & Cash, Loans, Ledger, Bank & Branches…). Use the search box, a section chip, or **Switched on only** to read a role quickly. A switch with a lock is one you cannot give, because you do not have it yourself.
+
+## Making your own role
+Standard roles cannot be changed. Press **Copy** on a role, give it a name and adjust the copy. The copy gets only the permissions you yourself have; anything left out is listed, so you know what is missing.
+- Branch managers can copy roles for their branch staff.
+- Head office (bank admin) can copy any role, change custom roles, switch them on or off, and delete a custom role that no one uses. A role in use cannot be deleted — give its users another role first.
+
+## Who can change whom
+- Branch users change only users of their own branch; head office users can be viewed but not changed.
+- A more senior level manages a more junior one, never the reverse. At the same level you can change someone only if your permissions cover theirs.
+- Platform roles are given only by the platform.
+
+## Adding staff
+**Manage Users → New User** opens five steps: where the person works, their name and contact, their role, who they report to, and their duties. Press **Create user**. The person gets an email link to set their own password. **Reset password** on the user's page sends a new link. The list starts on your own branch; choose another branch or *All* in the branch box.
+
+**Choosing a role.** Every role shows its level and how many permissions it has. A role you cannot give is greyed out with a lock and the reason, for example *Has permissions you don't have*. A branch user can give only roles whose permissions their own role also has; head office gives the rest (Bank Administrator, Auditor). The same rule applies when you **Edit** someone's role.
+
+## Duties
+Duties are ticks that make a person eligible for a job: **Loan Approver**, **KYC Approver**, **Voucher Approver**, **Ledger Adjustment Approver**, **Pigmy collector** and **Manager (Reports-To)**. A tick works only if the role allows that work, for example *Loan Approver* needs *Loans → Approve* in the role. A duty the role does not allow is locked and says what the role needs. If someone's role is changed later and no longer allows a tick, their page shows it in amber; switch it off or give a role that allows it.
+
+## Example
+Meena, a branch manager, wants a cashier who cannot open loans. She opens **Roles**, presses **Copy** on *Branch Staff*, names it *Cashier*, switches off *Loans → Create* and saves. She gives the new role to Ravi in **Manage Users**. Ravi's Home page and menu now show only what *Cashier* allows.`,
+    bodyI18n: {
+      kn: `## ಪಾತ್ರ ಎಂದರೇನು
+**ಪಾತ್ರ** ಎಂದರೆ ಅನುಮತಿಗಳ ಪಟ್ಟಿ (ಪ್ರತಿ ವಿಭಾಗಕ್ಕೆ ನೋಡು, ರಚಿಸು, ಸಂಪಾದಿಸು, ಅಳಿಸು, ಅನುಮೋದಿಸು…) ಮತ್ತು ಅದು ತೋರಿಸುವ ಮೆನು ಐಟಂಗಳು. **ಒಬ್ಬರು ಏನು ನೋಡಬಹುದು ಮತ್ತು ಮಾಡಬಹುದು ಎಂಬುದು ಅವರ ಪಾತ್ರದಲ್ಲಿ ಆನ್ ಇರುವ ಅನುಮತಿಗಳಿಂದ ಮಾತ್ರ ನಿರ್ಧಾರವಾಗುತ್ತದೆ** — ಪಾತ್ರದ ಹೆಸರಿನಿಂದ ಅಲ್ಲ. ಮುಖಪುಟಕ್ಕೂ ಇದೇ ನಿಯಮ: ಹಣದ ಅಂಕಿಗಳು ಮತ್ತು ಚಾರ್ಟ್‌ಗಳಿಗೆ *ಡ್ಯಾಶ್‌ಬೋರ್ಡ್ → ಹಣಕಾಸು*, ಫಾಲೋ-ಅಪ್ ಪಟ್ಟಿಗೆ *ಡ್ಯಾಶ್‌ಬೋರ್ಡ್ → ಫಾಲೋ-ಅಪ್*, ಬಿಲ್ಲಿಂಗ್ ಪುಟಕ್ಕೆ *ಬಿಲ್ಲಿಂಗ್* ಅನುಮತಿಗಳು (ಬಿಲ್ ನೋಡು, ಬಿಲ್ ಪಾವತಿಸು, ಯೋಜನೆ ಬದಲಿಸು) ಬೇಕು.
+
+## ಪಾತ್ರಗಳು ಪುಟ
+**ಪಾತ್ರಗಳು** ಪುಟದಲ್ಲಿ ಪ್ರತಿ ಪಾತ್ರಕ್ಕೆ ಒಂದು ಕಾರ್ಡ್ ಇದೆ: **ಪ್ರಮಾಣಿತ** (ಪ್ಲಾಟ್‌ಫಾರ್ಮ್‌ನಿಂದ) ಅಥವಾ **ಸ್ವಂತ** (ನಿಮ್ಮ ಬ್ಯಾಂಕ್ ಮಾಡಿದ್ದು), ಬಳಕೆದಾರರ ಸಂಖ್ಯೆ, *ಆನ್ ಇರುವ ಅನುಮತಿಗಳು* ಮತ್ತು ಮಟ್ಟ (*ಮ್ಯಾನೇಜರ್ ಮಟ್ಟ*, *ಶಾಖೆಗೆ ಸೇರಿರಬೇಕು*). ಎಲ್ಲಾ / ಪ್ರಮಾಣಿತ / ಸ್ವಂತ ಎಂದು ಫಿಲ್ಟರ್ ಮಾಡಿ.
+
+ಪಾತ್ರವನ್ನು ತೆರೆದರೆ ಅನುಮತಿಗಳು ವಿಭಾಗಗಳಲ್ಲಿ ಕಾಣುತ್ತವೆ (ಗ್ರಾಹಕರು, ಖಾತೆಗಳು ಮತ್ತು ನಗದು, ಸಾಲಗಳು, ಲೆಡ್ಜರ್, ಬ್ಯಾಂಕ್ ಮತ್ತು ಶಾಖೆಗಳು…). ಹುಡುಕಾಟ ಪೆಟ್ಟಿಗೆ, ವಿಭಾಗದ ಚಿಪ್ ಅಥವಾ **ಆನ್ ಆಗಿರುವುದು ಮಾತ್ರ** ಬಳಸಿ ಬೇಗ ಓದಿ. ಬೀಗದ ಗುರುತಿರುವ ಸ್ವಿಚ್ ನಿಮಗೇ ಇಲ್ಲದ ಕಾರಣ ನೀವು ಅದನ್ನು ಕೊಡಲಾಗುವುದಿಲ್ಲ.
+
+## ನಿಮ್ಮ ಸ್ವಂತ ಪಾತ್ರ ಮಾಡುವುದು
+ಪ್ರಮಾಣಿತ ಪಾತ್ರಗಳನ್ನು ಬದಲಾಯಿಸಲಾಗುವುದಿಲ್ಲ. ಪಾತ್ರದ ಮೇಲೆ **ನಕಲಿಸಿ** ಒತ್ತಿ, ಹೆಸರು ಕೊಟ್ಟು ನಕಲನ್ನು ಹೊಂದಿಸಿ. ನಕಲಿಗೆ ನಿಮಗೆ ಇರುವ ಅನುಮತಿಗಳು ಮಾತ್ರ ಬರುತ್ತವೆ; ಬಿಟ್ಟುಹೋದವುಗಳ ಪಟ್ಟಿ ತೋರಿಸಲಾಗುತ್ತದೆ.
+- ಶಾಖಾ ವ್ಯವಸ್ಥಾಪಕರು ತಮ್ಮ ಶಾಖೆಯ ಸಿಬ್ಬಂದಿಗಾಗಿ ಪಾತ್ರಗಳನ್ನು ನಕಲಿಸಬಹುದು.
+- ಮುಖ್ಯ ಕಚೇರಿ (ಬ್ಯಾಂಕ್ ಅಡ್ಮಿನ್) ಯಾವುದೇ ಪಾತ್ರವನ್ನು ನಕಲಿಸಬಹುದು, ಸ್ವಂತ ಪಾತ್ರಗಳನ್ನು ಬದಲಿಸಬಹುದು, ಆನ್/ಆಫ್ ಮಾಡಬಹುದು ಮತ್ತು ಯಾರೂ ಬಳಸದ ಸ್ವಂತ ಪಾತ್ರವನ್ನು ಅಳಿಸಬಹುದು. ಬಳಕೆಯಲ್ಲಿರುವ ಪಾತ್ರವನ್ನು ಅಳಿಸಲಾಗದು — ಮೊದಲು ಅದರ ಬಳಕೆದಾರರಿಗೆ ಬೇರೆ ಪಾತ್ರ ಕೊಡಿ.
+
+## ಯಾರು ಯಾರನ್ನು ಬದಲಾಯಿಸಬಹುದು
+- ಶಾಖೆಯ ಬಳಕೆದಾರರು ತಮ್ಮ ಶಾಖೆಯ ಬಳಕೆದಾರರನ್ನು ಮಾತ್ರ ಬದಲಿಸಬಹುದು; ಮುಖ್ಯ ಕಚೇರಿಯ ಬಳಕೆದಾರರನ್ನು ನೋಡಬಹುದು, ಬದಲಿಸಲಾಗದು.
+- ಹಿರಿಯ ಮಟ್ಟದವರು ಕಿರಿಯ ಮಟ್ಟದವರನ್ನು ನಿರ್ವಹಿಸುತ್ತಾರೆ, ಅದರ ವಿರುದ್ಧವಲ್ಲ. ಒಂದೇ ಮಟ್ಟದಲ್ಲಿ, ನಿಮ್ಮ ಅನುಮತಿಗಳು ಅವರದನ್ನು ಒಳಗೊಂಡಿದ್ದರೆ ಮಾತ್ರ ಬದಲಿಸಬಹುದು.
+- ಪ್ಲಾಟ್‌ಫಾರ್ಮ್ ಪಾತ್ರಗಳನ್ನು ಪ್ಲಾಟ್‌ಫಾರ್ಮ್ ಮಾತ್ರ ನೀಡುತ್ತದೆ.
+
+## ಸಿಬ್ಬಂದಿ ಸೇರಿಸುವುದು
+**ಬಳಕೆದಾರರನ್ನು ನಿರ್ವಹಿಸಿ → ಹೊಸ ಬಳಕೆದಾರ** ಐದು ಹಂತಗಳನ್ನು ತೆರೆಯುತ್ತದೆ: ವ್ಯಕ್ತಿ ಎಲ್ಲಿ ಕೆಲಸ ಮಾಡುತ್ತಾರೆ, ಹೆಸರು ಮತ್ತು ಸಂಪರ್ಕ, ಪಾತ್ರ, ಯಾರಿಗೆ ವರದಿ ಮಾಡುತ್ತಾರೆ, ಮತ್ತು ಕರ್ತವ್ಯಗಳು. **ಬಳಕೆದಾರರನ್ನು ರಚಿಸಿ** ಒತ್ತಿ. ತಮ್ಮದೇ ಪಾಸ್‌ವರ್ಡ್ ಹೊಂದಿಸಲು ಅವರಿಗೆ ಇಮೇಲ್ ಲಿಂಕ್ ಬರುತ್ತದೆ. ಬಳಕೆದಾರರ ಪುಟದಲ್ಲಿ **ಪಾಸ್‌ವರ್ಡ್ ಮರುಹೊಂದಿಸಿ** ಹೊಸ ಲಿಂಕ್ ಕಳುಹಿಸುತ್ತದೆ. ಪಟ್ಟಿ ನಿಮ್ಮ ಶಾಖೆಯಿಂದ ಆರಂಭವಾಗುತ್ತದೆ; ಬೇರೆ ಶಾಖೆ ಅಥವಾ *ಎಲ್ಲಾ* ಆಯ್ಕೆಮಾಡಿ.
+
+**ಪಾತ್ರ ಆರಿಸುವುದು.** ಪ್ರತಿ ಪಾತ್ರ ಅದರ ಮಟ್ಟ ಮತ್ತು ಅನುಮತಿಗಳ ಸಂಖ್ಯೆಯನ್ನು ತೋರಿಸುತ್ತದೆ. ನೀವು ಕೊಡಲಾಗದ ಪಾತ್ರ ಬೀಗದೊಂದಿಗೆ ಮಸುಕಾಗಿ ಕಾಣುತ್ತದೆ ಮತ್ತು ಕಾರಣ ತೋರಿಸುತ್ತದೆ. ಶಾಖೆಯ ಬಳಕೆದಾರರು ತಮ್ಮ ಪಾತ್ರದಲ್ಲಿರುವ ಅನುಮತಿಗಳನ್ನು ಮಾತ್ರ ಹೊಂದಿರುವ ಪಾತ್ರಗಳನ್ನು ಕೊಡಬಹುದು; ಉಳಿದವು (ಬ್ಯಾಂಕ್ ನಿರ್ವಾಹಕ, ಲೆಕ್ಕಪರಿಶೋಧಕ) ಮುಖ್ಯ ಕಚೇರಿ ಕೊಡುತ್ತದೆ. ಯಾರದಾದರೂ ಪಾತ್ರವನ್ನು **ಸಂಪಾದಿಸಿ** ಮಾಡುವಾಗಲೂ ಇದೇ ನಿಯಮ.
+
+## ಕರ್ತವ್ಯಗಳು
+ಕರ್ತವ್ಯಗಳು ವ್ಯಕ್ತಿಯನ್ನು ಒಂದು ಕೆಲಸಕ್ಕೆ ಅರ್ಹರನ್ನಾಗಿಸುವ ಗುರುತುಗಳು: **ಸಾಲ ಅನುಮೋದಕ**, **ಕೆವೈಸಿ ಅನುಮೋದಕ**, **ವೋಚರ್ ಅನುಮೋದಕರು**, **ಲೆಡ್ಜರ್ ಹೊಂದಾಣಿಕೆ ಅನುಮೋದಕರು**, **ಪಿಗ್ಮಿ ಸಂಗ್ರಹಕಾರ** ಮತ್ತು **ವ್ಯವಸ್ಥಾಪಕ (ವರದಿ-ಮಾಡುವಿಕೆ)**. ಪಾತ್ರ ಆ ಕೆಲಸವನ್ನು ಅನುಮತಿಸಿದರೆ ಮಾತ್ರ ಗುರುತು ಕೆಲಸ ಮಾಡುತ್ತದೆ; ಉದಾಹರಣೆಗೆ *ಸಾಲ ಅನುಮೋದಕ* ಕ್ಕೆ ಪಾತ್ರದಲ್ಲಿ *ಸಾಲಗಳು → ಅನುಮೋದಿಸು* ಬೇಕು. ಪಾತ್ರ ಅನುಮತಿಸದ ಕರ್ತವ್ಯ ಬೀಗ ಹಾಕಿರುತ್ತದೆ ಮತ್ತು ಪಾತ್ರಕ್ಕೆ ಏನು ಬೇಕು ಎಂದು ಹೇಳುತ್ತದೆ. ನಂತರ ಪಾತ್ರ ಬದಲಾಗಿ ಗುರುತನ್ನು ಅನುಮತಿಸದಿದ್ದರೆ, ಅವರ ಪುಟದಲ್ಲಿ ಅದು ಕಿತ್ತಳೆ ಬಣ್ಣದಲ್ಲಿ ಕಾಣುತ್ತದೆ; ಅದನ್ನು ಆಫ್ ಮಾಡಿ ಅಥವಾ ಅನುಮತಿಸುವ ಪಾತ್ರ ಕೊಡಿ.
+
+## ಉದಾಹರಣೆ
+ಶಾಖಾ ವ್ಯವಸ್ಥಾಪಕಿ ಮೀನಾ ಸಾಲ ತೆರೆಯಲಾಗದ ಕ್ಯಾಷಿಯರ್ ಪಾತ್ರ ಬಯಸುತ್ತಾರೆ. **ಪಾತ್ರಗಳು** ತೆರೆದು *ಶಾಖಾ ಸಿಬ್ಬಂದಿ* ಮೇಲೆ **ನಕಲಿಸಿ** ಒತ್ತಿ, *ಕ್ಯಾಷಿಯರ್* ಎಂದು ಹೆಸರಿಸಿ, *ಸಾಲಗಳು → ರಚಿಸು* ಆಫ್ ಮಾಡಿ ಉಳಿಸುತ್ತಾರೆ. **ಬಳಕೆದಾರರನ್ನು ನಿರ್ವಹಿಸಿ** ಯಲ್ಲಿ ರವಿಗೆ ಹೊಸ ಪಾತ್ರ ಕೊಡುತ್ತಾರೆ. ಈಗ ರವಿಯ ಮುಖಪುಟ ಮತ್ತು ಮೆನುವಿನಲ್ಲಿ *ಕ್ಯಾಷಿಯರ್* ಅನುಮತಿಸುವುದು ಮಾತ್ರ ಕಾಣುತ್ತದೆ.`,
+      hi: `## भूमिका क्या है
+**भूमिका** अनुमतियों की सूची है (हर क्षेत्र के लिए देखना, बनाना, संपादित करना, हटाना, स्वीकृत करना…) और वे मेनू आइटम जो वह दिखाती है। **कोई व्यक्ति क्या देख और कर सकता है, यह केवल उसकी भूमिका में चालू अनुमतियों से तय होता है** — भूमिका के नाम से नहीं। होम पेज पर भी यही नियम है: पैसों के आँकड़ों और चार्ट के लिए *डैशबोर्ड → वित्त*, फ़ॉलो-अप सूची के लिए *डैशबोर्ड → फ़ॉलो-अप*, और बिलिंग पेज के लिए *बिलिंग* अनुमतियाँ (बिल देखें, बिल चुकाएँ, प्लान बदलें) चाहिए।
+
+## भूमिकाएँ पेज
+**भूमिकाएँ** पेज पर हर भूमिका का एक कार्ड है: **मानक** (प्लेटफ़ॉर्म से) या **कस्टम** (आपके बैंक ने बनाई), उपयोगकर्ताओं की संख्या, *चालू अनुमतियाँ* और स्तर (*प्रबंधक स्तर*, *शाखा से जुड़ा होना ज़रूरी*)। सभी / मानक / कस्टम से फ़िल्टर करें।
+
+भूमिका खोलने पर अनुमतियाँ खंडों में दिखती हैं (ग्राहक, खाते और नकद, ऋण, लेजर, बैंक और शाखाएँ…)। जल्दी पढ़ने के लिए खोज बॉक्स, खंड चिप या **केवल चालू** का उपयोग करें। ताले वाला स्विच आप नहीं दे सकते, क्योंकि वह आपके पास खुद नहीं है।
+
+## अपनी भूमिका बनाना
+मानक भूमिकाएँ बदली नहीं जा सकतीं। किसी भूमिका पर **कॉपी करें** दबाएँ, नाम दें और कॉपी में बदलाव करें। कॉपी को केवल वही अनुमतियाँ मिलती हैं जो आपके पास हैं; छूटी हुई अनुमतियों की सूची दिखाई जाती है।
+- शाखा प्रबंधक अपनी शाखा के स्टाफ़ के लिए भूमिकाएँ कॉपी कर सकते हैं।
+- मुख्य कार्यालय (बैंक एडमिन) कोई भी भूमिका कॉपी कर सकता है, कस्टम भूमिकाएँ बदल सकता है, चालू/बंद कर सकता है और ऐसी कस्टम भूमिका हटा सकता है जिसे कोई उपयोग नहीं करता। उपयोग में चल रही भूमिका हटाई नहीं जा सकती — पहले उसके उपयोगकर्ताओं को दूसरी भूमिका दें।
+
+## कौन किसे बदल सकता है
+- शाखा के उपयोगकर्ता केवल अपनी शाखा के उपयोगकर्ताओं को बदल सकते हैं; मुख्य कार्यालय के उपयोगकर्ता केवल देखे जा सकते हैं।
+- ऊँचा स्तर निचले स्तर को संभालता है, उल्टा नहीं। एक ही स्तर पर आप तभी बदल सकते हैं जब आपकी अनुमतियाँ उनकी अनुमतियों को शामिल करती हों।
+- प्लेटफ़ॉर्म भूमिकाएँ केवल प्लेटफ़ॉर्म देता है।
+
+## स्टाफ़ जोड़ना
+**उपयोगकर्ता प्रबंधन → नया उपयोगकर्ता** पाँच चरण खोलता है: व्यक्ति कहाँ काम करता है, नाम और संपर्क, भूमिका, किसे रिपोर्ट करता है, और कर्तव्य। **उपयोगकर्ता बनाएँ** दबाएँ। अपना पासवर्ड सेट करने के लिए उन्हें ईमेल लिंक मिलता है। उपयोगकर्ता के पेज पर **पासवर्ड रीसेट** नया लिंक भेजता है। सूची आपकी अपनी शाखा से शुरू होती है; दूसरी शाखा या *सभी* चुनें।
+
+**भूमिका चुनना।** हर भूमिका अपना स्तर और अनुमतियों की संख्या दिखाती है। जो भूमिका आप नहीं दे सकते वह ताले के साथ धुंधली दिखती है और कारण बताती है। शाखा उपयोगकर्ता केवल वही भूमिकाएँ दे सकते हैं जिनकी सारी अनुमतियाँ उनकी अपनी भूमिका में हों; बाकी (बैंक प्रशासक, ऑडिटर) मुख्य कार्यालय देता है। किसी की भूमिका **संपादित करें** करते समय भी यही नियम है।
+
+## कर्तव्य
+कर्तव्य ऐसे निशान हैं जो व्यक्ति को किसी काम के योग्य बनाते हैं: **ऋण मंज़ूरकर्ता**, **KYC मंज़ूरकर्ता**, **वाउचर अनुमोदक**, **लेजर समायोजन अनुमोदक**, **पिग्मी संग्राहक** और **प्रबंधक (रिपोर्ट लेने वाला)**। निशान तभी काम करता है जब भूमिका वह काम करने दे; जैसे *ऋण मंज़ूरकर्ता* के लिए भूमिका में *ऋण → स्वीकृत करें* चाहिए। जो कर्तव्य भूमिका नहीं देती वह बंद रहता है और बताता है कि भूमिका में क्या चाहिए। बाद में भूमिका बदलने पर निशान की अनुमति न रहे तो उनके पेज पर वह नारंगी रंग में दिखता है; उसे बंद करें या ऐसी भूमिका दें जो अनुमति दे।
+
+## उदाहरण
+शाखा प्रबंधक मीना ऐसा कैशियर चाहती हैं जो ऋण न खोल सके। वे **भूमिकाएँ** खोलकर *शाखा स्टाफ़* पर **कॉपी करें** दबाती हैं, नाम *कैशियर* रखती हैं, *ऋण → बनाएँ* बंद करके सहेजती हैं। **उपयोगकर्ता प्रबंधन** में रवि को नई भूमिका देती हैं। अब रवि के होम पेज और मेनू में केवल वही दिखता है जो *कैशियर* अनुमति देता है।`,
+    },
   },
   {
     slug: 'support-access-bank', category: 'SECURITY', audience: 'BANK', sortOrder: 10, tags: 'support access view approve security request',
@@ -265,39 +408,50 @@ If your branch is often without internet for days, ask us about the **office-ser
   {
     slug: 'billing', category: 'BANK', audience: 'BANK', sortOrder: 10, tags: 'billing plan invoice sms charges usage features switch yearly quarterly reminder due',
     title: { en: 'Your plan, billing and payment', kn: 'ನಿಮ್ಮ ಯೋಜನೆ, ಬಿಲ್ಲಿಂಗ್ ಮತ್ತು ಪಾವತಿ', hi: 'आपका प्लान, बिलिंग और भुगतान' },
-    summary: { en: 'What your plan includes, what you pay for, changing plan, and when bills are due.', kn: 'ನಿಮ್ಮ ಯೋಜನೆಯಲ್ಲಿ ಏನಿದೆ, ಯಾವುದಕ್ಕೆ ಪಾವತಿ, ಯೋಜನೆ ಬದಲಾವಣೆ, ಬಿಲ್ ಯಾವಾಗ ಬಾಕಿ.', hi: 'आपके प्लान में क्या है, आप किसका भुगतान करते हैं, प्लान बदलना, और बिल कब देय है।' },
-    body: `**Billing & Usage** shows your plan, what it includes, this period's bill and every payment.
+    summary: { en: 'Each branch’s plan: what it includes, what it costs, changing it, and paying bills.', kn: 'ಪ್ರತಿ ಶಾಖೆಯ ಯೋಜನೆ: ಏನು ಸೇರಿದೆ, ಎಷ್ಟು ವೆಚ್ಚ, ಬದಲಿಸುವುದು ಮತ್ತು ಬಿಲ್ ಪಾವತಿ.', hi: 'हर शाखा का प्लान: क्या शामिल है, कितना लगता है, बदलना और बिल चुकाना।' },
+    body: `## Who pays
+- **Each branch has its own plan**, chosen when the branch is opened. The bank's head office has no plan and pays nothing; head-office users are free.
+- The **branch manager** gets the branch's bills and reminders and pays them from the branch's **Billing** tab.
+- **Head office** sees every branch's plan, bills and payments under **Branch plans**, and can pay for any branch.
+- Banks running on their own office server have one plan for the whole bank; the platform team sets it up.
 
-**What every plan includes:** members and KYC, accounts and deposits, loans, the ledger, reports and forms, branches, staff and roles, support, backups and security.
+## What every plan includes
+Customers and KYC, accounts and deposits, loans, the ledger, reports and forms, staff and roles, support, backups and security.
 
-**What depends on your plan:** customer notifications, email, SMS and WhatsApp messages, staff chat, custom fields, job scheduling, the offline counter and investments. **Your plan** lists each one as included or not. A feature that is not in your plan does not appear in the app.
+## What depends on the plan
+Customer notifications, email, SMS and WhatsApp messages, staff chat, custom fields, job scheduling, working without internet and investments. **Your plan** lists each one as included or not. A feature not in the plan does not appear in the app.
 
-**What you pay for:**
-- The plan price, for the frequency you chose (monthly, quarterly, half-yearly or yearly). Paying less often costs less per month.
-- Branches and users above the number your plan includes, at the plan's price for each extra one.
-- SMS and WhatsApp messages above the free amount each month, at the plan's price per message. Email and bell alerts are free.
-- Branches have no plan of their own: they are covered by the bank's plan.
+## What a branch pays
+- **Deposit**: a one-time amount, paid before the branch opens.
+- **Plan price** for the frequency chosen (monthly, quarterly, half-yearly or yearly). Paying less often costs less per month.
+- **Extra users**: users above the number the plan includes for a branch, at the plan's price for each.
+- **Messages**: SMS and WhatsApp above the free amount each month, at the plan's price per message. Email and bell alerts are free.
 
-**Onboarding deposit:** a one-time amount set by your plan, paid before your bank goes live. Part payments are added together; the Billing tab shows how much is due and paid.
+## Changing plan
+On the branch's **Billing** tab press **Change plan**, pick a plan and frequency, then choose when it starts:
+- **When this period ends** (the usual choice): the period running now stays on the current plan; the new plan, price and features start on that date. A blue note *Plan change planned* shows on the page until then, with **Cancel change**.
+- **Right away**: features and user limits change today, and the bill for the period running now is worked out on the new plan.
 
-**Opening another branch:** your first branch (head office) is covered by the deposit. When you open a branch, the last step of the form shows whether it is included in your plan or not:
-- **Included**: no extra cost.
-- **Extra**: a one-time setup fee (on your next bill) and a monthly price. Tick **I accept these charges** to finish, or change to a bigger plan instead.
-- **At your plan's limit**: change plan first.
-An extra branch is charged from the day it opens (only its days in the first period) and then renews with your plan on the same due date, on the same bill.
+You see what you gain, what you lose and the new price, and confirm twice.
 
-**Users:** your plan may set how many users the head office can have and how many each branch can have, or one number for the whole bank. Only active users count. Switch off a user you no longer need, or change plan, to add more.
+## Offers
+An offer's discount is taken off each bill as its own line, starting with the next bill, for the number of bills the offer allows. Bills already raised do not change.
 
-**Changing plan:** press **Compare plans or change**, pick a plan and frequency, then choose when it starts:
-- **When this period ends** (recommended): nothing changes until then, and you can cancel the planned change.
-- **Straight away**: the current period is billed for the days used, and the new plan starts now.
-You see what you gain, what you lose and the new price before you confirm twice.
+## When to pay
+- The bill is raised at the end of each period.
+- Reminders come 7 days and 1 day before the pay-by date, on the day, and every day while it is unpaid.
+- If a bill is still unpaid the day after its pay-by date, the branch is stopped until it is paid. Paying opens it again straight away.
+- To spend less on messages, switch off the ones you do not need in **Communication**.
 
-**When to pay:** the bill is raised at the end of each period. Reminders come 7 days and 1 day before the due date, on the day, and every day while it is unpaid. If a bill is still unpaid 5 days after its due date, the bank is paused until it is paid. To spend less on messages, switch off the ones you do not need in **Communication**.
+## How to pay
+Press **Pay bill** (the bar at the top also shows it when a bill is due). **Pay bill** shows only when something is owed; otherwise the page says *No dues — all bills are paid*. Bills and payments are listed 10 to a page. Pay online by UPI, card, net banking or wallet when your bank has online payment, or pay the platform team in cash or by transfer; they record it. Each payment has an invoice to preview and save.
 
-**Need more time to pay?** Ask the platform team, for example if your bank pays its bills after the March audit. They can give you a set number of days to pay after every period, or extra time for one bill. Your service carries on as usual; the reminders and the pause move to the new date, and **Your bill** shows the date and the reason. If your bank was paused for an unpaid bill, it is switched back on.
+## Example
+A branch on a plan of ₹6,000 a year that includes 5 users adds a 6th user at ₹100 a month. Its yearly bill is ₹6,000 + ₹1,200 = ₹7,200, plus any messages above the free amount.
 
-**Paying in advance:** you can pay before a bill is raised. The money is kept as credit and used for your next bills automatically; **Your bill** shows how much is left.`,
+## More time to pay, or paying in advance
+- Ask the platform team for more time, for example if your bank pays after the March audit. Service carries on; reminders and the stop move to the new date, and **Your bill** shows the date and the reason.
+- Money paid before a bill is raised is kept as credit and used for the next bills automatically. **Your bill** shows the credit left.`,
   },
   {
     slug: 'home-dashboard', category: 'GETTING_STARTED', sortOrder: 15, tags: 'home dashboard tiles today cash',
@@ -306,14 +460,15 @@ You see what you gain, what you lose and the new price before you confirm twice.
     body: `- **Home** (branch) has the day's work in one place: quick Credit / Debit, new customer, open account, and the counts of what is waiting for you.
 - **Dashboard** (bank) shows the whole bank: deposits, loans given and recovered, the cash position and each branch.
 - Every figure comes straight from the books, so it matches the ledger reports.
-- Click a tile to open its list with the matching filter already set.`,
+- Click a tile to open its list with the matching filter already set.
+- **Pigmy collections today** (branch): today's total and this month's, and a card for every collector with today's amount, a bar for *x of y customers visited* and the month so far.`,
   },
   {
     slug: 'profile-password-language', category: 'GETTING_STARTED', sortOrder: 30, tags: 'profile password language sign in device approve',
     title: { en: 'Your profile, password and language', kn: 'ನಿಮ್ಮ ಪ್ರೊಫೈಲ್, ಪಾಸ್‌ವರ್ಡ್ ಮತ್ತು ಭಾಷೆ', hi: 'आपकी प्रोफ़ाइल, पासवर्ड और भाषा' },
     summary: { en: 'Change your password and language, and approve a sign-in from another device.', kn: 'ಪಾಸ್‌ವರ್ಡ್ ಮತ್ತು ಭಾಷೆ ಬದಲಿಸಿ, ಇನ್ನೊಂದು ಸಾಧನದ ಸೈನ್-ಇನ್ ಅನುಮೋದಿಸಿ.', hi: 'पासवर्ड और भाषा बदलें, और दूसरे डिवाइस से साइन-इन स्वीकृत करें।' },
     body: `- Click your name at the top right → **Profile**.
-- **Language**: English, ಕನ್ನಡ or हिन्दी. Screens, messages and printed forms follow it.
+- **Language**: English, ಕನ್ನಡ or हिन्दी. Screens, messages and printed forms follow it. The language button in the top bar changes it too.
 - **Password**: change it any time. Use at least 8 characters with a number and a symbol. Never share it.
 - **One device at a time**: if you sign in somewhere else, the first device is asked to approve. If you did not try to sign in, refuse it and tell your admin.
 - Forgot your password? Ask your bank admin to send a reset link.`,
@@ -348,11 +503,11 @@ Nothing extra is installed on the computer. To remove it, right-click the icon �
   {
     slug: 'customer-detail', category: 'CUSTOMERS', sortOrder: 20, tags: 'customer page accounts documents history edit',
     title: { en: 'The customer page', kn: 'ಗ್ರಾಹಕರ ಪುಟ', hi: 'ग्राहक पेज' },
-    summary: { en: 'Profile, KYC, accounts, loans, documents and every transaction of one member.', kn: 'ಒಬ್ಬ ಸದಸ್ಯರ ಪ್ರೊಫೈಲ್, KYC, ಖಾತೆಗಳು, ಸಾಲಗಳು, ದಾಖಲೆಗಳು ಮತ್ತು ಎಲ್ಲಾ ವಹಿವಾಟುಗಳು.', hi: 'एक सदस्य की प्रोफ़ाइल, KYC, खाते, ऋण, दस्तावेज़ और हर लेन-देन।' },
+    summary: { en: 'Profile, KYC, accounts, loans, documents and every transaction of one customer.', kn: 'ಒಬ್ಬ ಗ್ರಾಹಕರ ಪ್ರೊಫೈಲ್, KYC, ಖಾತೆಗಳು, ಸಾಲಗಳು, ದಾಖಲೆಗಳು ಮತ್ತು ಎಲ್ಲಾ ವಹಿವಾಟುಗಳು.', hi: 'एक ग्राहक की प्रोफ़ाइल, KYC, खाते, ऋण, दस्तावेज़ और हर लेन-देन।' },
     body: `- **Profile**: personal and address details. Changes are recorded with who made them and when (**History**).
-- **Accounts** and **Loans**: everything the member holds, with balances.
-- **Documents**: the uploaded proofs. Only staff of the member's bank can open them.
-- **Transactions**: every credit and debit across the member's accounts.
+- **Accounts** and **Loans**: everything the customer holds, with balances.
+- **Documents**: the uploaded proofs. Only staff of the customer's bank can open them.
+- **Transactions**: every credit and debit across the customer's accounts.
 - **Print**: passbook, account summary, balance confirmation and other forms open as a PDF preview.`,
   },
   {
@@ -380,7 +535,7 @@ Nothing extra is installed on the computer. To remove it, right-click the icon �
     title: { en: 'Finding transactions', kn: 'ವಹಿವಾಟುಗಳನ್ನು ಹುಡುಕುವುದು', hi: 'लेन-देन खोजना' },
     summary: { en: 'Every credit and debit at your branch, with filters and a PDF.', kn: 'ನಿಮ್ಮ ಶಾಖೆಯ ಎಲ್ಲಾ ಜಮಾ ಮತ್ತು ಖರ್ಚು, ಫಿಲ್ಟರ್‌ಗಳು ಮತ್ತು PDF ನೊಂದಿಗೆ.', hi: 'आपकी शाखा का हर क्रेडिट और डेबिट, फ़िल्टर और PDF के साथ।' },
     body: `- **Transactions** lists every entry at your branch, newest first. More load as you scroll.
-- Filter by date, type, channel or account, or search by account number or name.
+- Filter by date, type, channel or account, or search by account number or name. Click a row to open that transaction.
 - **Preview** turns the filtered list into a PDF to print or save.
 - Bank staff see all branches in **Accounting**.`,
   },
@@ -394,12 +549,128 @@ Nothing extra is installed on the computer. To remove it, right-click the icon �
 - Nobody can approve their own request.`,
   },
   {
-    slug: 'investments', category: 'LEDGER', sortOrder: 40, tags: 'investments fixed deposit other bank interest earned maturity',
+    slug: 'investments', category: 'LEDGER', sortOrder: 40, tags: 'investments fixed deposit recurring bonds shares mutual fund treasury post office interest tds dividend maturity renew ledger',
     title: { en: 'Investments', kn: 'ಹೂಡಿಕೆಗಳು', hi: 'निवेश' },
-    summary: { en: 'Where the society’s own money is placed and what it earns.', kn: 'ಸಂಘದ ಸ್ವಂತ ಹಣ ಎಲ್ಲಿ ಇಟ್ಟಿದೆ ಮತ್ತು ಅದು ಎಷ್ಟು ಗಳಿಸುತ್ತಿದೆ.', hi: 'समिति का अपना पैसा कहाँ लगा है और कितना कमा रहा है।' },
-    body: `- Record deposits the society keeps with other banks (FDs, shares, bonds) with amount, rate and maturity.
-- Interest earned is posted to the books; the Balance Sheet shows the investments under assets.
-- On maturity, record the amount received; the difference goes to income.`,
+    summary: { en: 'Placing the branch’s own money with other banks, societies or schemes, and booking what it earns.', kn: 'ಶಾಖೆಯ ಸ್ವಂತ ಹಣವನ್ನು ಬೇರೆ ಬ್ಯಾಂಕ್, ಸಂಘ ಅಥವಾ ಯೋಜನೆಗಳಲ್ಲಿ ಇಡುವುದು ಮತ್ತು ಅದರ ಗಳಿಕೆ ದಾಖಲಿಸುವುದು.', hi: 'शाखा का अपना पैसा दूसरे बैंक, समिति या योजना में लगाना और उसकी कमाई दर्ज करना।' },
+    body: `## Who does what
+- Each **branch** places and manages its own investments. Staff need the Investments permission.
+- **Head office** sees every branch's investments (pick a branch at the top) but cannot change them.
+
+## What you can invest in
+Term deposits, recurring deposits, savings with another bank, government securities, treasury bills, bonds and debentures, post-office schemes, mutual funds, shares in an institution, and others.
+
+## Placing money
+1. **Investments → Place investment.**
+2. Choose the type and **Held with** (the bank or society). Not in the list? Press **New institution** and add it there.
+3. Enter the amount, rate, date placed, maturity date and how often interest is paid.
+4. Choose **Paid out of**: Cash in hand, the branch's bank account, or an account the branch keeps with another institution. Each shows its balance; you cannot pay more than it holds.
+5. Press **Check the entry**. You see the ledger lines. Press **Confirm and post**.
+
+The institution gets its own head under **Investments** and its own interest-income head, so the Balance Sheet shows exactly where the money is.
+
+## After placing — open the investment
+| Button | Use it when |
+|---|---|
+| Interest / dividend received | Interest or a dividend arrives. Enter the gross amount and any TDS cut. You can also reinvest it. |
+| Book interest earned | At month or year end, to book interest earned but not yet paid. |
+| Add money | You put more into the same deposit. |
+| Take part out | You sell some units or withdraw part. A gain or loss is booked for you. |
+| Renew | It matures and is placed again. The old one is marked Renewed and linked to the new one. |
+| Close (money back) | The money comes back in full. |
+| Market value | Note today's value of shares or funds. No ledger entry. |
+| Withdraw (entered in error) | Undo a wrong placing. Only possible if nothing else was recorded on it. |
+
+## Example
+The branch places **₹1,00,000** in a 1-year deposit with the DCC Bank at 7.5%, paid from Cash in hand:
+- Debit *DCC Bank Deposit* ₹1,00,000 · Credit *Cash in Hand* ₹1,00,000.
+
+After three months, **₹1,875** interest arrives, with **₹188** TDS cut, so ₹1,687 reaches cash:
+- Debit *Cash in Hand* ₹1,687 · Debit *TDS receivable* ₹188 · Credit *Interest received on deposit – DCC Bank* ₹1,875.
+
+At maturity, **Close** brings back ₹1,00,000 and the last interest the same way.
+
+## Checking the books
+The **Books check** card compares the Investments heads in the ledger with this list, to the paisa. If it shows a difference, open the ledger and look for an entry made by hand on those heads.`,
+    bodyI18n: {
+      kn: `## ಯಾರು ಏನು ಮಾಡುತ್ತಾರೆ
+- ಪ್ರತಿ **ಶಾಖೆ** ತನ್ನ ಹೂಡಿಕೆಗಳನ್ನು ತಾನೇ ಇಡುತ್ತದೆ ಮತ್ತು ನಿರ್ವಹಿಸುತ್ತದೆ. ಸಿಬ್ಬಂದಿಗೆ ಹೂಡಿಕೆ ಅನುಮತಿ ಬೇಕು.
+- **ಮುಖ್ಯ ಕಚೇರಿ** ಎಲ್ಲ ಶಾಖೆಗಳ ಹೂಡಿಕೆಗಳನ್ನು ನೋಡಬಹುದು (ಮೇಲೆ ಶಾಖೆ ಆರಿಸಿ), ಆದರೆ ಬದಲಿಸಲಾಗದು.
+
+## ಯಾವುದರಲ್ಲಿ ಹೂಡಬಹುದು
+ಅವಧಿ ಠೇವಣಿ, ಆವರ್ತ ಠೇವಣಿ, ಬೇರೆ ಬ್ಯಾಂಕಿನಲ್ಲಿ ಉಳಿತಾಯ, ಸರ್ಕಾರಿ ಭದ್ರತೆಗಳು, ಖಜಾನೆ ಬಿಲ್‌ಗಳು, ಬಾಂಡ್ ಮತ್ತು ಡಿಬೆಂಚರ್‌ಗಳು, ಅಂಚೆ ಕಚೇರಿ ಯೋಜನೆಗಳು, ಮ್ಯೂಚುವಲ್ ಫಂಡ್‌ಗಳು, ಸಂಸ್ಥೆಯ ಷೇರುಗಳು ಮತ್ತು ಇತರೆ.
+
+## ಹಣ ಇಡುವುದು
+1. **ಹೂಡಿಕೆಗಳು → ಹೂಡಿಕೆ ಮಾಡಿ.**
+2. ಪ್ರಕಾರ ಮತ್ತು **ಎಲ್ಲಿ ಇಟ್ಟಿದೆ** (ಬ್ಯಾಂಕ್ ಅಥವಾ ಸಂಘ) ಆರಿಸಿ. ಪಟ್ಟಿಯಲ್ಲಿ ಇಲ್ಲವೇ? **ಹೊಸ ಸಂಸ್ಥೆ** ಒತ್ತಿ ಅಲ್ಲಿಯೇ ಸೇರಿಸಿ.
+3. ಮೊತ್ತ, ಬಡ್ಡಿ ದರ, ಇಟ್ಟ ದಿನಾಂಕ, ಮುಕ್ತಾಯ ದಿನಾಂಕ ಮತ್ತು ಬಡ್ಡಿ ಎಷ್ಟು ಸಲ ಸಿಗುತ್ತದೆ ಎಂದು ನಮೂದಿಸಿ.
+4. **ಯಾವ ಖಾತೆಯಿಂದ** ಆರಿಸಿ: ಕೈಯಲ್ಲಿನ ನಗದು, ಶಾಖೆಯ ಬ್ಯಾಂಕ್ ಖಾತೆ, ಅಥವಾ ಬೇರೆ ಸಂಸ್ಥೆಯಲ್ಲಿರುವ ಶಾಖೆಯ ಖಾತೆ. ಪ್ರತಿಯೊಂದರ ಬಾಕಿ ಕಾಣುತ್ತದೆ; ಅದಕ್ಕಿಂತ ಹೆಚ್ಚು ಪಾವತಿಸಲಾಗದು.
+5. **ನಮೂದು ಪರಿಶೀಲಿಸಿ** ಒತ್ತಿ. ಲೆಡ್ಜರ್ ಸಾಲುಗಳು ಕಾಣುತ್ತವೆ. **ಖಚಿತಪಡಿಸಿ ದಾಖಲಿಸಿ** ಒತ್ತಿ.
+
+ಸಂಸ್ಥೆಗೆ **ಹೂಡಿಕೆಗಳು** ಅಡಿಯಲ್ಲಿ ತನ್ನದೇ ಖಾತೆ ಶೀರ್ಷಿಕೆ ಮತ್ತು ಬಡ್ಡಿ ಆದಾಯ ಶೀರ್ಷಿಕೆ ತೆರೆಯುತ್ತದೆ. ಆದ್ದರಿಂದ ಆಸ್ತಿ-ಹೊಣೆ ಪಟ್ಟಿಯಲ್ಲಿ ಹಣ ನಿಖರವಾಗಿ ಎಲ್ಲಿದೆ ಎಂದು ಕಾಣುತ್ತದೆ.
+
+## ಇಟ್ಟ ನಂತರ — ಹೂಡಿಕೆಯನ್ನು ತೆರೆಯಿರಿ
+| ಬಟನ್ | ಯಾವಾಗ ಬಳಸಬೇಕು |
+|---|---|
+| ಬಡ್ಡಿ / ಲಾಭಾಂಶ ಬಂದಿದೆ | ಬಡ್ಡಿ ಅಥವಾ ಲಾಭಾಂಶ ಬಂದಾಗ. ಒಟ್ಟು ಮೊತ್ತ ಮತ್ತು ಕಡಿತಗೊಂಡ TDS ನಮೂದಿಸಿ. ಮರುಹೂಡಿಕೆಯೂ ಮಾಡಬಹುದು. |
+| ಗಳಿಸಿದ ಬಡ್ಡಿ ದಾಖಲಿಸಿ | ತಿಂಗಳು ಅಥವಾ ವರ್ಷದ ಕೊನೆಯಲ್ಲಿ, ಗಳಿಸಿದರೂ ಇನ್ನೂ ಬರದ ಬಡ್ಡಿಗಾಗಿ. |
+| ಹಣ ಸೇರಿಸಿ | ಅದೇ ಠೇವಣಿಗೆ ಇನ್ನಷ್ಟು ಹಣ ಇಟ್ಟಾಗ. |
+| ಭಾಗ ಹಿಂಪಡೆಯಿರಿ | ಕೆಲವು ಯೂನಿಟ್ ಮಾರಿದಾಗ ಅಥವಾ ಭಾಗ ಹಿಂಪಡೆದಾಗ. ಲಾಭ ಅಥವಾ ನಷ್ಟ ತಾನಾಗಿಯೇ ದಾಖಲಾಗುತ್ತದೆ. |
+| ನವೀಕರಿಸಿ | ಮುಕ್ತಾಯವಾಗಿ ಮತ್ತೆ ಇಟ್ಟಾಗ. ಹಳೆಯದು "ನವೀಕರಿಸಲಾಗಿದೆ" ಆಗಿ ಹೊಸದಕ್ಕೆ ಜೋಡಣೆಯಾಗುತ್ತದೆ. |
+| ಮುಕ್ತಾಯ (ಹಣ ವಾಪಸ್) | ಹಣ ಪೂರ್ತಿ ವಾಪಸ್ ಬಂದಾಗ. |
+| ಮಾರುಕಟ್ಟೆ ಮೌಲ್ಯ | ಷೇರು ಅಥವಾ ಫಂಡ್‌ನ ಇಂದಿನ ಮೌಲ್ಯ ಬರೆದಿಡಲು. ಲೆಡ್ಜರ್ ನಮೂದು ಇಲ್ಲ. |
+| ಹಿಂಪಡೆಯಿರಿ (ತಪ್ಪಾಗಿ ನಮೂದು) | ತಪ್ಪು ನಮೂದು ರದ್ದುಮಾಡಲು. ಅದರ ಮೇಲೆ ಬೇರೇನೂ ದಾಖಲಾಗದಿದ್ದರೆ ಮಾತ್ರ. |
+
+## ಉದಾಹರಣೆ
+ಶಾಖೆ ಕೈಯಲ್ಲಿನ ನಗದಿನಿಂದ **₹1,00,000** ಅನ್ನು DCC ಬ್ಯಾಂಕಿನಲ್ಲಿ 7.5% ದರದ 1 ವರ್ಷದ ಠೇವಣಿಯಾಗಿ ಇಡುತ್ತದೆ:
+- ಖರ್ಚು (Dr) *DCC ಬ್ಯಾಂಕ್ ಠೇವಣಿ* ₹1,00,000 · ಜಮಾ (Cr) *ಕೈಯಲ್ಲಿನ ನಗದು* ₹1,00,000.
+
+ಮೂರು ತಿಂಗಳ ನಂತರ **₹1,875** ಬಡ್ಡಿ ಬರುತ್ತದೆ, **₹188** TDS ಕಡಿತ, ಆದ್ದರಿಂದ ₹1,687 ನಗದಿಗೆ:
+- Dr *ಕೈಯಲ್ಲಿನ ನಗದು* ₹1,687 · Dr *TDS ಬರಬೇಕಾದದ್ದು* ₹188 · Cr *ಠೇವಣಿ ಬಡ್ಡಿ – DCC ಬ್ಯಾಂಕ್* ₹1,875.
+
+ಮುಕ್ತಾಯದಂದು **ಮುಕ್ತಾಯ (ಹಣ ವಾಪಸ್)** ಒತ್ತಿದರೆ ₹1,00,000 ಮತ್ತು ಕೊನೆಯ ಬಡ್ಡಿ ಇದೇ ರೀತಿ ವಾಪಸ್ ಬರುತ್ತದೆ.
+
+## ಲೆಕ್ಕಪುಸ್ತಕ ಪರಿಶೀಲನೆ
+**ಲೆಕ್ಕಪುಸ್ತಕ ಪರಿಶೀಲನೆ** ಕಾರ್ಡ್ ಲೆಡ್ಜರ್‌ನ ಹೂಡಿಕೆ ಶೀರ್ಷಿಕೆಗಳನ್ನು ಈ ಪಟ್ಟಿಯೊಂದಿಗೆ ಪೈಸೆವರೆಗೆ ಹೋಲಿಸುತ್ತದೆ. ವ್ಯತ್ಯಾಸ ಕಂಡರೆ, ಲೆಡ್ಜರ್ ತೆರೆದು ಆ ಶೀರ್ಷಿಕೆಗಳಲ್ಲಿ ಕೈಯಿಂದ ಮಾಡಿದ ನಮೂದು ಹುಡುಕಿ.`,
+      hi: `## कौन क्या करता है
+- हर **शाखा** अपने निवेश खुद रखती और संभालती है। कर्मचारियों को निवेश की अनुमति चाहिए।
+- **मुख्य कार्यालय** सभी शाखाओं के निवेश देख सकता है (ऊपर शाखा चुनें), पर बदल नहीं सकता।
+
+## किसमें निवेश कर सकते हैं
+सावधि जमा, आवर्ती जमा, दूसरे बैंक में बचत, सरकारी प्रतिभूतियाँ, ट्रेज़री बिल, बॉन्ड और डिबेंचर, डाकघर योजनाएँ, म्यूचुअल फ़ंड, किसी संस्था के शेयर, और अन्य।
+
+## पैसा लगाना
+1. **निवेश → निवेश करें।**
+2. प्रकार और **कहाँ रखा** (बैंक या समिति) चुनें। सूची में नहीं है? **नई संस्था** दबाकर वहीं जोड़ें।
+3. राशि, ब्याज दर, लगाने की तारीख, परिपक्वता तारीख और ब्याज कितनी बार मिलता है, भरें।
+4. **किस खाते से** चुनें: हाथ में नकद, शाखा का बैंक खाता, या किसी दूसरी संस्था में शाखा का खाता। हर एक का शेष दिखता है; उससे ज़्यादा नहीं दे सकते।
+5. **प्रविष्टि जाँचें** दबाएँ। लेजर की पंक्तियाँ दिखती हैं। **पुष्टि करें और दर्ज करें** दबाएँ।
+
+संस्था को **निवेश** के नीचे अपना खाता-शीर्ष और अपना ब्याज-आय शीर्ष मिलता है, इसलिए तुलन-पत्र में साफ़ दिखता है कि पैसा कहाँ है।
+
+## लगाने के बाद — निवेश खोलें
+| बटन | कब इस्तेमाल करें |
+|---|---|
+| ब्याज / लाभांश मिला | ब्याज या लाभांश आने पर। कुल राशि और कटा TDS भरें। दोबारा निवेश भी कर सकते हैं। |
+| कमाया ब्याज दर्ज करें | महीने या साल के अंत में, कमाया पर अभी न मिला ब्याज दर्ज करने के लिए। |
+| पैसा जोड़ें | उसी जमा में और पैसा डालने पर। |
+| कुछ हिस्सा निकालें | कुछ यूनिट बेचने या हिस्सा निकालने पर। लाभ या हानि अपने-आप दर्ज होती है। |
+| नवीनीकरण करें | परिपक्व होकर फिर से लगाने पर। पुराना "नवीनीकृत" होकर नए से जुड़ जाता है। |
+| बंद करें (पैसा वापस) | पूरा पैसा वापस आने पर। |
+| बाज़ार मूल्य | शेयर या फ़ंड का आज का मूल्य लिखने के लिए। कोई लेजर प्रविष्टि नहीं। |
+| हटाएँ (गलती से दर्ज) | गलत निवेश प्रविष्टि रद्द करने के लिए। तभी, जब उस पर और कुछ दर्ज न हुआ हो। |
+
+## उदाहरण
+शाखा हाथ के नकद से **₹1,00,000** DCC बैंक में 7.5% पर 1 साल की जमा में लगाती है:
+- नामे (Dr) *DCC बैंक जमा* ₹1,00,000 · जमा (Cr) *हाथ में नकद* ₹1,00,000.
+
+तीन महीने बाद **₹1,875** ब्याज आता है, **₹188** TDS कटकर ₹1,687 नकद में:
+- Dr *हाथ में नकद* ₹1,687 · Dr *TDS प्राप्य* ₹188 · Cr *जमा पर ब्याज – DCC बैंक* ₹1,875.
+
+परिपक्वता पर **बंद करें** से ₹1,00,000 और आख़िरी ब्याज इसी तरह वापस आते हैं।
+
+## खातों की जाँच
+**खाता जाँच** कार्ड लेजर के निवेश शीर्षों की इस सूची से पैसे तक तुलना करता है। अंतर दिखे तो लेजर खोलकर उन शीर्षों पर हाथ से की गई प्रविष्टि देखें।`,
+    },
   },
   {
     slug: 'reports-page', category: 'REPORTS', sortOrder: 20, tags: 'reports interest summary npa register tds auditor',
@@ -434,8 +705,9 @@ Nothing extra is installed on the computer. To remove it, right-click the icon �
     title: { en: 'Branches', kn: 'ಶಾಖೆಗಳು', hi: 'शाखाएँ' },
     summary: { en: 'Adding a branch, its details, and closing it with a reason.', kn: 'ಶಾಖೆ ಸೇರಿಸುವುದು, ಅದರ ವಿವರಗಳು ಮತ್ತು ಕಾರಣದೊಂದಿಗೆ ಮುಚ್ಚುವುದು.', hi: 'शाखा जोड़ना, उसका विवरण, और कारण के साथ बंद करना।' },
     body: `- **Branches → Add branch**: name, code, IFSC, address and contact. The branch gets its own books in the ledger.
-- Each branch has its own users, approvers and data-entry language.
-- **Deactivate** a branch with a reason; its records stay, and it can be switched on again. Every change is kept in its history.`,
+- Each branch has its own users, approvers, data-entry language and plan.
+- **Deactivate** a branch with a reason; its records stay, and it can be switched on again. Every change is kept in its history.
+- **Head office view**: open a branch to see its **Transactions**, **Ledger** and **Investments** tabs, read only. Each tab shows only if your role can view that area; nothing can be posted or changed from head office.`,
   },
   {
     slug: 'bank-products', category: 'ADMIN', audience: 'BANK', sortOrder: 40, tags: 'products savings fd rd loan rate penalty copy',
@@ -447,12 +719,83 @@ Nothing extra is installed on the computer. To remove it, right-click the icon �
 - A product already used by accounts cannot be deleted; switch it **Inactive** instead.`,
   },
   {
-    slug: 'number-ranges', category: 'ADMIN', audience: 'BANK', sortOrder: 50, tags: 'number ranges account number cif prefix sequence',
-    title: { en: 'Number ranges', kn: 'ಸಂಖ್ಯೆ ಶ್ರೇಣಿಗಳು', hi: 'नंबर रेंज' },
-    summary: { en: 'How customer, account and voucher numbers are made.', kn: 'ಗ್ರಾಹಕ, ಖಾತೆ ಮತ್ತು ವೋಚರ್ ಸಂಖ್ಯೆಗಳು ಹೇಗೆ ರಚಿಸಲ್ಪಡುತ್ತವೆ.', hi: 'ग्राहक, खाता और वाउचर नंबर कैसे बनते हैं।' },
-    body: `- Each kind of number (customer, savings, FD, loan, voucher…) has a prefix and a running number, e.g. SB001006.
-- Change the prefix or the length for numbers given from now on; numbers already given never change.
-- A number is never given twice, even when two people save at the same moment.`,
+    slug: 'number-ranges', category: 'ADMIN', sortOrder: 50, tags: 'number ranges account number cif prefix sequence branch code year voucher journal',
+    title: { en: 'Number ranges', kn: 'ಸಂಖ್ಯೆ ಶ್ರೇಣಿಗಳು', hi: 'संख्या श्रेणियाँ' },
+    summary: { en: 'Each branch numbers its own customers, accounts, loans and ledger entries. See the last and next number and change the pattern.', kn: 'ಪ್ರತಿ ಶಾಖೆ ತನ್ನ ಗ್ರಾಹಕರು, ಖಾತೆಗಳು, ಸಾಲಗಳು ಮತ್ತು ಲೆಡ್ಜರ್ ನಮೂದುಗಳಿಗೆ ತನ್ನದೇ ಸಂಖ್ಯೆ ನೀಡುತ್ತದೆ. ಕೊನೆಯ ಮತ್ತು ಮುಂದಿನ ಸಂಖ್ಯೆ ನೋಡಿ, ಮಾದರಿ ಬದಲಿಸಿ.', hi: 'हर शाखा अपने ग्राहकों, खातों, ऋणों और खाता-बही प्रविष्टियों को अपनी संख्या देती है। अंतिम और अगली संख्या देखें, ढंग बदलें।' },
+    body: `## What it is
+Every customer, account, loan and ledger entry gets a number. **Each branch has its own number series**, so two branches never give the same number. A number is made of parts joined by the separator: **prefix – branch code – year – running number**, for example **CUS-003-000001** (customer) or **JV-003-2026-000001** (ledger entry, financial year 2026-27).
+
+## Who does it
+- **Branch manager**: sees and changes the series of their own branch.
+- **Head office**: picks any branch, or **Head office** for head office's own series (branch codes, and numbers for entries made at head office).
+- **Other staff**: can only look, if their role allows it.
+
+## The cards
+Open **Number Ranges** in the menu (head office: also the **Number ranges** tab on a branch's page). Each card shows **Last issued**, **Next**, how many were issued and how many are left. Series that start again each year show the current financial year.
+
+## When a branch is added
+In the last step of **Onboard Branch**, keep **Create this branch's number series now** ticked. All series are made with the branch in the same step. If any are missing later, the page shows them with **Create missing**, and the branch's set-up checklist lists them.
+
+## Changing the pattern
+1. Press the pencil on a card.
+2. Change the **Prefix** (letters and digits), **Separator**, **Digits in the number**, **Next number** or **Last number of the range**.
+3. Tick or untick **Show the branch code**, **Show the financial year** and **Start again from the first number each financial year**.
+4. Check **The next number will be** at the top, then press **Save changes**.
+
+Numbers already given never change. The next number can only go up. If you hide the branch code, the prefix must not be one another branch uses for the same kind.
+
+## Example
+Meena at Kittur Fort Branch (code part 003) wants savings accounts to look like **FSB/003/00001**. She edits **Account: Savings**, sets the prefix to FSB, the separator to /, and digits to 5. The preview shows FSB/003/00001; she saves. The next savings account opened at Fort gets that number, while old accounts keep theirs.`,
+    bodyI18n: {
+      kn: `## ಇದು ಏನು
+ಪ್ರತಿ ಗ್ರಾಹಕ, ಖಾತೆ, ಸಾಲ ಮತ್ತು ಲೆಡ್ಜರ್ ನಮೂದಿಗೆ ಒಂದು ಸಂಖ್ಯೆ ಸಿಗುತ್ತದೆ. **ಪ್ರತಿ ಶಾಖೆಗೆ ತನ್ನದೇ ಸಂಖ್ಯೆ ಸರಣಿಗಳಿವೆ**, ಆದ್ದರಿಂದ ಎರಡು ಶಾಖೆಗಳು ಒಂದೇ ಸಂಖ್ಯೆ ನೀಡುವುದಿಲ್ಲ. ಸಂಖ್ಯೆಯ ಭಾಗಗಳು ವಿಭಾಜಕದಿಂದ ಸೇರುತ್ತವೆ: **ಪೂರ್ವಪ್ರತ್ಯಯ – ಶಾಖೆ ಕೋಡ್ – ವರ್ಷ – ಕ್ರಮ ಸಂಖ್ಯೆ**, ಉದಾಹರಣೆಗೆ **CUS-003-000001** (ಗ್ರಾಹಕ) ಅಥವಾ **JV-003-2026-000001** (ಲೆಡ್ಜರ್ ನಮೂದು, ಹಣಕಾಸು ವರ್ಷ 2026-27).
+
+## ಯಾರು ಮಾಡುತ್ತಾರೆ
+- **ಶಾಖಾ ವ್ಯವಸ್ಥಾಪಕರು**: ತಮ್ಮ ಶಾಖೆಯ ಸರಣಿಗಳನ್ನು ನೋಡುತ್ತಾರೆ ಮತ್ತು ಬದಲಾಯಿಸುತ್ತಾರೆ.
+- **ಮುಖ್ಯ ಕಚೇರಿ**: ಯಾವುದೇ ಶಾಖೆ ಅಥವಾ ತನ್ನ ಸ್ವಂತ ಸರಣಿಗಳಿಗಾಗಿ **ಮುಖ್ಯ ಕಚೇರಿ** ಆರಿಸುತ್ತದೆ (ಶಾಖೆ ಕೋಡ್‌ಗಳು ಮತ್ತು ಮುಖ್ಯ ಕಚೇರಿಯಲ್ಲಿ ಮಾಡಿದ ನಮೂದುಗಳ ಸಂಖ್ಯೆಗಳು).
+- **ಇತರ ಸಿಬ್ಬಂದಿ**: ಪಾತ್ರ ಅನುಮತಿಸಿದರೆ ನೋಡಲು ಮಾತ್ರ.
+
+## ಕಾರ್ಡ್‌ಗಳು
+ಮೆನುವಿನಲ್ಲಿ **ಸಂಖ್ಯೆ ಶ್ರೇಣಿಗಳು** ತೆರೆಯಿರಿ (ಮುಖ್ಯ ಕಚೇರಿ: ಶಾಖೆಯ ಪುಟದ **ಸಂಖ್ಯೆ ಶ್ರೇಣಿಗಳು** ಟ್ಯಾಬ್ ಕೂಡ). ಪ್ರತಿ ಕಾರ್ಡ್ **ಕೊನೆಯದಾಗಿ ನೀಡಿದ್ದು**, **ಮುಂದಿನದು**, ಎಷ್ಟು ನೀಡಲಾಗಿದೆ ಮತ್ತು ಎಷ್ಟು ಉಳಿದಿವೆ ಎಂದು ತೋರಿಸುತ್ತದೆ. ಪ್ರತಿ ವರ್ಷ ಮತ್ತೆ ಆರಂಭವಾಗುವ ಸರಣಿಗಳು ಪ್ರಸ್ತುತ ಹಣಕಾಸು ವರ್ಷ ತೋರಿಸುತ್ತವೆ.
+
+## ಶಾಖೆ ಸೇರಿಸುವಾಗ
+**ಶಾಖೆ ಸೇರಿಸಿ** ಕೊನೆಯ ಹಂತದಲ್ಲಿ **ಈ ಶಾಖೆಯ ಸಂಖ್ಯೆ ಸರಣಿಗಳನ್ನು ಈಗಲೇ ರಚಿಸಿ** ಗುರುತು ಹಾಗೆಯೇ ಇರಿಸಿ. ಎಲ್ಲಾ ಸರಣಿಗಳು ಶಾಖೆಯೊಂದಿಗೆ ಅದೇ ಹಂತದಲ್ಲಿ ರಚನೆಯಾಗುತ್ತವೆ. ನಂತರ ಯಾವುದಾದರೂ ಇಲ್ಲದಿದ್ದರೆ ಪುಟ ಅವುಗಳನ್ನು **ಇಲ್ಲದವನ್ನು ರಚಿಸಿ** ಜೊತೆ ತೋರಿಸುತ್ತದೆ, ಮತ್ತು ಶಾಖೆಯ ಸಿದ್ಧತಾ ಪಟ್ಟಿಯಲ್ಲೂ ಕಾಣುತ್ತವೆ.
+
+## ಮಾದರಿ ಬದಲಿಸುವುದು
+1. ಕಾರ್ಡ್‌ನ ಪೆನ್ಸಿಲ್ ಒತ್ತಿ.
+2. **ಪೂರ್ವಪ್ರತ್ಯಯ** (ಅಕ್ಷರ ಮತ್ತು ಅಂಕಿ), **ವಿಭಾಜಕ**, **ಸಂಖ್ಯೆಯಲ್ಲಿ ಅಂಕಿಗಳು**, **ಮುಂದಿನ ಸಂಖ್ಯೆ** ಅಥವಾ **ಶ್ರೇಣಿಯ ಕೊನೆಯ ಸಂಖ್ಯೆ** ಬದಲಿಸಿ.
+3. **ಶಾಖೆ ಕೋಡ್ ತೋರಿಸಿ**, **ಹಣಕಾಸು ವರ್ಷ ತೋರಿಸಿ** ಮತ್ತು **ಪ್ರತಿ ಹಣಕಾಸು ವರ್ಷ ಮೊದಲ ಸಂಖ್ಯೆಯಿಂದ ಮತ್ತೆ ಆರಂಭಿಸಿ** ಗುರುತು ಹಾಕಿ ಅಥವಾ ತೆಗೆಯಿರಿ.
+4. ಮೇಲಿನ **ಮುಂದಿನ ಸಂಖ್ಯೆ ಹೀಗಿರುತ್ತದೆ** ನೋಡಿ, ನಂತರ **ಬದಲಾವಣೆ ಉಳಿಸಿ** ಒತ್ತಿ.
+
+ಈಗಾಗಲೇ ನೀಡಿದ ಸಂಖ್ಯೆಗಳು ಎಂದಿಗೂ ಬದಲಾಗುವುದಿಲ್ಲ. ಮುಂದಿನ ಸಂಖ್ಯೆ ಏರಬಹುದು ಮಾತ್ರ. ಶಾಖೆ ಕೋಡ್ ಮರೆಮಾಡಿದರೆ, ಅದೇ ರೀತಿಗೆ ಬೇರೆ ಶಾಖೆ ಬಳಸುವ ಪೂರ್ವಪ್ರತ್ಯಯ ಬಳಸಬಾರದು.
+
+## ಉದಾಹರಣೆ
+ಕಿತ್ತೂರು ಫೋರ್ಟ್ ಶಾಖೆಯ (ಕೋಡ್ ಭಾಗ 003) ಮೀನಾ ಉಳಿತಾಯ ಖಾತೆಗಳು **FSB/003/00001** ರೀತಿ ಇರಬೇಕೆಂದು ಬಯಸುತ್ತಾರೆ. ಅವರು **ಖಾತೆ: ಉಳಿತಾಯ** ಸಂಪಾದಿಸಿ, ಪೂರ್ವಪ್ರತ್ಯಯ FSB, ವಿಭಾಜಕ / ಮತ್ತು ಅಂಕಿಗಳು 5 ಮಾಡುತ್ತಾರೆ. ಮುನ್ನೋಟ FSB/003/00001 ತೋರಿಸುತ್ತದೆ; ಅವರು ಉಳಿಸುತ್ತಾರೆ. ಫೋರ್ಟ್‌ನಲ್ಲಿ ತೆರೆಯುವ ಮುಂದಿನ ಉಳಿತಾಯ ಖಾತೆಗೆ ಆ ಸಂಖ್ಯೆ ಸಿಗುತ್ತದೆ; ಹಳೆಯ ಖಾತೆಗಳ ಸಂಖ್ಯೆ ಹಾಗೆಯೇ ಇರುತ್ತದೆ.`,
+      hi: `## यह क्या है
+हर ग्राहक, खाते, ऋण और खाता-बही प्रविष्टि को एक संख्या मिलती है। **हर शाखा की अपनी संख्या श्रृंखलाएँ होती हैं**, इसलिए दो शाखाएँ कभी एक ही संख्या नहीं देतीं। संख्या के भाग विभाजक से जुड़ते हैं: **उपसर्ग – शाखा कोड – वर्ष – क्रम संख्या**, जैसे **CUS-003-000001** (ग्राहक) या **JV-003-2026-000001** (खाता-बही प्रविष्टि, वित्तीय वर्ष 2026-27)।
+
+## कौन करता है
+- **शाखा प्रबंधक**: अपनी शाखा की श्रृंखलाएँ देखते और बदलते हैं।
+- **मुख्य कार्यालय**: कोई भी शाखा, या अपनी श्रृंखलाओं के लिए **मुख्य कार्यालय** चुनता है (शाखा कोड, और मुख्य कार्यालय में की गई प्रविष्टियों की संख्याएँ)।
+- **अन्य कर्मचारी**: भूमिका अनुमति दे तो केवल देख सकते हैं।
+
+## कार्ड
+मेनू में **संख्या श्रेणियाँ** खोलें (मुख्य कार्यालय: शाखा के पेज पर **संख्या श्रेणियाँ** टैब भी)। हर कार्ड **अंतिम जारी**, **अगली**, कितनी जारी हुईं और कितनी बाकी हैं, दिखाता है। हर वर्ष फिर शुरू होने वाली श्रृंखलाएँ चालू वित्तीय वर्ष दिखाती हैं।
+
+## शाखा जोड़ते समय
+**शाखा जोड़ें** के अंतिम चरण में **इस शाखा की संख्या श्रृंखलाएँ अभी बनाएँ** पर निशान रहने दें। सभी श्रृंखलाएँ शाखा के साथ उसी चरण में बन जाती हैं। बाद में कोई न हो तो पेज उसे **जो नहीं हैं, बनाएँ** के साथ दिखाता है, और शाखा की तैयारी सूची में भी दिखती है।
+
+## ढंग बदलना
+1. कार्ड की पेंसिल दबाएँ।
+2. **उपसर्ग** (अक्षर और अंक), **विभाजक**, **संख्या में अंक**, **अगली संख्या** या **श्रेणी की अंतिम संख्या** बदलें।
+3. **शाखा कोड दिखाएँ**, **वित्तीय वर्ष दिखाएँ** और **हर वित्तीय वर्ष पहली संख्या से फिर शुरू करें** पर निशान लगाएँ या हटाएँ।
+4. ऊपर **अगली संख्या ऐसी होगी** देखें, फिर **बदलाव सहेजें** दबाएँ।
+
+पहले दी गई संख्याएँ कभी नहीं बदलतीं। अगली संख्या केवल बढ़ सकती है। शाखा कोड छिपाएँ तो उसी प्रकार के लिए किसी दूसरी शाखा का उपसर्ग न लें।
+
+## उदाहरण
+कित्तूर फोर्ट शाखा (कोड भाग 003) की मीना चाहती हैं कि बचत खाते **FSB/003/00001** जैसे दिखें। वे **खाता: बचत** बदलती हैं, उपसर्ग FSB, विभाजक / और अंक 5 रखती हैं। पूर्वावलोकन FSB/003/00001 दिखाता है; वे सहेजती हैं। फोर्ट में खुलने वाले अगले बचत खाते को वह संख्या मिलती है; पुराने खातों की संख्या वैसी ही रहती है।`,
+    },
   },
   {
     slug: 'bank-profile', category: 'ADMIN', audience: 'BANK', sortOrder: 60, tags: 'bank profile logo address registration settings',
@@ -535,8 +878,8 @@ Chats stay inside your bank: other banks never see them. Platform support only s
     slug: 'logs-and-locks', category: 'SECURITY', audience: 'BANK', sortOrder: 30, tags: 'system logs audit record locks who changed',
     title: { en: 'System logs and record locks', kn: 'ಸಿಸ್ಟಂ ಲಾಗ್‌ಗಳು ಮತ್ತು ದಾಖಲೆ ಲಾಕ್‌ಗಳು', hi: 'सिस्टम लॉग और रिकॉर्ड लॉक' },
     summary: { en: 'Who did what and when, and freeing a record left open for editing.', kn: 'ಯಾರು ಏನು ಯಾವಾಗ ಮಾಡಿದರು, ಮತ್ತು ತಿದ್ದಲು ತೆರೆದಿಟ್ಟ ದಾಖಲೆಯನ್ನು ಬಿಡಿಸುವುದು.', hi: 'किसने क्या कब किया, और संपादन के लिए खुला छोड़ा रिकॉर्ड छुड़ाना।' },
-    body: `- **System Logs** records important actions: sign-ins, approvals, changes to settings. Filter by person, date or kind.
-- **Record Locks**: while someone edits a record, others cannot change it at the same time. If a lock is left behind (e.g. a closed browser), an admin can release it here.`,
+    body: `- **System Logs** records important actions: sign-ins, approvals, changes to settings. Filter by person, date or kind. A branch sees only its own logs; the bank sees its own and every branch's.
+- **Record Locks**: while someone edits a record, others cannot change it at the same time. If a lock is left behind (e.g. a closed browser), an admin can release it here at once.`,
   },
   {
     slug: 'office-server-system', category: 'ADMIN', audience: 'BANK', sortOrder: 70, tags: 'office server system updates backup licence usb',

@@ -58,7 +58,6 @@ const KINDS = ['STANDARD', 'CONTROL', 'CASH', 'SUSPENSE'] as const;
     HasPermissionDirective, LoadingSkeletonComponent, ConfirmModalComponent,
     ButtonComponent, ModalShellComponent, SearchSelectComponent, RecordCountComponent,
   ],
-  providers: [MessageService],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './gl-catalogue.component.html',
   // The component's own host element sits between <main>'s sized wrapper and
@@ -89,7 +88,8 @@ export class GlCatalogueComponent implements OnInit, OnDestroy {
   readonly bands = signal<GlCodeBands | null>(null);
 
   activeTab: 'heads' | 'groups' = 'heads';
-  showInactive = false;
+  /** '' = all, 'ACTIVE' or 'INACTIVE' (retired). Starts on All. */
+  filterStatus: '' | 'ACTIVE' | 'INACTIVE' = '';
   filterType = '';
   filterKind = '';
   search = '';
@@ -138,8 +138,7 @@ export class GlCatalogueComponent implements OnInit, OnDestroy {
       groups: this.svc.groups(true),
       heads: this.svc.heads(true),
       languages: this.languageSvc.getAll(),
-      reservedMax: this.svc.reservedMax(),
-      bands: this.svc.codeBands(),
+      reserved: this.svc.reservedInfo(),
     })
       .pipe(takeUntil(this.destroy$), finalize(() => { this.loading.set(false); this.cdr.markForCheck(); }))
       .subscribe({
@@ -147,9 +146,9 @@ export class GlCatalogueComponent implements OnInit, OnDestroy {
           this.groups.set(r.groups);
           this.heads.set(r.heads);
           this.languages.set(r.languages);
-          this.reservedMax.set(r.reservedMax);
-          this.bandValue = r.reservedMax;
-          this.bands.set(r.bands ?? null);
+          this.reservedMax.set(r.reserved.reservedMax);
+          this.bandValue = r.reserved.reservedMax;
+          this.bands.set(r.reserved.bands ?? null);
         },
         error: () => this.toastError('GL_CATALOGUE.LOAD_FAILED'),
       });
@@ -222,7 +221,7 @@ export class GlCatalogueComponent implements OnInit, OnDestroy {
   filteredHeads(): GlCatalogueHead[] {
     const q = this.search.trim().toLowerCase();
     return this.heads().filter((h) => {
-      if (!this.showInactive && !h.isActive) return false;
+      if (this.filterStatus && h.isActive !== (this.filterStatus === 'ACTIVE')) return false;
       if (this.filterType && h.groupType !== this.filterType) return false;
       if (this.filterKind && h.kind !== this.filterKind) return false;
       if (!q) return true;
@@ -236,7 +235,7 @@ export class GlCatalogueComponent implements OnInit, OnDestroy {
   filteredGroups(): GlCatalogueGroup[] {
     const q = this.search.trim().toLowerCase();
     return this.groups().filter((g) => {
-      if (!this.showInactive && !g.isActive) return false;
+      if (this.filterStatus && g.isActive !== (this.filterStatus === 'ACTIVE')) return false;
       if (this.filterType && g.type !== this.filterType) return false;
       if (!q) return true;
       return String(g.code).includes(q)
@@ -256,18 +255,26 @@ export class GlCatalogueComponent implements OnInit, OnDestroy {
     return [{ value: '', label: this.translate.instant('GL_CATALOGUE.ALL_TYPES') }, ...this.typeOptions];
   }
 
+  get statusFilterOptions(): SearchSelectOption[] {
+    return [
+      { value: '', label: this.translate.instant('GL_CATALOGUE.ALL_STATUSES') },
+      { value: 'ACTIVE', label: this.translate.instant('COMMON.STATUS.ACTIVE') },
+      { value: 'INACTIVE', label: this.translate.instant('GL_CATALOGUE.RETIRED') },
+    ];
+  }
+
   get kindFilterOptions(): SearchSelectOption[] {
     return [{ value: '', label: this.translate.instant('GL_CATALOGUE.ALL_KINDS') }, ...this.kindOptions];
   }
 
   get hasFilters(): boolean {
-    return !!this.filterType || !!this.filterKind || this.showInactive || !!this.search.trim();
+    return !!this.filterType || !!this.filterKind || !!this.filterStatus || !!this.search.trim();
   }
 
   clearFilters() {
     this.filterType = '';
     this.filterKind = '';
-    this.showInactive = false;
+    this.filterStatus = '';
     this.search = '';
     this.cdr.markForCheck();
   }
@@ -547,7 +554,7 @@ export class GlCatalogueComponent implements OnInit, OnDestroy {
   /** The server's own sentence wherever it sent one — those messages say
    *  exactly which rule was hit and what to do instead. */
   private toastApiError(e: any) {
-    const detail = e?.error?.message ?? this.translate.instant('COMMON.SOMETHING_WENT_WRONG');
+    const detail = e?.error?.message ?? this.translate.instant('COMMON.ERROR');
     this.msg.add({
       severity: 'error',
       summary: this.translate.instant('COMMON.ERROR'),

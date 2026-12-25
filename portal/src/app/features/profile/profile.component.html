@@ -95,6 +95,51 @@
               </div>
             </div>
 
+            <div class="group relative rounded-xl py-3 flex flex-col items-center gap-1.5 transition-all duration-300" data-testid="cap-isVoucherApprover"
+                 [class.bg-gradient-to-br]="user.isVoucherApprover" [class.from-sky-500]="user.isVoucherApprover" [class.to-blue-600]="user.isVoucherApprover"
+                 [class.shadow-lg]="user.isVoucherApprover"
+                 [class.bg-slate-50]="!user.isVoucherApprover" [class.dark:bg-slate-900/40]="!user.isVoucherApprover">
+              <i class="pi pi-file-check text-base transition-colors"
+                 [class.text-white]="user.isVoucherApprover" [class.text-slate-300]="!user.isVoucherApprover" [class.dark:text-slate-600]="!user.isVoucherApprover"></i>
+              <span class="text-[9px] font-bold uppercase tracking-wide transition-colors text-center px-1"
+                    [class.text-white]="user.isVoucherApprover" [class.text-slate-400]="!user.isVoucherApprover">
+                {{ 'PROFILE.CAPABILITIES.VOUCHER_APPROVER' | translate }}
+              </span>
+              <div *ngIf="user.isVoucherApprover" class="absolute -top-1.5 -right-1.5 w-4 h-4 rounded-full bg-white dark:bg-slate-800 flex items-center justify-center shadow">
+                <i class="pi pi-check text-[8px] text-blue-600"></i>
+              </div>
+            </div>
+
+            <div class="group relative rounded-xl py-3 flex flex-col items-center gap-1.5 transition-all duration-300" data-testid="cap-isAdjustmentApprover"
+                 [class.bg-gradient-to-br]="user.isAdjustmentApprover" [class.from-violet-500]="user.isAdjustmentApprover" [class.to-purple-600]="user.isAdjustmentApprover"
+                 [class.shadow-lg]="user.isAdjustmentApprover"
+                 [class.bg-slate-50]="!user.isAdjustmentApprover" [class.dark:bg-slate-900/40]="!user.isAdjustmentApprover">
+              <i class="pi pi-sliders-h text-base transition-colors"
+                 [class.text-white]="user.isAdjustmentApprover" [class.text-slate-300]="!user.isAdjustmentApprover" [class.dark:text-slate-600]="!user.isAdjustmentApprover"></i>
+              <span class="text-[9px] font-bold uppercase tracking-wide transition-colors text-center px-1"
+                    [class.text-white]="user.isAdjustmentApprover" [class.text-slate-400]="!user.isAdjustmentApprover">
+                {{ 'PROFILE.CAPABILITIES.ADJUSTMENT_APPROVER' | translate }}
+              </span>
+              <div *ngIf="user.isAdjustmentApprover" class="absolute -top-1.5 -right-1.5 w-4 h-4 rounded-full bg-white dark:bg-slate-800 flex items-center justify-center shadow">
+                <i class="pi pi-check text-[8px] text-purple-600"></i>
+              </div>
+            </div>
+
+            <div class="group relative rounded-xl py-3 flex flex-col items-center gap-1.5 transition-all duration-300" data-testid="cap-isPigmyCollector"
+                 [class.bg-gradient-to-br]="user.isPigmyCollector" [class.from-primary-500]="user.isPigmyCollector" [class.to-primary-700]="user.isPigmyCollector"
+                 [class.shadow-lg]="user.isPigmyCollector"
+                 [class.bg-slate-50]="!user.isPigmyCollector" [class.dark:bg-slate-900/40]="!user.isPigmyCollector">
+              <i class="pi pi-wallet text-base transition-colors"
+                 [class.text-white]="user.isPigmyCollector" [class.text-slate-300]="!user.isPigmyCollector" [class.dark:text-slate-600]="!user.isPigmyCollector"></i>
+              <span class="text-[9px] font-bold uppercase tracking-wide transition-colors text-center px-1"
+                    [class.text-white]="user.isPigmyCollector" [class.text-slate-400]="!user.isPigmyCollector">
+                {{ 'PROFILE.CAPABILITIES.PIGMY_COLLECTOR' | translate }}
+              </span>
+              <div *ngIf="user.isPigmyCollector" class="absolute -top-1.5 -right-1.5 w-4 h-4 rounded-full bg-white dark:bg-slate-800 flex items-center justify-center shadow">
+                <i class="pi pi-check text-[8px] text-primary-600"></i>
+              </div>
+            </div>
+
           </div>
         </div>
 
@@ -382,6 +427,10 @@
                         </span>
                         <span class="text-[9px] font-bold uppercase tracking-wider">{{ 'PROFILE.SESSIONS.ACTIVE_NOW' | translate }}</span>
                       </div>
+                      <span *ngIf="session.trusted" class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-primary-50 dark:bg-primary-900/30 text-primary-600 dark:text-primary-300 text-[9px] font-bold uppercase tracking-wider"
+                            [title]="'PROFILE.DEVICES.TRUSTED_HINT' | translate">
+                        <i class="pi pi-verified text-[9px]"></i>{{ 'PROFILE.DEVICES.TRUSTED' | translate }}
+                      </span>
                     </div>
                     <p class="text-[10px] text-slate-500 font-mono">
                       {{ session.ipAddress }} • {{ 'PROFILE.SESSIONS.LAST_ACTIVE' | translate }} {{ session.lastActive | date:'short' }}
@@ -411,6 +460,32 @@
                 <span class="text-xs text-slate-400">{{ 'COMMON.MISC.LOADING' | translate }}</span>
               </ng-container>
             </div>
+            </div>
+
+            <!-- Trusted devices: sign in without approval and stay signed in
+                 until signed out. Removing one signs it out and it must be
+                 approved again next time. -->
+            <div class="pt-4 mt-2 border-t border-slate-100 dark:border-slate-700" data-testid="trusted-devices">
+              <h3 class="section-title">{{ 'PROFILE.DEVICES.TITLE' | translate }}</h3>
+              <p class="text-[11px] text-slate-500 mb-3">{{ 'PROFILE.DEVICES.SUB_TITLE' | translate }}</p>
+              <div class="grid gap-2">
+                <div *ngFor="let d of devices; trackBy: trackByDeviceId" class="p-3 rounded-xl border border-slate-100 dark:border-slate-700 flex items-center justify-between gap-3" data-testid="trusted-device-row">
+                  <div class="flex items-center gap-3 min-w-0">
+                    <div class="h-9 w-9 rounded-xl bg-primary-50 dark:bg-primary-900/30 flex items-center justify-center text-primary-600 shrink-0">
+                      <i class="pi pi-verified text-sm"></i>
+                    </div>
+                    <div class="min-w-0">
+                      <p class="font-bold text-sm dark:text-white truncate">{{ d.label }}
+                        <span *ngIf="d.isCurrent" class="ml-1 text-[9px] font-bold uppercase tracking-wider text-green-600">{{ 'PROFILE.DEVICES.THIS_DEVICE' | translate }}</span>
+                      </p>
+                      <p class="text-[10px] text-slate-500">{{ 'PROFILE.DEVICES.ADDED' | translate }} {{ d.createdAt | date:'mediumDate' }} • {{ 'PROFILE.SESSIONS.LAST_ACTIVE' | translate }} {{ (d.lastUsedAt || d.createdAt) | date:'short' }}</p>
+                    </div>
+                  </div>
+                  <app-button *ngIf="!d.isCurrent" [label]="'PROFILE.DEVICES.REMOVE' | translate" icon="pi-times" variant="danger-light" size="sm"
+                              [disabled]="devicesLoading" (onClick)="onRemoveDevice(d)"></app-button>
+                </div>
+                <p *ngIf="!devices.length && !devicesLoading" class="text-xs text-slate-400 py-3 text-center">{{ 'PROFILE.DEVICES.NONE' | translate }}</p>
+              </div>
             </div>
           </div>
 

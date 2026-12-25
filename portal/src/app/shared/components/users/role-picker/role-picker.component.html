@@ -1,0 +1,68 @@
+<div class="relative w-full" data-testid="role-picker">
+  <!-- Same look as every search box: icon, text, clear. Shows the chosen role; type to search. -->
+  <div #box class="input-icon-wrap">
+    <i class="pi" [ngClass]="loading ? 'pi-spin pi-spinner text-slate-400' : selected ? 'pi-check-circle text-emerald-500' : 'pi-search'"></i>
+    <input #input type="text" [(ngModel)]="query" (ngModelChange)="onType()" (focus)="openList(); input.select()" (click)="openList()"
+           (keydown)="onKey($event)" [placeholder]="'USER_ROLES.SEARCH' | translate" [disabled]="loading"
+           autocomplete="off" role="combobox" [attr.aria-expanded]="open" data-testid="role-picker-search"
+           [style.padding-right.rem]="selected ? 2.2 : null"
+           [class.border-emerald-400]="!!selected && !invalid" [class.bg-emerald-50]="!!selected" [class.dark:bg-emerald-900/20]="!!selected"
+           [class.border-red-400]="invalid" />
+    <button *ngIf="selected && !loading" type="button" (mousedown)="$event.preventDefault()" (click)="clear($event)"
+            [attr.aria-label]="'USER_ROLES.CLEAR' | translate"
+            class="absolute right-2.5 top-1/2 -translate-y-1/2 w-6 h-6 rounded-full flex items-center justify-center text-red-400 hover:text-red-600 hover:bg-red-50 dark:hover:bg-red-900/20">
+      <i class="pi pi-times-circle text-sm"></i>
+    </button>
+  </div>
+  <!-- One line about the chosen role -->
+  <p *ngIf="selected" class="mt-1 flex items-center gap-1.5 text-[11px] text-slate-500 dark:text-slate-400 flex-wrap" data-testid="role-picker-value">
+    <span class="font-semibold text-slate-700 dark:text-slate-200">{{ selected.role.name }}</span>
+    <span class="text-[9px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded"
+          [ngClass]="selected.role.isSystemRole ? 'bg-violet-100 text-violet-700 dark:bg-violet-900/30 dark:text-violet-300' : 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-300'">
+      {{ (selected.role.isSystemRole ? 'ROLES_MODULE.FILTERS.SCOPE_SYSTEM' : 'ROLES_MODULE.FILTERS.SCOPE_CUSTOM') | translate }}
+    </span>
+    <span *ngIf="selected.level" class="inline-flex items-center gap-1"><i class="pi pi-sitemap text-[9px]"></i>{{ 'USER_ROLES.LEVEL.' + selected.level | translate }}</span>
+    <span class="inline-flex items-center gap-1"><i class="pi pi-shield text-[9px]"></i>{{ 'USER_ROLES.PERMS' | translate: { count: selected.permissions } }}</span>
+  </p>
+
+  <!-- Moved to <body> once (ngAfterViewInit) and placed with fixed coordinates, so a
+       window's scroll box or open animation can never clip or shift it. [hidden], not
+       *ngIf, so the moved node stays the same one. -->
+  <div #panelEl [hidden]="!open" data-testid="role-picker-list" role="listbox"
+       class="fixed z-[1300] rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 shadow-xl overflow-hidden"
+       [style.top.px]="panel.up ? null : panel.top" [style.bottom.px]="panel.up ? (innerHeight - panel.top) : null"
+       [style.left.px]="panel.left" [style.width.px]="panel.width">
+    <div class="max-h-[300px] overflow-y-auto py-1">
+      <button *ngFor="let row of rows; let i = index; trackBy: trackById" type="button" role="option"
+              [attr.aria-selected]="value === row.role.id" [attr.aria-disabled]="!row.ok"
+              [attr.data-role]="row.role.role" [attr.data-ok]="row.ok"
+              (mousedown)="$event.preventDefault()" (click)="pick(row)" (mouseenter)="row.ok && (active = i)"
+              class="w-full text-left px-3 py-2 flex items-start gap-2.5 transition-colors"
+              [ngClass]="!row.ok ? 'opacity-60 cursor-not-allowed' : i === active ? 'bg-primary-50 dark:bg-primary-900/20 cursor-pointer' : 'hover:bg-slate-50 dark:hover:bg-slate-800 cursor-pointer'">
+        <i class="pi text-xs mt-1 shrink-0" [ngClass]="!row.ok ? 'pi-lock text-slate-400' : value === row.role.id ? 'pi-check text-primary-600' : 'pi-shield text-slate-300'"></i>
+        <span class="flex-1 min-w-0">
+          <span class="flex items-center gap-1.5 flex-wrap">
+            <span class="text-sm font-semibold text-slate-900 dark:text-white truncate">{{ row.role.name }}</span>
+            <span class="text-[9px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded"
+                  [ngClass]="row.role.isSystemRole ? 'bg-violet-100 text-violet-700 dark:bg-violet-900/30 dark:text-violet-300' : 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-300'">
+              {{ (row.role.isSystemRole ? 'ROLES_MODULE.FILTERS.SCOPE_SYSTEM' : 'ROLES_MODULE.FILTERS.SCOPE_CUSTOM') | translate }}
+            </span>
+          </span>
+          <span class="flex items-center gap-2 mt-0.5 text-[11px] text-slate-500 dark:text-slate-400 flex-wrap">
+            <span *ngIf="row.level" class="inline-flex items-center gap-1"><i class="pi pi-sitemap text-[9px]"></i>{{ 'USER_ROLES.LEVEL.' + row.level | translate }}</span>
+            <span class="inline-flex items-center gap-1"><i class="pi pi-shield text-[9px]"></i>{{ 'USER_ROLES.PERMS' | translate: { count: row.permissions } }}</span>
+          </span>
+          <span *ngIf="row.reason" class="block mt-0.5 text-[11px] font-medium text-amber-600 dark:text-amber-400" data-testid="role-block-reason">
+            {{ 'USER_ROLES.BLOCK.' + row.reason | translate }}
+          </span>
+        </span>
+      </button>
+      <div *ngIf="rows.length === 0" class="py-6 text-center text-xs text-slate-400">
+        <i class="pi pi-shield text-xl block mb-1"></i>{{ 'USER_ROLES.NONE' | translate }}
+      </div>
+    </div>
+    <div *ngIf="moreCount > 0" class="px-3 py-1.5 text-[11px] text-slate-400 border-t border-slate-100 dark:border-slate-800" data-testid="role-picker-more">
+      {{ 'USER_ROLES.MORE' | translate: { count: moreCount } }}
+    </div>
+  </div>
+</div>

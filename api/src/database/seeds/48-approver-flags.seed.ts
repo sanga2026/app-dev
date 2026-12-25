@@ -39,6 +39,15 @@ export async function seedApproverFlags() {
   };
   const v = await fill('isVoucherApprover', 'approveVoucher');
   const a = await fill('isAdjustmentApprover', 'approveAdjustment');
+  // Pigmy collector: on for staff already named as an agent on a pigmy
+  // account, off for everyone else. Only fills users never decided (NULL).
+  const pc = await q(`
+    UPDATE users u SET "isPigmyCollector" = EXISTS (
+      SELECT 1 FROM accounts a WHERE a."agentUserId" = u.id AND a.deleted_at IS NULL)
+    WHERE u."isPigmyCollector" IS NULL
+    RETURNING u."isPigmyCollector" AS on`);
+  const pcList = Array.isArray(pc?.[0]) ? pc[0] : pc;
+  console.log(`   Pigmy collector flag: ${(pcList ?? []).length} filled (${(pcList ?? []).filter((x: any) => x.on).length} on).`);
   console.log(`   Approver flags: voucher ${v.filled} filled (${v.on} on), adjustment ${a.filled} filled (${a.on} on).`);
 
   const repo = AppDataSource.getRepository(SystemMessageEntity);
