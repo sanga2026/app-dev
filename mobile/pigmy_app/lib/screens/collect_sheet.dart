@@ -134,7 +134,7 @@ class _CollectFlowState extends State<_CollectFlow> {
         const SizedBox(width: 12),
         Expanded(
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text('${m['customerName'] ?? ''}', maxLines: 1, overflow: TextOverflow.ellipsis, style: Txt.title.copyWith(fontSize: 16, fontWeight: FontWeight.w800)),
+            Text('${m['customerName'] ?? ''}', maxLines: 1, overflow: TextOverflow.ellipsis, style: Txt.title.copyWith(fontSize: 16, fontWeight: FontWeight.w600)),
             Text('${m['accountNumber'] ?? ''}${m['balance'] != null ? ' · ${t('members.balance', {'amount': money(m['balance'])})}' : ''}', style: Txt.sub),
           ]),
         ),
@@ -159,7 +159,7 @@ class _CollectFlowState extends State<_CollectFlow> {
         const SizedBox(width: 10),
         Expanded(
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text(t('collect.other_agent_title', {'name': name}), style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 13, color: Color(0xFF7A4A00))),
+            Text(t('collect.other_agent_title', {'name': name}), style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13, color: Color(0xFF7A4A00))),
             const SizedBox(height: 2),
             Text(t('collect.other_agent_body', {'name': name}), style: const TextStyle(fontSize: 12, height: 1.35, color: Color(0xFF8A5A10))),
           ]),
@@ -199,7 +199,7 @@ class _CollectFlowState extends State<_CollectFlow> {
             child: Column(children: [
               Text(t('collect.amount').toUpperCase(), style: Txt.section.copyWith(color: Pal.brand)),
               Row(mainAxisAlignment: MainAxisAlignment.center, crossAxisAlignment: CrossAxisAlignment.center, children: [
-                Text('₹', style: TextStyle(fontSize: sc.s(TypeScale.hero), fontWeight: FontWeight.w800, color: Pal.brand)),
+                Text('₹', style: TextStyle(fontSize: sc.s(TypeScale.hero), fontWeight: FontWeight.w600, color: Pal.brand)),
                 const SizedBox(width: 6),
                 Flexible(
                   child: IntrinsicWidth(
@@ -213,7 +213,7 @@ class _CollectFlowState extends State<_CollectFlow> {
                     inputFormatters: [FilteringTextInputFormatter.allow(RegExp(r'^\d{0,7}(\.\d{0,2})?'))],
                     onChanged: (_) => setState(() => _error = null),
                     onSubmitted: (_) => _toConfirm(),
-                    style: TextStyle(fontSize: sc.s(TypeScale.hero + 8), fontWeight: FontWeight.w800, color: Pal.ink, letterSpacing: -0.5),
+                    style: TextStyle(fontSize: sc.s(TypeScale.hero + 8), fontWeight: FontWeight.w600, color: Pal.ink, letterSpacing: -0.5),
                     decoration: InputDecoration(
                       filled: false,
                       border: InputBorder.none,
@@ -222,7 +222,7 @@ class _CollectFlowState extends State<_CollectFlow> {
                       isDense: true,
                       contentPadding: const EdgeInsets.symmetric(vertical: 6),
                       hintText: '0',
-                      hintStyle: TextStyle(fontSize: sc.s(TypeScale.hero + 8), fontWeight: FontWeight.w800, color: Pal.ink3.withValues(alpha: 0.5)),
+                      hintStyle: TextStyle(fontSize: sc.s(TypeScale.hero + 8), fontWeight: FontWeight.w600, color: Pal.ink3.withValues(alpha: 0.5)),
                     ),
                   ),
                     ),
@@ -333,7 +333,7 @@ class _CollectFlowState extends State<_CollectFlow> {
           ),
           const SizedBox(height: 12),
           Text(r['duplicate'] == true ? t('receipt.duplicate') : t('receipt.success'), textAlign: TextAlign.center, style: Txt.heading),
-          Text(moneyExact(r['amount']), textAlign: TextAlign.center, style: TextStyle(fontSize: sc.s(TypeScale.hero), fontWeight: FontWeight.w800, color: Pal.good))
+          Text(moneyExact(r['amount']), textAlign: TextAlign.center, style: TextStyle(fontSize: sc.s(TypeScale.hero), fontWeight: FontWeight.w600, color: Pal.good))
               .animate().fadeIn(delay: 150.ms).slideY(begin: 0.2),
           const SizedBox(height: 14),
           Container(
@@ -377,7 +377,7 @@ class _CollectFlowState extends State<_CollectFlow> {
           ),
           const SizedBox(height: 12),
           Text(t('receipt.saved_offline'), textAlign: TextAlign.center, style: Txt.heading),
-          Text(moneyExact(_value), textAlign: TextAlign.center, style: TextStyle(fontSize: sc.s(TypeScale.hero), fontWeight: FontWeight.w800, color: Pal.warn)),
+          Text(moneyExact(_value), textAlign: TextAlign.center, style: TextStyle(fontSize: sc.s(TypeScale.hero), fontWeight: FontWeight.w600, color: Pal.warn)),
           const SizedBox(height: 8),
           Text(t('receipt.saved_offline_body'), textAlign: TextAlign.center, style: Txt.body),
           const SizedBox(height: 18),

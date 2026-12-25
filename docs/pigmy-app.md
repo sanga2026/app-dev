@@ -1,5 +1,8 @@
 # Pigmy Collect app (2026-12-24)
 
+Overview of all the apps (web and this one): `docs/apps-overview.md`.
+The look and speed rules in the 25 Dec section below replace the older look described further up.
+
 Branch agents collect daily pigmy deposits at the member's door with a phone
 app (Android, iPhone, and a web build), instead of a pigmy machine.
 
@@ -272,3 +275,57 @@ Sunita's customer labelled and warned, the offline ₹10 sent once); Home cards
 - Customers header: the count label next to the title is gone (all filters).
 - App version shown on Profile is **1.0.0**, the same as `pubspec.yaml` (`appVersion` in `profile_screen.dart` must match it).
 - Sign-in password eye matches the web app: crossed eye while hidden, open eye when shown.
+
+## Round of 25 Dec 2026: dark blue top, white sheet; speed with big data
+
+**Look (the user's pick "Dark blue top, white sheet").** Every screen uses `lib/ui/frame.dart`:
+- `BlueScrollPage` (Home, Collections, customer page, Profile) and `BlueFixedPage` (Customers,
+  View collections, a customer's transactions, Waiting, Receipt): a deep blue gradient top with
+  the title, search and the big white figure, and a white sheet with 28 px rounded corners that
+  slides up over it.
+- `QuickActions`: round tinted icons that bounce when pressed, with a red count badge.
+- Rows with round tinted icons (`KvRow`), solid blue chosen chips and days, a soft blue pill on the tab bar.
+- Sign-in page: blue top with the logo, the form on the white sheet.
+
+**No duplicate options.**
+- Home: quick actions are **Collect**, **Sync** (count of collections waiting on the phone; opens
+  Waiting) and **Help** (`screens/help_sheet.dart`, four steps). Customers and Collections are not repeated, they are tabs.
+- Customer page: **Transactions** and **Call**. Collect stays as the button at the bottom; the
+  "View all transactions" card and the extra call button are gone.
+- Collections: **View collections** without a sub text.
+- Profile: the Waiting and How-it-works rows moved to Home (Sync, Help).
+
+**Speed fixes.**
+- The Live dot no longer pulses: an endless animation kept the phone drawing frames on every tab.
+- Hidden tabs run in `TickerMode(enabled: false)`, so they stop their animations.
+- The rounded top of list pages is drawn by a decoration instead of clipping the list.
+- In View collections and a customer's transactions every row is its own list item (it used to be one
+  Column per day, so a busy day was laid out in full whenever a page arrived).
+- Only the first 10 rows fade in; the blue top's rings settle once and stop.
+
+**Checks (test bank "QA Deploy Bank 8Y7Q", Alpha branch).**
+- Data made by `scratchpad/reg/m70-pigmy-bigdata.mjs`: 4 collectors (qa-pg1..4-8y7q@kittur-reg.test),
+  400 Pigmy customers and 799 collections, ₹84,000 held; 0 refused. Left in place for testing.
+- Server, median of 3 calls: summary 165 ms, customers page 379 ms, To visit 392 ms, collections
+  66 ms, search 67 ms, agents 29 ms.
+- App speed (`scratchpad/reg/s122-app-speed.mjs`, 360×780, normal speed):
+
+| Step | Time / result |
+|---|---|
+| Sign in to Home | 1.9 s, 3 calls to the server |
+| Customers tab | 0.9 s, pages of 10, none asked twice |
+| Search | 0.7 s, 1 call per word |
+| Customer page | 0.8 s |
+| Customer's transactions | 0.3 s, 60 frames a second |
+| Collections tab | 0.3 s |
+| Home scroll | 60 frames a second |
+| Idle 20 s | 0 calls |
+| Memory | 32 MB, no script errors |
+
+- Still open: scrolling Customers and View collections dips to about 47 frames a second while
+  the next 10 rows load. A 4× slower CPU test is poor (2–28 frames a second), but headless Chrome
+  draws without a graphics chip, so it overstates a real phone; check on a cheap Android phone.
+- Regression: tour at 320, 360 and 412 wide 7/7 each; full flow 24/24; Home cards 8/8; offline 28/28;
+  server tests Pigmy filters 11/11, agent rules 10/10, collector 14/14, 30-at-once load 13/14
+  (all money and ledger checks pass; only the 95% collect time, 3.07 s against 3 s, missed).
+

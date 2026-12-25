@@ -3,6 +3,7 @@
 // it is shown again, and reloads on live updates only while on screen.
 
 import 'package:flutter/material.dart';
+import '../ui/theme.dart';
 import '../core/api.dart';
 import '../core/i18n.dart';
 import '../core/live.dart';
@@ -131,13 +132,16 @@ class _ShellState extends State<Shell> {
             // the tabs keep their state when the strip comes and goes.
             body: ValueListenableBuilder<bool>(
               valueListenable: Api.instance.reachable,
-              child: IndexedStack(index: _tab, children: [for (var i = 0; i < 4; i++) _page(i)]),
+              child: IndexedStack(index: _tab, children: [for (var i = 0; i < 4; i++) TickerMode(enabled: i == _tab, child: _page(i))]),
               builder: (ctx, on, pages) => Column(children: [
                 Padding(padding: EdgeInsets.only(top: on ? 0 : MediaQuery.of(ctx).viewPadding.top), child: const OfflineStrip()),
                 Expanded(child: MediaQuery.removePadding(context: ctx, removeTop: !on, child: pages!)),
               ]),
             ),
-            bottomNavigationBar: NavigationBar(
+            // A hairline above the bar instead of a shadow.
+            bottomNavigationBar: DecoratedBox(
+              decoration: BoxDecoration(border: Border(top: BorderSide(color: Pal.line))),
+              child: NavigationBar(
               selectedIndex: _tab,
               onDestinationSelected: _go,
               height: 66,
@@ -147,6 +151,7 @@ class _ShellState extends State<Shell> {
                 NavigationDestination(icon: const Icon(Icons.receipt_long_outlined), selectedIcon: const Icon(Icons.receipt_long_rounded), label: t('nav.collections')),
                 NavigationDestination(icon: const Icon(Icons.person_outline_rounded), selectedIcon: const Icon(Icons.person_rounded), label: t('nav.profile')),
               ],
+              ),
             ),
           ),
         ),

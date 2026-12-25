@@ -10,6 +10,8 @@ import 'package:flutter_animate/flutter_animate.dart';
 import '../core/api.dart';
 import '../core/i18n.dart';
 import '../core/money.dart';
+import '../core/queue.dart';
+import '../ui/frame.dart';
 import '../ui/responsive.dart';
 import '../ui/theme.dart';
 import '../ui/widgets.dart';
@@ -18,6 +20,8 @@ import 'member_screen.dart';
 import 'collections_list_screen.dart';
 import 'members_screen.dart';
 import 'shell.dart';
+import 'help_sheet.dart';
+import 'waiting_screen.dart';
 
 class HomeScreen extends StatefulWidget {
   final TabArgs args;
@@ -126,46 +130,92 @@ class _HomeScreenState extends State<HomeScreen> with LiveTab {
     final staff = Api.instance.staff!;
     final sc = Screen.of(context);
     final d = _data;
+    final me = Map<String, dynamic>.from(d?['me'] ?? {});
+    final br = Map<String, dynamic>.from(d?['branch'] ?? {});
+    final mine = (br['myAccounts'] ?? 0) as int;
+    final myPending = (me['pending'] ?? 0) as int;
+    final visited = (mine - myPending).clamp(0, mine);
     return Scaffold(
-      body: SafeArea(
-        bottom: false,
-        child: RefreshIndicator(
-          onRefresh: reload,
-          child: ListView(physics: const AlwaysScrollableScrollPhysics(), padding: sc.page(top: 14), children: [
-            // Greeting + round avatar → Profile
-            Row(children: [
-              Expanded(
-                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  Text(t(_greetingKey()), style: Txt.sub.copyWith(fontSize: 13, fontWeight: FontWeight.w600)),
-                  Text(staff.firstName.isEmpty ? staff.name : staff.firstName,
-                      maxLines: 1, overflow: TextOverflow.ellipsis, style: Txt.page.copyWith(fontSize: sc.s(TypeScale.page))),
-                  const SizedBox(height: 2),
-                  Row(children: [
-                    Flexible(
-                      child: Text('${d?['branchName'] ?? ''}${d?['branchName'] != null ? ' · ' : ''}${dayText(DateTime.now())}',
-                          maxLines: 1, overflow: TextOverflow.ellipsis, style: Txt.sub),
-                    ),
-                    const SizedBox(width: 8),
-                    const LiveDot(),
-                  ]),
-                ]),
-              ),
-              const SizedBox(width: 10),
-              Avatar(staff.name, size: sc.s(48), onTap: () => widget.args.goTo(3)),
-            ]).animate().fadeIn(duration: 300.ms),
-            const SizedBox(height: 16),
-            SearchPill(controller: _q, onChanged: _onType, hint: t('home.search')),
-            _suggestions(),
-            const SizedBox(height: 14),
-            const PendingBanner(),
-            if (d == null && _error != null)
-              ErrorBox(_error!, onRetry: reload)
-            else if (d == null)
-              _skeleton()
-            else
-              ..._body(d, sc),
+      body: BlueScrollPage(
+        onRefresh: reload,
+        header: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          // Greeting on the left; the round profile circle on the right → Profile.
+          Row(children: [
+            Expanded(
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text(t(_greetingKey()), style: Txt.sub.copyWith(color: OnBlue.soft)),
+                const SizedBox(height: 2),
+                Text(staff.firstName.isEmpty ? staff.name : staff.firstName,
+                    maxLines: 1, overflow: TextOverflow.ellipsis, style: Txt.page.copyWith(color: Colors.white, fontSize: sc.s(TypeScale.page))),
+              ]),
+            ),
+            const SizedBox(width: 10),
+            _ProfileCircle(name: staff.name, size: sc.s(46), onTap: () => widget.args.goTo(3)),
+          ]).animate().fadeIn(duration: 300.ms),
+          const SizedBox(height: 6),
+          Row(children: [
+            Flexible(
+              child: Text('${d?['branchName'] ?? ''}${d?['branchName'] != null ? ' · ' : ''}${dayText(DateTime.now())}',
+                  maxLines: 1, overflow: TextOverflow.ellipsis, style: Txt.sub.copyWith(color: OnBlue.soft)),
+            ),
+            const SizedBox(width: 8),
+            const LiveDot(onBlue: true),
           ]),
-        ),
+          const SizedBox(height: 16),
+          SearchPill(controller: _q, onChanged: _onType, hint: t('home.search')),
+          _suggestions(),
+          const SizedBox(height: 22),
+          // What I collected today, big and white; the bar fills to how many
+          // of my customers I have visited.
+          if (d == null && _error == null)
+            const Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Skeleton(height: 12, width: 140, radius: 6, onBlue: true),
+              SizedBox(height: 12),
+              Skeleton(height: 38, width: 180, radius: 10, onBlue: true),
+            ])
+          else if (d != null) ...[
+            BlueFigure(
+              label: t('home.today'),
+              figure: CountUpMoney(numOf(me['amount']), style: Txt.hero.copyWith(fontSize: sc.s(TypeScale.hero + 8), color: Colors.white, fontWeight: FontWeight.w700)),
+              under: Semantics(
+                button: true,
+                label: '${t('nav.collections')} ${t('home.receipts', {'n': me['count'] ?? 0})}',
+                child: InkWell(
+                  onTap: () => _openList(who: 'mine'),
+                  child: Row(mainAxisSize: MainAxisSize.min, children: [
+                    Text(t('home.receipts', {'n': me['count'] ?? 0}), style: Txt.sub.copyWith(color: OnBlue.soft)),
+                    const Icon(Icons.chevron_right_rounded, size: 18, color: OnBlue.soft),
+                  ]),
+                ),
+              ),
+            ),
+            if (mine > 0) ...[
+              const SizedBox(height: 16),
+              Semantics(
+                button: true,
+                label: '${t('nav.members')} $visited / $mine',
+                child: InkWell(
+                  onTap: () => _openMembers('MINE'),
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    BlueBar(mine == 0 ? 0 : visited / mine),
+                    const SizedBox(height: 6),
+                    Text(myPending > 0 ? t('home.visited_left', {'n': visited, 'm': mine, 'left': myPending}) : t('home.visited', {'n': visited, 'm': mine}),
+                        style: Txt.meta.copyWith(color: OnBlue.soft)),
+                  ]),
+                ),
+              ),
+            ],
+          ],
+        ]),
+        children: [
+          const PendingBanner(),
+          if (d == null && _error != null)
+            ErrorBox(_error!, onRetry: reload)
+          else if (d == null)
+            _skeleton()
+          else
+            ..._body(d, sc),
+        ],
       ),
     );
   }
@@ -207,12 +257,13 @@ class _HomeScreenState extends State<HomeScreen> with LiveTab {
               ),
       );
 
-  Widget _skeleton() => Column(children: [
-        const Skeleton(height: 170, radius: 26),
-        const SizedBox(height: 12),
-        Row(children: const [Expanded(child: Skeleton(height: 110, radius: 20)), SizedBox(width: 10), Expanded(child: Skeleton(height: 110, radius: 20))]),
-        const SizedBox(height: 12),
-        const Skeleton(height: 170, radius: 20),
+  Widget _skeleton() => Column(children: const [
+        SizedBox(height: 16),
+        Skeleton(height: 80, radius: 18),
+        SizedBox(height: 28),
+        Skeleton(height: 12, width: 120),
+        SizedBox(height: 12),
+        Skeleton(height: 200, radius: 18),
       ]);
 
   List<Widget> _body(Map<String, dynamic> d, Screen sc) {
@@ -220,114 +271,115 @@ class _HomeScreenState extends State<HomeScreen> with LiveTab {
     final br = Map<String, dynamic>.from(d['branch'] ?? {});
     final last7 = ((d['last7'] as List?) ?? []).map((e) => Map<String, dynamic>.from(e)).toList();
     final agents = ((d['agents'] as List?) ?? []).map((e) => Map<String, dynamic>.from(e)).toList();
-    final mine = (br['myAccounts'] ?? 0) as int;
     final myPending = (me['pending'] ?? 0) as int;
-    final visited = (mine - myPending).clamp(0, mine);
     return [
-      // Today hero
-      Container(
-        padding: EdgeInsets.all(sc.s(20)),
-        decoration: BoxDecoration(
-          gradient: const LinearGradient(colors: [Color(0xFF2952FF), Color(0xFF1B36A8)], begin: Alignment.topLeft, end: Alignment.bottomRight),
-          borderRadius: BorderRadius.circular(26),
-          boxShadow: [BoxShadow(color: Pal.brand.withValues(alpha: 0.28), blurRadius: 26, offset: const Offset(0, 12))],
-        ),
-        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Expanded(
-              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text(t('home.today'), style: const TextStyle(color: Colors.white70, fontWeight: FontWeight.w700, fontSize: 13)),
-                const SizedBox(height: 6),
-                CountUpMoney(numOf(me['amount']), style: TextStyle(color: Colors.white, fontSize: sc.s(TypeScale.hero + 6), fontWeight: FontWeight.w800, letterSpacing: -0.5)),
-                Text(t('home.receipts', {'n': me['count'] ?? 0}), style: const TextStyle(color: Colors.white70, fontSize: 13)),
-                if (mine > 0)
-                  InkWell(
-                    onTap: () => _openMembers('MINE'),
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(vertical: 4),
-                      child: Row(mainAxisSize: MainAxisSize.min, children: [
-                        Flexible(
-                          child: Text(
-                            myPending > 0 ? t('home.visited_left', {'n': visited, 'm': mine, 'left': myPending}) : t('home.visited', {'n': visited, 'm': mine}),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(color: Colors.white, fontSize: 12.5, fontWeight: FontWeight.w600),
-                          ),
-                        ),
-                        const Icon(Icons.chevron_right_rounded, color: Colors.white, size: 18),
-                      ]),
-                    ),
-                  ),
-              ]),
-            ),
-            if (mine > 0)
-              Semantics(
-                button: true,
-                label: t('home.visited', {'n': visited, 'm': mine}),
-                excludeSemantics: true,
-                child: GestureDetector(
-                  onTap: () => _openMembers('MINE'),
-                  child: ProgressRing(
-                value: mine == 0 ? 0 : visited / mine,
-                size: sc.s(72),
-                center: Padding(
-                  padding: const EdgeInsets.all(10),
-                  child: FittedBox(
-                    child: Text('$visited/$mine', style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800, fontSize: 16)),
-                  ),
-                ),
-              ),
-                ),
-              ),
-          ]),
-          const SizedBox(height: 16),
-          SizedBox(
-            width: double.infinity,
-            child: FilledButton.icon(
-              style: FilledButton.styleFrom(backgroundColor: Colors.white, foregroundColor: Pal.brand),
-              onPressed: () => _openMembers(myPending > 0 ? 'PENDING' : null),
-              icon: const Icon(Icons.add_card_rounded),
-              label: Text(myPending > 0 ? t('home.collect_pending', {'n': myPending}) : t('home.collect')),
-            ),
+      // The things done most, as round buttons.
+      QuickActions([
+        QuickAction(icon: Icons.add_rounded, label: t('qa.collect'), badge: myPending, onTap: () => _openMembers(myPending > 0 ? 'PENDING' : null)),
+        // Collections saved on this phone and not yet sent show as the badge.
+        ValueListenableBuilder<List<PendingCollection>>(
+          valueListenable: OfflineQueue.instance.items,
+          builder: (_, list, __) => QuickAction(
+            icon: Icons.cloud_sync_rounded,
+            label: t('qa.sync'),
+            tint: const Color(0xFFE68A00),
+            badge: list.length,
+            onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const WaitingScreen())),
           ),
-        ]),
-      ).animate().fadeIn(duration: 350.ms).slideY(begin: 0.06),
-      const SizedBox(height: 12),
-      TileRows(
-        columns: sc.tiles,
-        children: [
-          // All four cards count everyone; the blue card above is the agent's own.
-          StatTile(icon: Icons.account_balance_rounded, tint: const Color(0xFF0E9F6E), label: t('home.branch_today'), value: money(br['amount']),
-              note: t('home.receipts', {'n': br['count'] ?? 0}), onTap: () => _openList(who: 'all')),
-          StatTile(icon: Icons.pending_actions_rounded, tint: Pal.warn, label: t('home.pending_today'), value: '${br['pending'] ?? 0}',
+        ),
+        QuickAction(icon: Icons.help_outline_rounded, label: t('qa.help'), tint: const Color(0xFF7B5CF5), onTap: () => showHelpSheet(context)),
+      ]),
+
+      // The branch today, in the order staff asked for: today, still to
+      // visit, this month, money held. Every row opens its list.
+      SectionTitle(t('home.branch_today').toUpperCase()),
+      SoftCard(
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+        child: Column(children: [
+          KvRow(t('home.branch_today'), money(br['amount']), icon: Icons.today_rounded, note: t('home.receipts', {'n': br['count'] ?? 0}), onTap: () => _openList(who: 'all')),
+          Divider(color: Pal.line, indent: 54),
+          KvRow(t('home.pending_today'), '${br['pending'] ?? 0}', icon: Icons.directions_walk_rounded,
+              tint: (br['pending'] ?? 0) == 0 ? Pal.good : const Color(0xFFE68A00),
+              valueColor: (br['pending'] ?? 0) == 0 ? Pal.good : Pal.warn,
               note: t('home.of_members', {'n': br['accounts'] ?? 0}), onTap: () => _openMembers('PENDING')),
-          StatTile(icon: Icons.calendar_month_rounded, label: t('home.this_month'), value: money(br['monthAmount']),
+          Divider(color: Pal.line, indent: 54),
+          KvRow(t('home.this_month'), money(br['monthAmount']), icon: Icons.calendar_month_rounded, tint: const Color(0xFF7B5CF5),
               note: t('home.receipts', {'n': br['monthCount'] ?? 0}), onTap: () => _openList(who: 'all', month: true)),
-          StatTile(icon: Icons.savings_rounded, tint: const Color(0xFF7C3AED), label: t('home.held'), value: money(br['held']),
+          Divider(color: Pal.line, indent: 54),
+          KvRow(t('home.held'), money(br['held']), icon: Icons.savings_rounded, tint: const Color(0xFF0E9F8E),
               note: t('home.in_pigmy', {'n': br['accounts'] ?? 0}), onTap: () => _openMembers('ALL')),
-        ],
-      ).animate().fadeIn(delay: 120.ms, duration: 350.ms),
+        ]),
+      ).animate().fadeIn(delay: 160.ms, duration: 350.ms).slideY(begin: 0.05),
       SectionTitle(t('home.week').toUpperCase()),
       SoftCard(child: WeekBars(days: last7, onOpen: (d) => _openList(who: 'all', day: d))).animate().fadeIn(delay: 200.ms, duration: 350.ms),
       if (agents.isNotEmpty) ...[
         SectionTitle(t('home.agents').toUpperCase(), trailing: TextButton(onPressed: () => widget.args.goTo(2), child: Text(t('home.see_all')))),
+        // Each agent with a bar for their share of the branch today.
         SoftCard(
-          padding: const EdgeInsets.symmetric(vertical: 4),
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
           child: Column(children: [
-            for (final a in agents.take(3))
-              ListTile(
-                onTap: () => _openList(who: a['userId'] == Api.instance.staff?.id ? 'mine' : '${a['userId']}', agents: agents),
-                leading: Avatar('${a['name'] ?? ''}', size: 36),
-                title: Text('${a['name'] ?? '-'}', style: Txt.title),
-                subtitle: Text(t('home.receipts', {'n': a['count'] ?? 0}), style: Txt.sub),
-                trailing: Row(mainAxisSize: MainAxisSize.min, children: [
-                  Text(money(a['amount']), style: Txt.figure),
-                  Icon(Icons.chevron_right_rounded, color: Pal.ink3),
-                ]),
+            for (var i = 0; i < agents.take(3).length; i++)
+              InkWell(
+                onTap: () => _openList(who: agents[i]['userId'] == Api.instance.staff?.id ? 'mine' : '${agents[i]['userId']}', agents: agents),
+                child: Container(
+                  padding: const EdgeInsets.symmetric(vertical: 12),
+                  decoration: BoxDecoration(border: i == 2 || i == agents.length - 1 ? null : Border(bottom: BorderSide(color: Pal.line))),
+                  child: Row(children: [
+                    Avatar('${agents[i]['name'] ?? ''}', size: 40),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                        Row(children: [
+                          Expanded(child: Text('${agents[i]['name'] ?? '-'}', maxLines: 1, overflow: TextOverflow.ellipsis, style: Txt.title)),
+                          Text(money(agents[i]['amount']), style: Txt.figure.copyWith(fontWeight: FontWeight.w600)),
+                        ]),
+                        const SizedBox(height: 6),
+                        ClipRRect(
+                          borderRadius: BorderRadius.circular(4),
+                          child: TweenAnimationBuilder<double>(
+                            tween: Tween(begin: 0, end: numOf(br['amount']) <= 0 ? 0 : (numOf(agents[i]['amount']) / numOf(br['amount'])).clamp(0, 1).toDouble()),
+                            duration: 900.ms,
+                            curve: Curves.easeOutCubic,
+                            builder: (_, v, __) => LinearProgressIndicator(value: v, minHeight: 5, backgroundColor: Pal.field, color: Pal.brand),
+                          ),
+                        ),
+                        const SizedBox(height: 4),
+                        Text(t('home.receipts', {'n': agents[i]['count'] ?? 0}), style: Txt.meta),
+                      ]),
+                    ),
+                  ]),
+                ),
               ),
           ]),
-        ),
+        ).animate().fadeIn(delay: 260.ms, duration: 350.ms),
       ],
+      const SizedBox(height: 24),
     ];
   }
+}
+
+/// The round profile circle at the top right: solid blue, white initials.
+class _ProfileCircle extends StatelessWidget {
+  final String name;
+  final double size;
+  final VoidCallback onTap;
+  const _ProfileCircle({required this.name, required this.size, required this.onTap});
+  @override
+  Widget build(BuildContext context) => Semantics(
+        button: true,
+        label: t('nav.profile'),
+        child: Material(
+          color: Colors.white,
+          shape: const CircleBorder(),
+          child: InkWell(
+            customBorder: const CircleBorder(),
+            onTap: onTap,
+            child: SizedBox(
+              width: size,
+              height: size,
+              child: Center(child: Text(Avatar.initials(name), style: TextStyle(color: Pal.brand, fontSize: size * 0.4, fontWeight: FontWeight.w700))),
+            ),
+          ),
+        ),
+      );
 }

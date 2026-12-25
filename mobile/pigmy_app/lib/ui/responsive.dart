@@ -66,12 +66,14 @@ class PhoneFrame extends StatelessWidget {
                 decoration: BoxDecoration(
                   color: surface,
                   borderRadius: framed ? BorderRadius.circular(32) : null,
-                  boxShadow: const [BoxShadow(color: Color(0x33000000), blurRadius: 60, offset: Offset(0, 20))],
+                  // The big soft shadow only around a drawn phone frame (wide
+                  // screens); on a phone it would be repainted every frame.
+                  boxShadow: framed ? const [BoxShadow(color: Color(0x33000000), blurRadius: 60, offset: Offset(0, 20))] : null,
                 ),
-                child: MediaQuery(
+                child: RepaintBoundary(child: MediaQuery(
                   data: mq.copyWith(size: Size(maxWidth, height), padding: EdgeInsets.zero, viewPadding: EdgeInsets.zero, viewInsets: mq.viewInsets),
                   child: child,
-                ),
+                ),)
               ),
             ),
           );

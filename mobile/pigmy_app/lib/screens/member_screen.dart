@@ -12,6 +12,7 @@ import '../core/i18n.dart';
 import '../core/live.dart';
 import '../core/money.dart';
 import '../core/queue.dart';
+import '../ui/frame.dart';
 import '../ui/responsive.dart';
 import '../ui/sheets.dart';
 import '../ui/theme.dart';
@@ -122,13 +123,7 @@ class _MemberScreenState extends State<MemberScreen> {
     return Scaffold(
       body: d == null
           ? SafeArea(child: _error != null ? ErrorBox(_error!, onRetry: _load) : _skeleton(sc))
-          : RefreshIndicator(
-              onRefresh: _load,
-              child: CustomScrollView(physics: const AlwaysScrollableScrollPhysics(), slivers: [
-                SliverToBoxAdapter(child: _header(d, sc)),
-                SliverPadding(padding: sc.page(top: 0, bottom: 110), sliver: SliverList.list(children: _details(d, sc))),
-              ]),
-            ),
+          : BlueScrollPage(onRefresh: _load, bottomSpace: 110, header: _header(d, sc), children: _details(d, sc)),
       bottomNavigationBar: d == null
           ? null
           : SafeArea(
@@ -153,50 +148,65 @@ class _MemberScreenState extends State<MemberScreen> {
   Widget _skeleton(Screen sc) => Padding(
         padding: sc.page(top: 16),
         child: Column(children: const [
-          Skeleton(height: 220, radius: 26),
+          Skeleton(height: 70, radius: 14),
           SizedBox(height: 14),
-          Row(children: [Expanded(child: Skeleton(height: 80, radius: 18)), SizedBox(width: 10), Expanded(child: Skeleton(height: 80, radius: 18)), SizedBox(width: 10), Expanded(child: Skeleton(height: 80, radius: 18))]),
+          Skeleton(height: 250, radius: 18),
           SizedBox(height: 14),
           Skeleton(height: 180, radius: 20),
         ]),
       );
 
+  /// The blue top: back, the customer's name and numbers, the money held
+  /// big and white, and today / this month / in all as see-through boxes.
   Widget _header(Map<String, dynamic> d, Screen sc) {
     final a = Map<String, dynamic>.from(d['account']);
     final c = Map<String, dynamic>.from(d['customer']);
-    final top = MediaQuery.paddingOf(context).top;
-    return Container(
-      padding: EdgeInsets.fromLTRB(sc.page().left, top + 4, sc.page().left, 26),
-      decoration: const BoxDecoration(
-        gradient: LinearGradient(colors: [Color(0xFF2952FF), Color(0xFF1B36A8)], begin: Alignment.topLeft, end: Alignment.bottomRight),
-        borderRadius: BorderRadius.vertical(bottom: Radius.circular(30)),
+    final s = Map<String, dynamic>.from(d['stats'] ?? {});
+    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      BlueTitle(
+        t('member.title'),
+        back: true,
+        trailing: a['assignedToMe'] == true
+            ? Container(
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                decoration: BoxDecoration(color: OnBlue.glass, borderRadius: BorderRadius.circular(20)),
+                child: Text(t('member.mine').toUpperCase(), style: Txt.section.copyWith(fontSize: 11, color: Colors.white, letterSpacing: 1.4)),
+              )
+            : null,
       ),
-      child: Column(children: [
-        Row(children: [
-          IconButton(
-            tooltip: t('common.back'),
-            onPressed: () => Navigator.of(context).maybePop(),
-            icon: const Icon(Icons.arrow_back_rounded, color: Colors.white),
+      const SizedBox(height: 18),
+      Row(children: [
+        Hero(
+          tag: 'm-${a['accountId']}',
+          child: Container(
+            width: sc.s(54),
+            height: sc.s(54),
+            alignment: Alignment.center,
+            decoration: const BoxDecoration(color: Colors.white, shape: BoxShape.circle),
+            child: Text(Avatar.initials('${c['name'] ?? ''}'), style: TextStyle(color: Pal.brand, fontSize: sc.s(19), fontWeight: FontWeight.w700)),
           ),
-          Expanded(child: Text(t('member.title'), style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w700, fontSize: TypeScale.large))),
-          if (a['assignedToMe'] == true)
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-              decoration: BoxDecoration(color: Colors.white.withValues(alpha: 0.16), borderRadius: BorderRadius.circular(20)),
-              child: Text(t('member.mine'), style: const TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.w700)),
-            ),
-        ]),
-        const SizedBox(height: 8),
-        Hero(tag: 'm-${a['accountId']}', child: Avatar('${c['name'] ?? ''}', size: sc.s(76), onBrand: true)),
-        const SizedBox(height: 10),
-        Text('${c['name'] ?? ''}', textAlign: TextAlign.center, style: TextStyle(color: Colors.white, fontSize: sc.s(TypeScale.headline), fontWeight: FontWeight.w800)),
-        Text('${a['accountNumber'] ?? ''} · ${c['customerNumber'] ?? ''}', style: const TextStyle(color: Colors.white70, fontSize: 13)),
-        const SizedBox(height: 16),
-        Text(t('member.held').toUpperCase(), style: Txt.section.copyWith(color: Colors.white70)),
-        const SizedBox(height: 4),
-        CountUpMoney(numOf(a['balance']), style: TextStyle(color: Colors.white, fontSize: sc.s(TypeScale.hero + 8), fontWeight: FontWeight.w800, letterSpacing: -0.5)),
-      ]).animate().fadeIn(duration: 300.ms),
-    );
+        ),
+        const SizedBox(width: 14),
+        Expanded(
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text('${c['name'] ?? ''}', maxLines: 2, overflow: TextOverflow.ellipsis, style: Txt.heading.copyWith(color: Colors.white, fontSize: sc.s(TypeScale.headline))),
+            const SizedBox(height: 2),
+            Text('${a['accountNumber'] ?? ''} · ${c['customerNumber'] ?? ''}', style: Txt.sub.copyWith(color: OnBlue.soft)),
+          ]),
+        ),
+      ]),
+      const SizedBox(height: 20),
+      BlueFigure(
+        label: t('member.held'),
+        figure: CountUpMoney(numOf(a['balance']), style: Txt.hero.copyWith(fontSize: sc.s(TypeScale.hero + 8), color: Colors.white, fontWeight: FontWeight.w700)),
+      ),
+      const SizedBox(height: 16),
+      GlassRow([
+        GlassStat(t('member.today'), money(s['todayAmount']), note: t('home.receipts', {'n': s['todayCount'] ?? 0})),
+        GlassStat(t('member.month'), money(s['monthAmount']), note: t('member.days', {'n': s['monthDays'] ?? 0})),
+        GlassStat(t('member.total'), money(s['amount']), note: t('home.receipts', {'n': s['count'] ?? 0})),
+      ]),
+    ]).animate().fadeIn(duration: 300.ms);
   }
 
   List<Widget> _details(Map<String, dynamic> d, Screen sc) {
@@ -204,51 +214,29 @@ class _MemberScreenState extends State<MemberScreen> {
     final c = Map<String, dynamic>.from(d['customer']);
     final s = Map<String, dynamic>.from(d['stats'] ?? {});
     final phone = '${c['phoneNumber'] ?? ''}';
-    return [
-      Padding(
-        padding: const EdgeInsets.only(top: 14),
-        child: IntrinsicHeight(child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          Expanded(child: _mini(t('member.today'), money(s['todayAmount']), t('home.receipts', {'n': s['todayCount'] ?? 0}), Pal.good)),
-          const SizedBox(width: 8),
-          Expanded(child: _mini(t('member.month'), money(s['monthAmount']), t('member.days', {'n': s['monthDays'] ?? 0}), Pal.brand)),
-          const SizedBox(width: 8),
-          Expanded(child: _mini(t('member.total'), money(s['amount']), t('home.receipts', {'n': s['count'] ?? 0}), const Color(0xFF7C3AED))),
-        ])).animate().fadeIn(delay: 100.ms).slideY(begin: 0.2),
-      ),
-      if (s['lastCollectedAt'] != null) Text(t('member.last', {'when': dateTimeText(s['lastCollectedAt'])}), textAlign: TextAlign.center, style: Txt.sub),
-      const SizedBox(height: 12),
-      SoftCard(
-        padding: EdgeInsets.zero,
-        onTap: () => Navigator.of(context).push(MaterialPageRoute(
+    void openTx() => Navigator.of(context).push(MaterialPageRoute(
           builder: (_) => MemberTransactionsScreen(
             accountId: '${a['accountId']}',
             name: '${c['name'] ?? ''}',
             accountNumber: '${a['accountNumber'] ?? ''}',
             balance: a['balance'],
           ),
-        )),
-        child: ListTile(
-          leading: Container(
-            padding: const EdgeInsets.all(8),
-            decoration: BoxDecoration(color: Pal.brandSoft, shape: BoxShape.circle),
-            child: const Icon(Icons.receipt_long_rounded, color: Pal.brand, size: 20),
-          ),
-          title: Text(t('member.view_tx'), style: Txt.title),
-          subtitle: Text(t('member.view_tx_sub'), style: Txt.sub),
-          trailing: Icon(Icons.chevron_right_rounded, color: Pal.ink3),
-        ),
-      ),
+        ));
+    return [
+      QuickActions([
+        QuickAction(icon: Icons.receipt_long_rounded, label: t('qa.history'), tint: const Color(0xFF7B5CF5), onTap: openTx),
+        if (phone.isNotEmpty)
+          QuickAction(icon: Icons.call_rounded, label: t('qa.call'), tint: const Color(0xFF0E9F8E), onTap: () => launchUrl(Uri(scheme: 'tel', path: phone))),
+      ]),
+      const SizedBox(height: 12),
+      if (s['lastCollectedAt'] != null) Text(t('member.last', {'when': dateTimeText(s['lastCollectedAt'])}), textAlign: TextAlign.center, style: Txt.sub),
+      const SizedBox(height: 12),
       SectionTitle(t('member.contact').toUpperCase()),
       SoftCard(
         padding: const EdgeInsets.symmetric(vertical: 4),
         child: Column(children: [
           if (phone.isNotEmpty)
-            _row(Icons.call_rounded, t('member.phone'), phone,
-                trailing: IconButton.filledTonal(
-                  tooltip: t('member.call'),
-                  onPressed: () => launchUrl(Uri(scheme: 'tel', path: phone)),
-                  icon: const Icon(Icons.call_rounded, size: 18),
-                )),
+            _row(Icons.call_rounded, t('member.phone'), phone),
           if (c['alternatePhoneNumber'] != null) _row(Icons.phone_android_rounded, t('member.phone2'), '${c['alternatePhoneNumber']}'),
           if (c['address'] != null) _row(Icons.home_rounded, t('member.address'), '${c['address']}'),
           if (c['email'] != null) _row(Icons.mail_outline_rounded, t('member.email'), '${c['email']}'),
@@ -276,24 +264,8 @@ class _MemberScreenState extends State<MemberScreen> {
     ];
   }
 
-  Widget _mini(String label, String value, String note, Color tint) => Container(
-        padding: const EdgeInsets.all(12),
-        decoration: BoxDecoration(
-          color: Pal.surface,
-          borderRadius: BorderRadius.circular(18),
-          border: Border.all(color: Pal.line),
-          boxShadow: const [BoxShadow(color: Color(0x14101C3D), blurRadius: 14, offset: Offset(0, 6))],
-        ),
-        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Text(label, maxLines: 2, overflow: TextOverflow.ellipsis, style: Txt.meta.copyWith(fontWeight: FontWeight.w700, color: tint)),
-          const SizedBox(height: 4),
-          FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerLeft, child: Text(value, style: Txt.figure.copyWith(fontSize: 16))),
-          Text(note, maxLines: 2, overflow: TextOverflow.ellipsis, style: Txt.meta),
-        ]),
-      );
-
   Widget _row(IconData icon, String k, String v, {Widget? trailing}) => ListTile(
-        leading: Icon(icon, color: Pal.brand, size: 20),
+        leading: Icon(icon, color: Pal.ink3, size: 20),
         title: Text(k, style: Txt.sub),
         subtitle: Text(v, style: Txt.title),
         trailing: trailing,

@@ -1,7 +1,7 @@
 # Pigmy Collect
 
 The branch agent's app for door-step pigmy collections. One Flutter code base
-for Android, iPhone and the web. What it does is described in `docs/pigmy-app.md`.
+for Android, iPhone and the web. What it does is described in `docs/pigmy-app.md`; all the apps together in `docs/apps-overview.md`.
 
 ## Server address
 - **Phone builds** use `--dart-define=API_URL=https://<server>/api/v1`. Without it, the

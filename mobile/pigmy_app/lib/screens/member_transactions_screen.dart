@@ -10,6 +10,7 @@ import '../core/i18n.dart';
 import '../core/money.dart';
 import '../ui/responsive.dart';
 import '../ui/sheets.dart';
+import '../ui/frame.dart';
 import '../ui/theme.dart';
 import '../ui/widgets.dart';
 
@@ -199,35 +200,28 @@ class _MemberTransactionsScreenState extends State<MemberTransactionsScreen> {
       groups.putIfAbsent(_dayOf(r), () => []).add(r);
     }
     return Scaffold(
-      appBar: AppBar(
-        title: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Text(t('tx.title'), style: Txt.heading),
-          Text('${widget.name} · ${widget.accountNumber}', maxLines: 1, overflow: TextOverflow.ellipsis, style: Txt.sub),
-        ]),
-      ),
-      body: RefreshIndicator(
-        onRefresh: _load,
-        child: ListView(controller: _scroll, physics: const AlwaysScrollableScrollPhysics(), padding: sc.page(top: 4, bottom: 28), children: [
-          SoftCard(
-            child: Row(children: [
-              Expanded(
-                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  Text(t('member.held').toUpperCase(), style: Txt.section),
-                  const SizedBox(height: 4),
-                  FittedBox(
-                    fit: BoxFit.scaleDown,
-                    alignment: Alignment.centerLeft,
-                    child: Text(money(widget.balance), style: Txt.heading.copyWith(fontSize: sc.s(TypeScale.page))),
-                  ),
-                ]),
+      body: BlueFixedPage(
+        header: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          BlueTitle(t('tx.title'), subtitle: '${widget.name} · ${widget.accountNumber}', back: true),
+          const SizedBox(height: 18),
+          Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
+            Expanded(
+              child: BlueFigure(
+                label: t('member.held'),
+                figure: Text(money(widget.balance), style: Txt.hero.copyWith(fontSize: sc.s(TypeScale.hero + 4), color: Colors.white, fontWeight: FontWeight.w700)),
               ),
-              const SizedBox(width: 12),
-              Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
-                Text(t('tx.count', {'n': _total}), style: Txt.title),
-                Text(_periodText(_period), style: Txt.sub),
-              ]),
+            ),
+            const SizedBox(width: 12),
+            Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
+              Text(t('tx.count', {'n': _total}), style: Txt.title.copyWith(color: Colors.white)),
+              Text(_periodText(_period), style: Txt.sub.copyWith(color: OnBlue.soft)),
             ]),
-          ),
+          ]),
+        ]),
+        body: RefreshIndicator(
+        onRefresh: _load,
+        child: ListView(controller: _scroll, physics: const AlwaysScrollableScrollPhysics(), padding: sc.page(top: 0, bottom: 28), children: [
+          const SizedBox(height: 14),
           const SizedBox(height: 12),
           SingleChildScrollView(
             scrollDirection: Axis.horizontal,
@@ -237,8 +231,8 @@ class _MemberTransactionsScreenState extends State<MemberTransactionsScreen> {
                   padding: const EdgeInsets.only(right: 8),
                   child: ChoiceChip(
                     showCheckmark: false,
-                    avatar: p == _Period.custom ? Icon(Icons.date_range_rounded, size: 16, color: _period == p ? Pal.brand : Pal.ink2) : null,
-                    label: Text(_periodText(p)),
+                    avatar: p == _Period.custom ? Icon(Icons.date_range_rounded, size: 16, color: _period == p ? Pal.ink : Pal.ink3) : null,
+                    label: Text(_periodText(p).toUpperCase()),
                     selected: _period == p,
                     onSelected: (_) => _setPeriod(p),
                   ),
@@ -256,10 +250,8 @@ class _MemberTransactionsScreenState extends State<MemberTransactionsScreen> {
             for (final e in groups.entries) ...[
               SectionTitle(_dayHeading(e.key).toUpperCase(),
                   trailing: Text('+${money(e.value.where(_isCredit).fold<double>(0, (s, r) => s + numOf(r['amount'])))}', style: Txt.meta)),
-              SoftCard(
-                padding: const EdgeInsets.symmetric(vertical: 4),
-                child: Column(children: [for (final r in e.value) _row(r)]),
-              ).animate().fadeIn(duration: 250.ms),
+              // Flat rows with a hairline, as a bank statement on the phone.
+              for (final r in e.value) _row(r),
             ],
           if (_loaded && _items.isNotEmpty)
             ListEnd(
@@ -271,37 +263,44 @@ class _MemberTransactionsScreenState extends State<MemberTransactionsScreen> {
             ),
         ]),
       ),
+      ),
     );
   }
 
+  /// One entry: a small arrow (in = green, down-left; out = grey, up-left),
+  /// what it was and when; the amount and the balance after it on the right.
   Widget _row(Map<String, dynamic> r) {
     final credit = _isCredit(r);
-    final tint = credit ? Pal.good : Pal.bad;
     return InkWell(
       onTap: () => _details(r),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-        child: Row(children: [
-          Container(
-            padding: const EdgeInsets.all(8),
-            decoration: BoxDecoration(color: tint.withValues(alpha: 0.1), shape: BoxShape.circle),
-            child: Icon(credit ? Icons.south_west_rounded : Icons.north_east_rounded, color: tint, size: 18),
-          ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text(_what(r), maxLines: 1, overflow: TextOverflow.ellipsis, style: Txt.title.copyWith(decoration: r['reversed'] == true ? TextDecoration.lineThrough : null)),
-              const SizedBox(height: 2),
-              Text('${timeText(r['createdAt'])} · ${r['transactionNumber'] ?? ''}', maxLines: 1, overflow: TextOverflow.ellipsis, style: Txt.sub),
+      child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Padding(
+          padding: const EdgeInsets.only(top: 16, right: 16),
+          child: Icon(credit ? Icons.south_east_rounded : Icons.north_west_rounded, color: credit ? Pal.good : Pal.ink, size: 22),
+        ),
+        Expanded(
+          child: Container(
+            padding: const EdgeInsets.symmetric(vertical: 14),
+            decoration: BoxDecoration(border: Border(bottom: BorderSide(color: Pal.line))),
+            child: Row(children: [
+              Expanded(
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Text(_what(r), maxLines: 1, overflow: TextOverflow.ellipsis,
+                      style: Txt.title.copyWith(fontSize: 16, fontWeight: FontWeight.w400, decoration: r['reversed'] == true ? TextDecoration.lineThrough : null)),
+                  const SizedBox(height: 3),
+                  Text('${timeText(r['createdAt'])} · ${r['transactionNumber'] ?? ''}', maxLines: 1, overflow: TextOverflow.ellipsis, style: Txt.sub.copyWith(fontSize: 13.5)),
+                ]),
+              ),
+              const SizedBox(width: 10),
+              Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
+                Text('${credit ? '+' : ''}${money(r['amount'])}', style: Txt.figure.copyWith(fontSize: 16, color: credit ? Pal.good : Pal.ink)),
+                const SizedBox(height: 3),
+                Text(t('tx.bal', {'amount': money(r['runningBalanceSnapshot'])}), style: Txt.sub.copyWith(fontSize: 13)),
+              ]),
             ]),
           ),
-          const SizedBox(width: 10),
-          Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
-            Text('${credit ? '+' : '−'}${money(r['amount'])}', style: Txt.figure.copyWith(color: tint)),
-            Text(t('tx.bal', {'amount': money(r['runningBalanceSnapshot'])}), style: Txt.meta),
-          ]),
-        ]),
-      ),
+        ),
+      ]),
     );
   }
 }

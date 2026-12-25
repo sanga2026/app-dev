@@ -12,6 +12,7 @@ import '../core/api.dart';
 import '../core/i18n.dart';
 import '../core/money.dart';
 import '../ui/responsive.dart';
+import '../ui/frame.dart';
 import '../ui/theme.dart';
 import '../ui/widgets.dart';
 import 'receipt_screen.dart';
@@ -202,15 +203,10 @@ class _CollectionsListScreenState extends State<CollectionsListScreen> {
       groups.putIfAbsent(_dayOf(r), () => []).add(r);
     }
     return Scaffold(
-      appBar: AppBar(
-        title: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Text(t('cl.title'), style: Txt.heading),
-          Text(t('cl.sub'), maxLines: 1, overflow: TextOverflow.ellipsis, style: Txt.sub),
-        ]),
-      ),
-      body: RefreshIndicator(
-        onRefresh: _load,
-        child: ListView(controller: _scroll, physics: const AlwaysScrollableScrollPhysics(), padding: sc.page(top: 4, bottom: 28), children: [
+      body: BlueFixedPage(
+        header: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          BlueTitle(t('cl.title'), subtitle: t('cl.sub'), back: true),
+          const SizedBox(height: 14),
           SearchPill(
             controller: _search,
             onChanged: _onSearch,
@@ -220,7 +216,11 @@ class _CollectionsListScreenState extends State<CollectionsListScreen> {
               _restart();
             },
           ),
-          const SizedBox(height: 12),
+        ]),
+        body: RefreshIndicator(
+        onRefresh: _load,
+        child: ListView(controller: _scroll, physics: const AlwaysScrollableScrollPhysics(), padding: sc.page(top: 0, bottom: 28), children: [
+          const SizedBox(height: 14),
           _chips([
             for (final p in _Period.values)
               _chip(_periodLabel(p), _period == p, () => _setPeriod(p), icon: p == _Period.custom ? Icons.calendar_month_rounded : null),
@@ -245,10 +245,8 @@ class _CollectionsListScreenState extends State<CollectionsListScreen> {
             for (final e in groups.entries) ...[
               SectionTitle(_dayHeading(e.key).toUpperCase(),
                   trailing: Text('+${money(e.value.fold<double>(0, (s, r) => s + numOf(r['amount'])))}', style: Txt.meta)),
-              SoftCard(
-                padding: const EdgeInsets.symmetric(vertical: 4),
-                child: Column(children: [for (final r in e.value) _row(r)]),
-              ).animate().fadeIn(duration: 250.ms),
+              // Flat rows with a hairline, as a statement.
+              for (final r in e.value) _row(r),
             ],
             ListEnd(
               hasMore: _items.length < _total,
@@ -259,6 +257,7 @@ class _CollectionsListScreenState extends State<CollectionsListScreen> {
             ),
           ],
         ]),
+      ),
       ),
     );
   }
@@ -276,8 +275,8 @@ class _CollectionsListScreenState extends State<CollectionsListScreen> {
   Widget _chip(String label, bool on, VoidCallback onTap, {IconData? icon}) {
     final chip = ChoiceChip(
       showCheckmark: false,
-      avatar: icon == null ? null : Icon(icon, size: 16, color: on ? Pal.brand : Pal.ink2),
-      label: Text(label),
+      avatar: icon == null ? null : Icon(icon, size: 16, color: on ? Pal.ink : Pal.ink3),
+      label: Text(label.toUpperCase()),
       selected: on,
       onSelected: (_) => onTap(),
     );
@@ -295,7 +294,7 @@ class _CollectionsListScreenState extends State<CollectionsListScreen> {
                 fit: BoxFit.scaleDown,
                 alignment: Alignment.centerLeft,
                 child: _loaded
-                    ? CountUpMoney(_amount, style: Txt.heading.copyWith(fontSize: sc.s(TypeScale.page)))
+                    ? CountUpMoney(_amount, style: Txt.hero.copyWith(fontSize: sc.s(TypeScale.page + 2)))
                     : const Skeleton(width: 120, height: 26),
               ),
             ]),
@@ -312,14 +311,15 @@ class _CollectionsListScreenState extends State<CollectionsListScreen> {
     final mine = r['collectedBy'] == Api.instance.staff?.id;
     return InkWell(
       onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => ReceiptScreen(collectionId: '${r['id']}'))),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+      child: Container(
+        padding: const EdgeInsets.symmetric(vertical: 14),
+        decoration: BoxDecoration(border: Border(bottom: BorderSide(color: Pal.line))),
         child: Row(children: [
           Avatar('${r['customerName'] ?? ''}', size: 40),
-          const SizedBox(width: 12),
+          const SizedBox(width: 14),
           Expanded(
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text('${r['customerName'] ?? ''}', maxLines: 1, overflow: TextOverflow.ellipsis, style: Txt.title),
+              Text('${r['customerName'] ?? ''}', maxLines: 1, overflow: TextOverflow.ellipsis, style: Txt.title.copyWith(fontSize: 16, fontWeight: FontWeight.w400)),
               const SizedBox(height: 2),
               Text(
                 '${r['accountNumber'] ?? ''} · ${timeText(r['collectedAt'])}${_who == 'mine' || mine ? '' : ' · ${r['collectedByName'] ?? ''}'}',
@@ -328,7 +328,7 @@ class _CollectionsListScreenState extends State<CollectionsListScreen> {
             ]),
           ),
           const SizedBox(width: 10),
-          Text('+${money(r['amount'])}', style: Txt.figure.copyWith(color: Pal.good)),
+          Text('+${money(r['amount'])}', style: Txt.figure.copyWith(fontSize: 16, color: Pal.good)),
         ]),
       ),
     );

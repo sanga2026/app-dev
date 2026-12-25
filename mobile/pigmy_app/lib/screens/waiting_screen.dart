@@ -14,6 +14,7 @@ import '../core/money.dart';
 import '../core/queue.dart';
 import '../ui/responsive.dart';
 import '../ui/sheets.dart';
+import '../ui/frame.dart';
 import '../ui/theme.dart';
 import '../ui/widgets.dart';
 import '../ui/toast.dart';
@@ -49,8 +50,9 @@ class _WaitingScreenState extends State<WaitingScreen> {
   Widget build(BuildContext context) {
     final sc = Screen.of(context);
     return Scaffold(
-      appBar: AppBar(title: Text(t('profile.waiting'))),
-      body: ValueListenableBuilder<List<PendingCollection>>(
+      body: BlueFixedPage(
+        header: BlueTitle(t('profile.waiting'), back: true),
+        body: ValueListenableBuilder<List<PendingCollection>>(
         valueListenable: OfflineQueue.instance.items,
         builder: (_, list, __) {
           final items = [...list]..sort((a, b) => b.collectedAt.compareTo(a.collectedAt));
@@ -100,6 +102,7 @@ class _WaitingScreenState extends State<WaitingScreen> {
           );
         },
       ),
+      ),
     );
   }
 
@@ -117,42 +120,43 @@ class _WaitingScreenState extends State<WaitingScreen> {
             return AnimatedContainer(
               duration: const Duration(milliseconds: 350),
               padding: const EdgeInsets.all(16),
+              // An outlined card; the colour is only on the icon and the words.
               decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(22),
-                gradient: LinearGradient(colors: colors, begin: Alignment.topLeft, end: Alignment.bottomRight),
-                boxShadow: [BoxShadow(color: colors.last.withValues(alpha: 0.28), blurRadius: 18, offset: const Offset(0, 8))],
+                color: Pal.surface,
+                borderRadius: BorderRadius.circular(18),
+                border: Border.all(color: Pal.line),
               ),
               child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
                 Row(children: [
                   Container(
                     padding: const EdgeInsets.all(10),
-                    decoration: BoxDecoration(color: Colors.white.withValues(alpha: 0.18), shape: BoxShape.circle),
-                    child: Icon(icon, color: Colors.white, size: 24),
+                    decoration: BoxDecoration(color: colors.last.withValues(alpha: 0.1), shape: BoxShape.circle),
+                    child: Icon(icon, color: colors.last, size: 24),
                   )
                       .animate(key: ValueKey('$on$done'), onPlay: (c) => on ? c.forward() : c.repeat(reverse: true))
                       .scale(begin: const Offset(0.85, 0.85), end: const Offset(1, 1), duration: 700.ms, curve: Curves.easeOutBack),
                   const SizedBox(width: 12),
                   Expanded(
                     child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                      Text(title, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800, fontSize: 16)),
-                      Text(t('profile.waiting_n', {'n': waiting}), style: const TextStyle(color: Colors.white70, fontSize: 12.5)),
+                      Text(title, style: Txt.title.copyWith(fontSize: 16, fontWeight: FontWeight.w600)),
+                      Text(t('profile.waiting_n', {'n': waiting}), style: Txt.sub),
                     ]),
                   ),
-                  Text(money(total), style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800, fontSize: 22)),
+                  Text(money(total), style: Txt.figure.copyWith(fontSize: 20, fontWeight: FontWeight.w600)),
                 ]),
                 // Over a day on the phone: money the office cannot see yet.
                 if (oldest != null && DateTime.now().difference(oldest) > const Duration(hours: 24)) ...[
                   const SizedBox(height: 10),
                   Container(
                     padding: const EdgeInsets.fromLTRB(10, 8, 10, 8),
-                    decoration: BoxDecoration(color: Colors.white.withValues(alpha: 0.18), borderRadius: BorderRadius.circular(12)),
+                    decoration: BoxDecoration(color: Pal.warn.withValues(alpha: 0.08), borderRadius: BorderRadius.circular(12)),
                     child: Row(children: [
-                      const Icon(Icons.warning_amber_rounded, color: Colors.white, size: 18),
+                      const Icon(Icons.warning_amber_rounded, color: Pal.warn, size: 18),
                       const SizedBox(width: 8),
                       Expanded(
                         child: Text(
                           t(Api.instance.onPremise ? 'waiting.old_office' : 'waiting.old', {'when': dateTimeText(oldest)}),
-                          style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w700, fontSize: 12.5, height: 1.35),
+                          style: const TextStyle(color: Pal.warn, fontWeight: FontWeight.w600, fontSize: 12.5, height: 1.35),
                         ),
                       ),
                     ]),
@@ -160,17 +164,17 @@ class _WaitingScreenState extends State<WaitingScreen> {
                 ],
                 if (refused > 0) ...[
                   const SizedBox(height: 8),
-                  Text(t('waiting.refused', {'n': refused}), style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w700, fontSize: 12.5)),
+                  Text(t('waiting.refused', {'n': refused}), style: const TextStyle(color: Pal.bad, fontWeight: FontWeight.w600, fontSize: 12.5)),
                 ],
                 const SizedBox(height: 10),
-                Text(done ? t('waiting.all_sent_body') : t('waiting.explain'), style: const TextStyle(color: Colors.white, fontSize: 12.5, height: 1.4)),
+                Text(done ? t('waiting.all_sent_body') : t('waiting.explain'), style: Txt.body.copyWith(fontSize: 13)),
                 if (waiting > 0 || !on) ...[
                   const SizedBox(height: 12),
                   FilledButton.icon(
-                    style: FilledButton.styleFrom(backgroundColor: Colors.white, foregroundColor: colors.last),
+                    style: FilledButton.styleFrom(backgroundColor: colors.last, foregroundColor: Colors.white),
                     onPressed: _sending ? null : (on ? _send : _check),
                     icon: _sending
-                        ? SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2, color: colors.last))
+                        ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
                         : Icon(on ? Icons.cloud_upload_rounded : Icons.refresh_rounded),
                     label: Text(on ? t('profile.send_now') : t('waiting.check')),
                   ),

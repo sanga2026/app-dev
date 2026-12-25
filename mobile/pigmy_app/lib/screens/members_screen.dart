@@ -10,6 +10,7 @@ import 'package:flutter_animate/flutter_animate.dart';
 import '../core/api.dart';
 import '../core/i18n.dart';
 import '../core/money.dart';
+import '../ui/frame.dart';
 import '../ui/responsive.dart';
 import '../ui/sheets.dart';
 import '../ui/theme.dart';
@@ -169,19 +170,16 @@ class _MembersScreenState extends State<MembersScreen> with LiveTab {
     final sc = Screen.of(context);
     final side = sc.page().left;
     return Scaffold(
-      body: SafeArea(
-        bottom: false,
-        child: Column(children: [
+      body: BlueFixedPage(
+        header: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          BlueTitle(t('members.title'), subtitle: t('members.subtitle')),
+          const SizedBox(height: 14),
+          SearchPill(controller: _search, onChanged: _onSearch, hint: t('members.search')),
+        ]),
+        body: Column(children: [
           Padding(
-            padding: EdgeInsets.fromLTRB(side, 14, side, 0),
+            padding: EdgeInsets.fromLTRB(side, 16, side, 0),
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Row(children: [
-                Expanded(child: Text(t('members.title'), style: Txt.page.copyWith(fontSize: sc.s(TypeScale.page)))),
-              ]),
-              Text(t('members.subtitle'), style: Txt.sub),
-              const SizedBox(height: 12),
-              SearchPill(controller: _search, onChanged: _onSearch, hint: t('members.search')),
-              const SizedBox(height: 10),
               SingleChildScrollView(
                 scrollDirection: Axis.horizontal,
                 child: Row(children: [
@@ -189,7 +187,7 @@ class _MembersScreenState extends State<MembersScreen> with LiveTab {
                     Padding(
                       padding: const EdgeInsets.only(right: 8),
                       child: ChoiceChip(
-                        label: Text(t('members.f_${f.toLowerCase()}')),
+                        label: Text(t('members.f_${f.toLowerCase()}').toUpperCase()),
                         selected: _filter == f,
                         showCheckmark: false,
                         onSelected: (_) => _setFilter(f),
@@ -234,17 +232,18 @@ class _MembersScreenState extends State<MembersScreen> with LiveTab {
                               physics: const AlwaysScrollableScrollPhysics(),
                               padding: sc.page(top: 4),
                               itemCount: _items.length + 1,
-                              separatorBuilder: (_, __) => const SizedBox(height: 10),
+                              separatorBuilder: (_, __) => const SizedBox.shrink(),
                               itemBuilder: (_, i) {
                                 if (i >= _items.length) {
                                   return ListEnd(hasMore: _more, loading: _loading, failed: _failed, showEnd: _total > 10, onMore: _page);
                                 }
                                 final m = _items[i];
-                                return MemberTile(
+                                final tile = MemberTile(
                                   m: m,
                                   onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => MemberScreen(accountId: '${m['accountId']}'))),
                                   onCollect: () => showCollectSheet(context, m),
-                                ).animate().fadeIn(delay: (i < 10 ? 30 * i : 0).ms, duration: 250.ms).slideY(begin: 0.08);
+                                );
+                                return i < 10 ? tile.animate().fadeIn(delay: (30 * i).ms, duration: 250.ms).slideY(begin: 0.08) : tile;
                               },
                             ),
             ),

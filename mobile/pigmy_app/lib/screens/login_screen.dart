@@ -11,6 +11,7 @@ import 'package:flutter_animate/flutter_animate.dart';
 import '../core/api.dart';
 import '../core/i18n.dart';
 import '../ui/responsive.dart';
+import '../ui/frame.dart';
 import '../ui/theme.dart';
 
 class LoginScreen extends StatefulWidget {
@@ -101,59 +102,46 @@ class _LoginScreenState extends State<LoginScreen> {
       backgroundColor: Pal.bg,
       body: SingleChildScrollView(
         child: Column(children: [
-          // Blue welcome band with soft floating circles.
-          ClipPath(
-            clipper: _WaveClipper(),
-            child: Container(
-              width: double.infinity,
-              height: (h * 0.42).clamp(260.0, 380.0),
-              decoration: const BoxDecoration(
-                gradient: LinearGradient(colors: [Color(0xFF2952FF), Color(0xFF1B36A8)], begin: Alignment.topLeft, end: Alignment.bottomRight),
-              ),
-              child: Stack(children: [
-                Positioned(top: -40, right: -30, child: _bubble(160)),
-                Positioned(bottom: 30, left: -50, child: _bubble(130)),
-                SafeArea(
-                  child: Center(
-                    child: Column(mainAxisSize: MainAxisSize.min, children: [
-                      Container(
-                        width: sc.s(78),
-                        height: sc.s(78),
-                        decoration: BoxDecoration(
-                          color: Colors.white,
-                          borderRadius: BorderRadius.circular(26),
-                          boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.18), blurRadius: 24, offset: const Offset(0, 10))],
-                        ),
-                        child: Icon(Icons.savings_rounded, color: Pal.brand, size: sc.s(42)),
-                      ).animate().scale(duration: 600.ms, curve: Curves.easeOutBack).then().shimmer(duration: 1400.ms, color: Pal.brandSoft),
-                      const SizedBox(height: 16),
-                      Text(t('login.welcome'), style: TextStyle(color: Colors.white70, fontSize: sc.s(TypeScale.body), fontWeight: FontWeight.w600))
-                          .animate().fadeIn(delay: 150.ms),
-                      const SizedBox(height: 2),
-                      Text(t('app.name'), style: TextStyle(color: Colors.white, fontSize: sc.s(TypeScale.hero), fontWeight: FontWeight.w800, letterSpacing: -0.5))
-                          .animate().fadeIn(delay: 220.ms).slideY(begin: 0.2),
-                      const SizedBox(height: 4),
-                      Text(t('app.tagline'), style: TextStyle(color: Colors.white70, fontSize: sc.s(TypeScale.small))).animate().fadeIn(delay: 300.ms),
-                      const SizedBox(height: 28),
-                    ]),
-                  ),
+          // The blue top: the white mark, the app's name and a short line.
+          BlueTop(
+            bottomPad: 48,
+            child: Padding(
+              padding: EdgeInsets.fromLTRB(sc.s(8), (h * 0.05).clamp(12.0, 50.0), 0, 0),
+              child: Center(
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 460),
+                  // Full width, so the heading lines up with the sign-in card below.
+                  child: SizedBox(width: double.infinity, child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    Container(
+                      width: sc.s(60),
+                      height: sc.s(60),
+                      decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(18)),
+                      child: Icon(Icons.savings_outlined, color: Pal.brand, size: sc.s(32)),
+                    ).animate().scale(duration: 500.ms, curve: Curves.easeOutBack),
+                    const SizedBox(height: 22),
+                    Text(t('login.welcome'), style: Txt.sub.copyWith(fontSize: sc.s(TypeScale.body), color: OnBlue.soft)).animate().fadeIn(delay: 120.ms),
+                    const SizedBox(height: 2),
+                    Text(t('app.name'), style: Txt.page.copyWith(fontSize: sc.s(TypeScale.hero), color: Colors.white, fontWeight: FontWeight.w700))
+                        .animate().fadeIn(delay: 180.ms).slideY(begin: 0.15),
+                    const SizedBox(height: 4),
+                    Text(t('app.tagline'), style: Txt.sub.copyWith(fontSize: sc.s(TypeScale.small), color: OnBlue.soft)).animate().fadeIn(delay: 240.ms),
+                  ])),
                 ),
-              ]),
+              ),
             ),
           ),
-          Transform.translate(
-            offset: const Offset(0, -36),
-            child: Center(
+          WhiteSheet(padding: const EdgeInsets.only(top: 26), child: Column(children: [
+          Center(
               child: ConstrainedBox(
                 constraints: const BoxConstraints(maxWidth: 460),
                 child: Padding(
                   padding: EdgeInsets.symmetric(horizontal: sc.pad + 4),
                   child: Container(
-                    padding: EdgeInsets.all(sc.s(22)),
+                    padding: EdgeInsets.all(sc.s(20)),
                     decoration: BoxDecoration(
                       color: Pal.surface,
-                      borderRadius: BorderRadius.circular(26),
-                      boxShadow: const [BoxShadow(color: Color(0x1F101C3D), blurRadius: 30, offset: Offset(0, 12))],
+                      borderRadius: BorderRadius.circular(18),
+                      border: Border.all(color: Pal.line),
                     ),
                     child: AutofillGroup(
                       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
@@ -248,37 +236,20 @@ class _LoginScreenState extends State<LoginScreen> {
                 ).animate().fadeIn(duration: 450.ms, delay: 200.ms).slideY(begin: 0.08),
               ),
             ),
-          ),
           Padding(
-            padding: const EdgeInsets.only(bottom: 20),
+            padding: const EdgeInsets.fromLTRB(0, 24, 0, 20),
             child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
               Icon(Icons.lock_rounded, size: 14, color: Pal.ink3),
               const SizedBox(width: 6),
               Text(t('login.secure'), style: Txt.meta),
             ]),
           ),
+          ])),
         ]),
       ),
     );
   }
 
-  Widget _bubble(double size) => Container(
-        width: size,
-        height: size,
-        decoration: BoxDecoration(shape: BoxShape.circle, color: Colors.white.withValues(alpha: 0.08)),
-      ).animate(onPlay: (c) => c.repeat(reverse: true)).moveY(begin: -6, end: 6, duration: 3.seconds, curve: Curves.easeInOut);
 }
 
 /// A gentle wave along the bottom of the welcome band.
-class _WaveClipper extends CustomClipper<Path> {
-  @override
-  Path getClip(Size s) => Path()
-    ..lineTo(0, s.height - 40)
-    ..quadraticBezierTo(s.width * 0.25, s.height, s.width * 0.5, s.height - 22)
-    ..quadraticBezierTo(s.width * 0.78, s.height - 48, s.width, s.height - 12)
-    ..lineTo(s.width, 0)
-    ..close();
-
-  @override
-  bool shouldReclip(covariant CustomClipper<Path> oldClipper) => false;
-}

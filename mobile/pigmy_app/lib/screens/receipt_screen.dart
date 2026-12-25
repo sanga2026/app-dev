@@ -9,6 +9,7 @@ import '../core/api.dart';
 import '../core/i18n.dart';
 import '../core/money.dart';
 import '../ui/sheets.dart';
+import '../ui/frame.dart';
 import '../ui/theme.dart';
 import '../ui/widgets.dart';
 
@@ -62,8 +63,9 @@ class _ReceiptScreenState extends State<ReceiptScreen> {
     final r = _r;
     final offline = widget.offline != null;
     return Scaffold(
-      appBar: AppBar(title: Text(t('receipt.title'))),
-      body: SafeArea(
+      body: BlueFixedPage(
+        header: BlueTitle(t('receipt.title'), back: true),
+        body: SafeArea(
         child: r == null
             ? (_error != null ? ErrorBox(_error!, onRetry: _load) : const Center(child: CircularProgressIndicator()))
             : ListView(padding: const EdgeInsets.fromLTRB(16, 8, 16, 24), children: [
@@ -77,10 +79,10 @@ class _ReceiptScreenState extends State<ReceiptScreen> {
                 ),
                 const SizedBox(height: 14),
                 Text(offline ? t('receipt.saved_offline') : t('receipt.success'),
-                    textAlign: TextAlign.center, style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800)),
+                    textAlign: TextAlign.center, style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w600)),
                 const SizedBox(height: 4),
                 Text(moneyExact(r['amount']), textAlign: TextAlign.center,
-                    style: TextStyle(fontSize: 34, fontWeight: FontWeight.w800, color: offline ? Pal.warn : Pal.good)).animate().fadeIn(delay: 200.ms),
+                    style: TextStyle(fontSize: 34, fontWeight: FontWeight.w600, color: offline ? Pal.warn : Pal.good)).animate().fadeIn(delay: 200.ms),
                 if (offline)
                   Padding(padding: const EdgeInsets.only(top: 6), child: Text(t('receipt.saved_offline_body'), textAlign: TextAlign.center, style: TextStyle(color: Pal.ink2))),
                 if (r['duplicate'] == true)
@@ -112,6 +114,7 @@ class _ReceiptScreenState extends State<ReceiptScreen> {
                 FilledButton(onPressed: () => Navigator.of(context).pop(true), child: Text(t('common.done'))),
               ]),
       ),
+      ),
     );
   }
 
@@ -119,7 +122,7 @@ class _ReceiptScreenState extends State<ReceiptScreen> {
         padding: const EdgeInsets.symmetric(vertical: 7),
         child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Expanded(flex: 4, child: Text(k, style: TextStyle(color: Pal.ink2))),
-          Expanded(flex: 6, child: Text(v, textAlign: TextAlign.right, style: TextStyle(fontWeight: bold ? FontWeight.w800 : FontWeight.w600))),
+          Expanded(flex: 6, child: Text(v, textAlign: TextAlign.right, style: TextStyle(fontWeight: bold ? FontWeight.w600 : FontWeight.w600))),
         ]),
       );
 }

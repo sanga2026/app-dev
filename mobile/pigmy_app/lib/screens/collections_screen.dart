@@ -12,6 +12,7 @@ import '../core/i18n.dart';
 import '../core/money.dart';
 import '../core/queue.dart';
 import '../ui/responsive.dart';
+import '../ui/frame.dart';
 import '../ui/theme.dart';
 import '../ui/widgets.dart';
 import 'collections_list_screen.dart';
@@ -86,39 +87,61 @@ class _CollectionsScreenState extends State<CollectionsScreen> with LiveTab {
   @override
   Widget build(BuildContext context) {
     final sc = Screen.of(context);
+    final me = Api.instance.staff?.id;
+    final myCount = _agents.where((a) => a['userId'] == me).firstOrNull?['count'] ?? 0;
     return Scaffold(
-      body: SafeArea(
-        bottom: false,
-        child: RefreshIndicator(
-          onRefresh: _load,
-          child: ListView(physics: const AlwaysScrollableScrollPhysics(), padding: sc.page(top: 12, bottom: 24), children: [
-            Text(t('collections.title'), style: TextStyle(fontSize: sc.s(TypeScale.page), fontWeight: FontWeight.w800, color: Pal.ink)),
-            Text(t('collections.subtitle'), style: Txt.sub),
-            const SizedBox(height: 12),
-            _dayStrip(),
-            const SizedBox(height: 12),
-            _pending(),
-            if (!_loaded && _error == null) ...[
-              const Skeleton(height: 150, radius: 24),
-              const SizedBox(height: 14),
-              const SkeletonRows(count: 4),
-            ] else if (_error != null)
-              ErrorBox(_error!, onRetry: _load)
-            else ...[
-              _hero(sc),
-              // Right under the day's card so it is on screen on small phones too.
-              const SizedBox(height: 12),
-              _viewAll(),
-              if (_agents.isNotEmpty) ...[
-                SectionTitle(t('collections.by_agent').toUpperCase()),
-                _board(),
-              ],
+      body: BlueScrollPage(
+        onRefresh: _load,
+        header: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          BlueTitle(t('collections.title'), subtitle: t('collections.subtitle')),
+          const SizedBox(height: 22),
+          if (!_loaded && _error == null)
+            const Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Skeleton(height: 12, width: 120, radius: 6, onBlue: true),
+              SizedBox(height: 12),
+              Skeleton(height: 38, width: 170, radius: 10, onBlue: true),
+            ])
+          else
+            BlueFigure(
+              label: _isToday ? t('collections.today') : dayText(_day),
+              figure: CountUpMoney(_branchAmount, style: Txt.hero.copyWith(fontSize: sc.s(TypeScale.hero + 8), color: Colors.white, fontWeight: FontWeight.w700)),
+              under: Wrap(spacing: 8, runSpacing: 8, children: [
+                _pill(Icons.person_rounded, '${t('collections.you_label')} ${money(_myAmount)} · ${t('home.receipts', {'n': myCount})}'),
+                _pill(Icons.groups_rounded, '${t('collections.hero_agents')} ${_agents.length} · ${t('home.receipts', {'n': _branchCount})}'),
+              ]),
+            ),
+        ]),
+        children: [
+          const SizedBox(height: 12),
+          _dayStrip(),
+          const SizedBox(height: 12),
+          _pending(),
+          if (!_loaded && _error == null) ...[
+            const SkeletonRows(count: 4),
+          ] else if (_error != null)
+            ErrorBox(_error!, onRetry: _load)
+          else ...[
+            _viewAll(),
+            if (_agents.isNotEmpty) ...[
+              SectionTitle(t('collections.by_agent').toUpperCase()),
+              _board(),
             ],
-          ]),
-        ),
+          ],
+        ],
       ),
     );
   }
+
+  /// A see-through pill on the blue top.
+  Widget _pill(IconData icon, String text) => Container(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+        decoration: BoxDecoration(color: OnBlue.glass, borderRadius: BorderRadius.circular(20)),
+        child: Row(mainAxisSize: MainAxisSize.min, children: [
+          Icon(icon, size: 15, color: Colors.white),
+          const SizedBox(width: 6),
+          Flexible(child: Text(text, maxLines: 1, overflow: TextOverflow.ellipsis, style: Txt.meta.copyWith(color: Colors.white, fontWeight: FontWeight.w500))),
+        ]),
+      ).animate().fadeIn(duration: 300.ms);
 
   /// The last 7 days as chips; the calendar for older days.
   Widget _dayStrip() {
@@ -156,58 +179,18 @@ class _CollectionsScreenState extends State<CollectionsScreen> with LiveTab {
           curve: Curves.easeOutCubic,
           width: 52,
           decoration: BoxDecoration(
+            // The chosen day sits on a soft grey pill, as the chosen filter.
             color: on ? Pal.brand : Pal.surface,
             borderRadius: BorderRadius.circular(16),
             border: Border.all(color: on ? Pal.brand : Pal.line),
-            boxShadow: on ? [BoxShadow(color: Pal.brand.withValues(alpha: 0.3), blurRadius: 12, offset: const Offset(0, 5))] : null,
           ),
           child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
-            Text(weekdayShort(isoDay(d)), style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: on ? Colors.white70 : Pal.ink3)),
-            Text('${d.day}', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800, color: on ? Colors.white : Pal.ink)),
+            Text(weekdayShort(isoDay(d)).toUpperCase(), style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w600, letterSpacing: 1.2, color: on ? Colors.white70 : Pal.ink3)),
+            const SizedBox(height: 2),
+            Text('${d.day}', style: TextStyle(fontSize: 18, fontWeight: on ? FontWeight.w600 : FontWeight.w500, color: on ? Colors.white : Pal.ink)),
           ]),
         ),
       );
-
-  /// The day's total for everyone, and under it what I collected myself.
-  Widget _hero(Screen sc) {
-    final me = Api.instance.staff?.id;
-    final myCount = _agents.where((a) => a['userId'] == me).firstOrNull?['count'] ?? 0;
-    return Container(
-      padding: EdgeInsets.all(sc.s(18)),
-      decoration: BoxDecoration(
-        gradient: const LinearGradient(colors: [Color(0xFF2952FF), Color(0xFF1B36A8)], begin: Alignment.topLeft, end: Alignment.bottomRight),
-        borderRadius: BorderRadius.circular(24),
-        boxShadow: [BoxShadow(color: Pal.brand.withValues(alpha: 0.25), blurRadius: 22, offset: const Offset(0, 10))],
-      ),
-      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Text((_isToday ? t('collections.today') : dayText(_day)).toUpperCase(), style: Txt.section.copyWith(color: Colors.white70)),
-        const SizedBox(height: 6),
-        FittedBox(
-          fit: BoxFit.scaleDown,
-          alignment: Alignment.centerLeft,
-          child: CountUpMoney(_branchAmount, style: TextStyle(color: Colors.white, fontSize: sc.s(TypeScale.hero), fontWeight: FontWeight.w800)),
-        ),
-        const SizedBox(height: 4),
-        Text(t('collections.hero_note', {'n': _branchCount, 'agents': _agents.length}), style: const TextStyle(color: Colors.white70, fontSize: 12.5)),
-        const SizedBox(height: 14),
-        Container(
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-          decoration: BoxDecoration(color: Colors.white.withValues(alpha: 0.14), borderRadius: BorderRadius.circular(14)),
-          child: Row(children: [
-            const Icon(Icons.person_rounded, color: Colors.white, size: 18),
-            const SizedBox(width: 8),
-            Text(t('collections.you_label'), style: const TextStyle(color: Colors.white70, fontSize: 12.5, fontWeight: FontWeight.w600)),
-            const SizedBox(width: 10),
-            Expanded(
-              child: Text('${money(_myAmount)} · ${t('home.receipts', {'n': myCount})}',
-                  maxLines: 1, overflow: TextOverflow.ellipsis, textAlign: TextAlign.right,
-                  style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800, fontSize: 13.5)),
-            ),
-          ]),
-        ),
-      ]),
-    ).animate().fadeIn(duration: 300.ms).slideY(begin: 0.06);
-  }
 
   /// Every agent's amount for the day as a bar, longest first; mine in blue.
   Widget _board() {
@@ -273,7 +256,6 @@ class _CollectionsScreenState extends State<CollectionsScreen> with LiveTab {
             child: const Icon(Icons.receipt_long_rounded, color: Pal.brand, size: 20),
           ),
           title: Text(t('collections.view'), style: Txt.title),
-          subtitle: Text(t('collections.view_sub'), style: Txt.sub),
           trailing: Icon(Icons.chevron_right_rounded, color: Pal.ink3),
         ),
       ).animate().fadeIn(duration: 300.ms);

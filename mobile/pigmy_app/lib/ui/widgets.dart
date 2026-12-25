@@ -24,22 +24,119 @@ class SoftCard extends StatelessWidget {
   const SoftCard({super.key, required this.child, this.padding = const EdgeInsets.all(16), this.onTap, this.color});
 
   @override
-  Widget build(BuildContext context) => Container(
-        // The rider app's card lift (Tone.lift(0.35)): a soft wide shadow plus a hairline one.
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(20),
-          boxShadow: const [
-            BoxShadow(color: Color(0x0A111111), blurRadius: 10, offset: Offset(0, 4)),
-            BoxShadow(color: Color(0x0D111111), blurRadius: 3, offset: Offset(0, 1)),
-          ],
+  Widget build(BuildContext context) => Material(
+        // A thin grey outline, no shadow: calm on a white page.
+        color: color ?? Pal.surface,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18), side: BorderSide(color: Pal.line)),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(onTap: onTap, child: Padding(padding: padding, child: child)),
+      );
+}
+
+/// A label on the left and its value on the right, as in a statement:
+/// "Still to visit ........ 7". Tap to open what it counts.
+class KvRow extends StatelessWidget {
+  final String label;
+  final String value;
+  final Color? valueColor;
+  final VoidCallback? onTap;
+  final String? testKey;
+  /// A small grey line under the label ("5 receipts").
+  final String? note;
+  /// A round tinted icon on the left.
+  final IconData? icon;
+  final Color? tint;
+  const KvRow(this.label, this.value, {super.key, this.valueColor, this.onTap, this.testKey, this.note, this.icon, this.tint});
+  @override
+  Widget build(BuildContext context) {
+    final row = Padding(
+      padding: const EdgeInsets.symmetric(vertical: 11),
+      child: Row(children: [
+        if (icon != null) ...[
+          Container(
+            width: 40,
+            height: 40,
+            decoration: BoxDecoration(color: (tint ?? Pal.brand).withValues(alpha: Pal.dark ? 0.24 : 0.10), shape: BoxShape.circle),
+            child: Icon(icon, size: 20, color: tint ?? Pal.brand),
+          ),
+          const SizedBox(width: 14),
+        ],
+        Expanded(
+          flex: 3,
+          child: note == null
+              ? Text(label, maxLines: 2, overflow: TextOverflow.ellipsis, style: Txt.label)
+              : Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Text(label, maxLines: 2, overflow: TextOverflow.ellipsis, style: Txt.label),
+                  const SizedBox(height: 2),
+                  Text(note!, maxLines: 1, overflow: TextOverflow.ellipsis, style: Txt.meta),
+                ]),
         ),
+        const SizedBox(width: 12),
+        // Value hugs the right edge, like a statement line.
+        Flexible(
+          flex: 2,
+          child: Align(
+            alignment: Alignment.centerRight,
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              alignment: Alignment.centerRight,
+              child: Text(value, style: Txt.figure.copyWith(fontSize: 16, color: valueColor ?? Pal.ink)),
+            ),
+          ),
+        ),
+        if (onTap != null) ...[const SizedBox(width: 2), Icon(Icons.chevron_right_rounded, size: 20, color: Pal.ink3)],
+      ]),
+    );
+    if (onTap == null) return row;
+    return Semantics(button: true, label: '$label $value', child: InkWell(key: testKey == null ? null : ValueKey(testKey), onTap: onTap, child: row));
+  }
+}
+
+/// A light dashed line between a card's headline and its rows.
+class DashedLine extends StatelessWidget {
+  const DashedLine({super.key});
+  @override
+  Widget build(BuildContext context) => SizedBox(
+        height: 1,
+        width: double.infinity,
+        child: CustomPaint(painter: _DashPainter(Pal.line)),
+      );
+}
+
+class _DashPainter extends CustomPainter {
+  final Color color;
+  _DashPainter(this.color);
+  @override
+  void paint(Canvas canvas, Size size) {
+    final p = Paint()
+      ..color = color
+      ..strokeWidth = 1.2;
+    for (double x = 0; x < size.width; x += 7) {
+      canvas.drawLine(Offset(x, 0.5), Offset(math.min(x + 3.5, size.width), 0.5), p);
+    }
+  }
+
+  @override
+  bool shouldRepaint(_DashPainter old) => old.color != color;
+}
+
+/// A round outlined icon button, as beside a card's headline.
+class CircleAction extends StatelessWidget {
+  final IconData icon;
+  final String tooltip;
+  final VoidCallback onTap;
+  final double size;
+  const CircleAction({super.key, required this.icon, required this.tooltip, required this.onTap, this.size = 46});
+  @override
+  Widget build(BuildContext context) => Tooltip(
+        message: tooltip,
         child: Material(
-          color: color ?? Pal.surface,
-          borderRadius: BorderRadius.circular(20),
+          color: Pal.surface,
+          shape: CircleBorder(side: BorderSide(color: Pal.line)),
           child: InkWell(
-            borderRadius: BorderRadius.circular(20),
+            customBorder: const CircleBorder(),
             onTap: onTap,
-            child: Padding(padding: padding, child: child),
+            child: SizedBox(width: size, height: size, child: Icon(icon, size: size * 0.46, color: Pal.ink)),
           ),
         ),
       );
@@ -68,11 +165,10 @@ class Avatar extends StatelessWidget {
       alignment: Alignment.center,
       decoration: BoxDecoration(
         shape: BoxShape.circle,
-        gradient: onBrand ? null : const LinearGradient(colors: [Color(0xFFEAEFFF), Color(0xFFDBE4FF)], begin: Alignment.topLeft, end: Alignment.bottomRight),
-        color: onBrand ? Colors.white.withValues(alpha: 0.18) : null,
-        border: Border.all(color: onBrand ? Colors.white38 : Colors.white, width: 2),
+        // A plain soft circle with the initials; on blue, a solid white one.
+        color: onBrand ? Colors.white.withValues(alpha: 0.18) : Pal.brandSoft,
       ),
-      child: Text(initials(name), style: TextStyle(color: onBrand ? Colors.white : Pal.brandDark, fontWeight: FontWeight.w800, fontSize: size * 0.36)),
+      child: Text(initials(name), style: TextStyle(color: onBrand ? Colors.white : Pal.brand, fontWeight: FontWeight.w600, fontSize: size * 0.38)),
     );
     final body = Stack(clipBehavior: Clip.none, children: [
       circle,
@@ -118,7 +214,7 @@ class SectionTitle extends StatelessWidget {
   const SectionTitle(this.text, {super.key, this.trailing});
   @override
   Widget build(BuildContext context) => Padding(
-        padding: EdgeInsets.fromLTRB(6, 22, 6, trailing == null ? 8 : 2),
+        padding: EdgeInsets.fromLTRB(2, 28, 2, trailing == null ? 10 : 2),
         child: Row(children: [
           Expanded(child: Text(text.toUpperCase(), style: Txt.section)),
           ?trailing,
@@ -131,13 +227,15 @@ class Skeleton extends StatelessWidget {
   final double? width;
   final double height;
   final double radius;
-  const Skeleton({super.key, this.width, this.height = 14, this.radius = 10});
+  /// On the blue top: a see-through white block.
+  final bool onBlue;
+  const Skeleton({super.key, this.width, this.height = 14, this.radius = 10, this.onBlue = false});
   @override
   Widget build(BuildContext context) => Container(
         width: width,
         height: height,
-        decoration: BoxDecoration(color: const Color(0xFFE6EAF4), borderRadius: BorderRadius.circular(radius)),
-      ).animate(onPlay: (c) => c.repeat()).shimmer(duration: 1200.ms, color: Colors.white.withValues(alpha: 0.7));
+        decoration: BoxDecoration(color: onBlue ? Colors.white24 : (Pal.dark ? const Color(0xFF262A33) : const Color(0xFFE6EAF4)), borderRadius: BorderRadius.circular(radius)),
+      ).animate(onPlay: (c) => c.repeat()).shimmer(duration: 1200.ms, color: Colors.white.withValues(alpha: onBlue ? 0.35 : 0.7));
 }
 
 /// Placeholder rows shaped like member / collection rows.
@@ -212,9 +310,8 @@ class _SearchPillState extends State<SearchPill> {
       // edge while typing; the corners tighten from a pill to 14.
       decoration: BoxDecoration(
         color: _on ? Pal.surface : Pal.field,
-        borderRadius: BorderRadius.circular(_on ? 14 : 28),
-        border: Border.all(color: _on ? Pal.brand : Pal.field, width: 1.5),
-        boxShadow: _on ? [BoxShadow(color: Pal.brand.withValues(alpha: 0.14), blurRadius: 16, offset: const Offset(0, 4))] : const [],
+        borderRadius: BorderRadius.circular(_on ? 14 : 26),
+        border: Border.all(color: _on ? Pal.brand : Pal.field, width: 1.2),
       ),
       child: Row(children: [
         const SizedBox(width: 14),
@@ -230,11 +327,11 @@ class _SearchPillState extends State<SearchPill> {
             focusNode: _focus,
             onChanged: widget.onChanged,
             textInputAction: TextInputAction.search,
-            style: TextStyle(fontSize: 14.5, fontWeight: FontWeight.w600, color: Pal.ink),
+            style: TextStyle(fontSize: 15, fontWeight: FontWeight.w500, color: Pal.ink),
             cursorColor: Pal.brand,
             decoration: InputDecoration(
               hintText: widget.hint,
-              hintStyle: TextStyle(color: Pal.ink3, fontWeight: FontWeight.w500),
+              hintStyle: TextStyle(color: Pal.ink3, fontWeight: FontWeight.w400),
               border: InputBorder.none,
               enabledBorder: InputBorder.none,
               focusedBorder: InputBorder.none,
@@ -378,7 +475,7 @@ class _WeekBarsState extends State<WeekBars> {
                   ),
                   const SizedBox(height: 6),
                   Text(weekdayShort(days[i]['date']),
-                      style: TextStyle(fontSize: 11, fontWeight: i == sel ? FontWeight.w800 : FontWeight.w500, color: i == sel ? Pal.ink : Pal.ink3)),
+                      style: TextStyle(fontSize: 11, fontWeight: i == sel ? FontWeight.w600 : FontWeight.w500, color: i == sel ? Pal.ink : Pal.ink3)),
                 ]),
               ),
             ),
@@ -389,34 +486,127 @@ class _WeekBarsState extends State<WeekBars> {
 }
 
 /// A small coloured tile: icon, label, value, note.
-class StatTile extends StatelessWidget {
+class StatTile extends StatefulWidget {
   final IconData icon;
   final String label, value;
   final String? note;
   final Color tint;
   final VoidCallback? onTap;
-  const StatTile({super.key, required this.icon, required this.label, required this.value, this.note, this.tint = Pal.brand, this.onTap});
+  final String? testKey;
+  /// Smaller padding and text, for three boxes in a row.
+  final bool compact;
+  const StatTile({super.key, required this.icon, required this.label, required this.value, this.note, this.tint = Pal.brand, this.onTap, this.testKey, this.compact = false});
+  @override
+  State<StatTile> createState() => _StatTileState();
+}
+
+/// A coloured box like the web dashboard's count cards: a soft tint of its
+/// colour, the icon in a rounded square, the label, a big figure and a note.
+/// It sinks a little when pressed.
+class _StatTileState extends State<StatTile> {
+  bool _down = false;
   @override
   Widget build(BuildContext context) {
     final sc = Screen.of(context);
-    return SoftCard(
-      onTap: onTap,
-      padding: EdgeInsets.all(sc.s(14)),
-      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Container(
-          padding: const EdgeInsets.all(8),
-          decoration: BoxDecoration(color: tint.withValues(alpha: 0.1), borderRadius: BorderRadius.circular(12)),
-          child: Icon(icon, size: 18, color: tint),
+    final tint = widget.tint;
+    final box = AnimatedScale(
+      scale: _down ? 0.96 : 1,
+      duration: const Duration(milliseconds: 120),
+      child: Container(
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(20),
+          gradient: LinearGradient(
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+            colors: [tint.withValues(alpha: Pal.dark ? 0.22 : 0.10), tint.withValues(alpha: Pal.dark ? 0.10 : 0.03)],
+          ),
+          border: Border.all(color: tint.withValues(alpha: Pal.dark ? 0.35 : 0.16)),
         ),
-        const SizedBox(height: 10),
-        Text(label, maxLines: 2, overflow: TextOverflow.ellipsis, style: Txt.sub.copyWith(color: Pal.ink2, fontWeight: FontWeight.w600)),
-        const SizedBox(height: 2),
-        FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerLeft, child: Text(value, style: TextStyle(fontSize: sc.s(20), fontWeight: FontWeight.w800))),
-        if (note != null) Text(note!, maxLines: 2, overflow: TextOverflow.ellipsis, style: Txt.meta),
-      ]),
+        padding: EdgeInsets.all(sc.s(widget.compact ? 10 : 14)),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Row(children: [
+            Container(
+              width: sc.s(widget.compact ? 30 : 36),
+              height: sc.s(widget.compact ? 30 : 36),
+              decoration: BoxDecoration(color: tint, borderRadius: BorderRadius.circular(11)),
+              child: Icon(widget.icon, size: sc.s(widget.compact ? 16 : 19), color: Colors.white),
+            ),
+            const Spacer(),
+            if (widget.onTap != null) Icon(Icons.arrow_outward_rounded, size: 18, color: tint),
+          ]),
+          SizedBox(height: sc.s(widget.compact ? 10 : 14)),
+          Text(widget.label, maxLines: 2, overflow: TextOverflow.ellipsis, style: (widget.compact ? Txt.meta : Txt.sub).copyWith(color: Pal.ink2)),
+          const SizedBox(height: 4),
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: Alignment.centerLeft,
+            child: Text(widget.value, style: Txt.figure.copyWith(fontSize: sc.s(widget.compact ? 17 : 20), fontWeight: FontWeight.w600)),
+          ),
+          if (widget.note != null) ...[
+            const SizedBox(height: 2),
+            Text(widget.note!, maxLines: 2, overflow: TextOverflow.ellipsis, style: Txt.meta),
+          ],
+        ]),
+      ),
+    );
+    if (widget.onTap == null) return box;
+    return Semantics(
+      button: true,
+      label: '${widget.label} ${widget.value}',
+      child: GestureDetector(
+        key: widget.testKey == null ? null : ValueKey(widget.testKey),
+        behavior: HitTestBehavior.opaque,
+        onTapDown: (_) => setState(() => _down = true),
+        onTapCancel: () => setState(() => _down = false),
+        onTapUp: (_) => setState(() => _down = false),
+        onTap: widget.onTap,
+        child: box,
+      ),
     );
   }
 }
+
+/// A small see-through box on the blue card: label, figure, note.
+class GlassStat extends StatelessWidget {
+  final String label, value;
+  final String? note;
+  const GlassStat(this.label, this.value, {super.key, this.note});
+  @override
+  Widget build(BuildContext context) => Container(
+        padding: const EdgeInsets.fromLTRB(10, 10, 8, 10),
+        decoration: BoxDecoration(
+          color: Colors.white.withValues(alpha: 0.13),
+          borderRadius: BorderRadius.circular(14),
+          border: Border.all(color: Colors.white.withValues(alpha: 0.18)),
+        ),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text(label, maxLines: 2, overflow: TextOverflow.ellipsis, style: Txt.meta.copyWith(color: const Color(0xCCFFFFFF))),
+          const SizedBox(height: 3),
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: Alignment.centerLeft,
+            child: Text(value, style: Txt.figure.copyWith(color: Colors.white, fontWeight: FontWeight.w600, fontSize: 16)),
+          ),
+          if (note != null) Text(note!, maxLines: 2, overflow: TextOverflow.ellipsis, style: Txt.meta.copyWith(color: const Color(0x99FFFFFF), fontSize: 11)),
+        ]),
+      );
+}
+
+/// Glass boxes side by side, each row as tall as its tallest box.
+class GlassRow extends StatelessWidget {
+  final List<Widget> children;
+  const GlassRow(this.children, {super.key});
+  @override
+  Widget build(BuildContext context) => IntrinsicHeight(
+        child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          for (var i = 0; i < children.length; i++) ...[
+            if (i > 0) const SizedBox(width: 8),
+            Expanded(child: children[i]),
+          ],
+        ]),
+      );
+}
+
 
 /// Tiles in rows of [columns]; each row is as tall as its tallest tile, so
 /// text never spills over at any width or text size (a fixed-ratio grid
@@ -454,62 +644,63 @@ class MemberTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final sc = Screen.of(context);
     final today = numOf(m['collectedToday']);
-    return SoftCard(
-      padding: EdgeInsets.fromLTRB(sc.s(12), sc.s(12), sc.s(8), sc.s(12)),
+    // A flat row as in a holdings list: name and details on the left,
+    // balance and Collect on the right, a hairline under it.
+    return InkWell(
       onTap: onTap,
-      child: Row(children: [
-        Avatar('${m['customerName'] ?? ''}', size: sc.s(46), done: today > 0),
-        const SizedBox(width: 12),
-        Expanded(
-          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text('${m['customerName'] ?? ''}', maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontWeight: FontWeight.w800, fontSize: sc.s(15))),
-            Text([m['accountNumber'], m['phoneNumber']].where((x) => x != null && '$x'.isNotEmpty).join(' · '),
-                maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: Pal.ink2, fontSize: 12.5)),
-            const SizedBox(height: 3),
-            Row(children: [
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-                decoration: BoxDecoration(color: (today > 0 ? Pal.good : Pal.warn).withValues(alpha: 0.1), borderRadius: BorderRadius.circular(20)),
-                child: Text(today > 0 ? t('members.collected', {'amount': money(today)}) : t('members.not_yet'),
-                    style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: today > 0 ? Pal.good : Pal.warn)),
-              ),
+      child: Container(
+        padding: EdgeInsets.symmetric(vertical: sc.s(14)),
+        decoration: BoxDecoration(border: Border(bottom: BorderSide(color: Pal.line))),
+        child: Row(children: [
+          Avatar('${m['customerName'] ?? ''}', size: sc.s(42), done: today > 0),
+          const SizedBox(width: 14),
+          Expanded(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text('${m['customerName'] ?? ''}', maxLines: 1, overflow: TextOverflow.ellipsis, style: Txt.title.copyWith(fontSize: sc.s(16))),
+              const SizedBox(height: 2),
+              Text([m['accountNumber'], m['phoneNumber']].where((x) => x != null && '$x'.isNotEmpty).join(' · '),
+                  maxLines: 1, overflow: TextOverflow.ellipsis, style: Txt.sub),
+              const SizedBox(height: 3),
+              Text(today > 0 ? t('members.collected', {'amount': money(today)}) : t('members.not_yet'),
+                  maxLines: 1, overflow: TextOverflow.ellipsis,
+                  style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w500, color: today > 0 ? Pal.good : Pal.warn)),
+              // Someone else's customer: say whose, so the agent knows before collecting.
+              if (m['assignedToMe'] == false && m['agentUserId'] != null && m['agentName'] != null)
+                Padding(
+                  padding: const EdgeInsets.only(top: 3),
+                  child: Row(children: [
+                    Icon(Icons.swap_horiz_rounded, size: 13, color: Pal.ink3),
+                    const SizedBox(width: 4),
+                    Flexible(
+                      child: Text(t('members.agents_customer', {'name': '${m['agentName']}'}),
+                          maxLines: 1, overflow: TextOverflow.ellipsis, style: Txt.meta),
+                    ),
+                  ]),
+                ),
             ]),
-            // Someone else's customer: say whose, so the agent knows before collecting.
-            if (m['assignedToMe'] == false && m['agentUserId'] != null && m['agentName'] != null)
+          ),
+          const SizedBox(width: 8),
+          Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
+            Text(money(m['balance']), style: Txt.figure.copyWith(fontSize: sc.s(16))),
+            if (onCollect != null)
               Padding(
-                padding: const EdgeInsets.only(top: 3),
-                child: Row(children: [
-                  Icon(Icons.swap_horiz_rounded, size: 13, color: Pal.ink3),
-                  const SizedBox(width: 4),
-                  Flexible(
-                    child: Text(t('members.agents_customer', {'name': '${m['agentName']}'}),
-                        maxLines: 1, overflow: TextOverflow.ellipsis, style: Txt.meta.copyWith(fontWeight: FontWeight.w600)),
-                  ),
-                ]),
-              ),
-          ]),
-        ),
-        const SizedBox(width: 6),
-        Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
-          Text(money(m['balance']), style: TextStyle(fontWeight: FontWeight.w800, fontSize: sc.s(14))),
-          if (onCollect != null)
-            Padding(
-              padding: const EdgeInsets.only(top: 6),
-              child: Material(
-                color: Pal.brand,
-                borderRadius: BorderRadius.circular(20),
-                child: InkWell(
-                  borderRadius: BorderRadius.circular(20),
-                  onTap: onCollect,
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-                    child: Text(t('home.collect'), style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800, fontSize: 12)),
+                padding: const EdgeInsets.only(top: 8),
+                child: Material(
+                  color: Pal.surface,
+                  shape: StadiumBorder(side: BorderSide(color: Pal.brand.withValues(alpha: 0.5))),
+                  child: InkWell(
+                    customBorder: const StadiumBorder(),
+                    onTap: onCollect,
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+                      child: Text(t('home.collect'), style: const TextStyle(color: Pal.brand, fontWeight: FontWeight.w600, fontSize: 12.5)),
+                    ),
                   ),
                 ),
               ),
-            ),
+          ]),
         ]),
-      ]),
+      ),
     );
   }
 }
@@ -567,18 +758,18 @@ class _PendingBannerState extends State<PendingBanner> {
 
 /// A small dot: green while live updates are connected.
 class LiveDot extends StatelessWidget {
-  const LiveDot({super.key});
+  final bool onBlue;
+  const LiveDot({super.key, this.onBlue = false});
   @override
   Widget build(BuildContext context) => ValueListenableBuilder<bool>(
         valueListenable: Live.instance.online,
         builder: (_, on, __) => Tooltip(
           message: on ? t('home.live') : t('home.not_live'),
           child: Row(mainAxisSize: MainAxisSize.min, children: [
-            Container(width: 7, height: 7, decoration: BoxDecoration(color: on ? Pal.good : Pal.ink3, shape: BoxShape.circle))
-                .animate(onPlay: (c) => on ? c.repeat(reverse: true) : c.stop())
-                .fade(begin: 1, end: 0.35, duration: 900.ms),
+            // A still dot: an endless pulse kept the phone drawing frames all the time.
+            Container(width: 7, height: 7, decoration: BoxDecoration(color: on ? (onBlue ? const Color(0xFF7CF2B5) : Pal.good) : (onBlue ? Colors.white54 : Pal.ink3), shape: BoxShape.circle)),
             const SizedBox(width: 5),
-            Text(on ? t('home.live') : t('home.not_live'), style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: on ? Pal.good : Pal.ink3)),
+            Text(on ? t('home.live') : t('home.not_live'), style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: on ? (onBlue ? const Color(0xFF7CF2B5) : Pal.good) : (onBlue ? Colors.white70 : Pal.ink3))),
           ]),
         ),
       );
@@ -823,7 +1014,7 @@ class _OfflineStripState extends State<OfflineStrip> {
                             const SizedBox(width: 10),
                             Expanded(
                               child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
-                                Text(t('offline.strip'), style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 13, color: Color(0xFF7A4A00))),
+                                Text(t('offline.strip'), style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13, color: Color(0xFF7A4A00))),
                                 Text(parts.join(' · '), maxLines: 1, overflow: TextOverflow.ellipsis,
                                     style: const TextStyle(fontSize: 11.5, color: Color(0xFF8A5A10))),
                               ]),
