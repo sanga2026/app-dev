@@ -22,11 +22,12 @@ import { SearchSelectComponent, SearchSelectOption } from '../../../shared/compo
 import { ButtonComponent } from '../../../shared/components/ui/button/button.component';
 import { LocalizedNamePipe } from '../../../shared/pipes/localized-name.pipe';
 import { DROPDOWN_OPTIONS } from '../../../shared/constants/dropdown-options.constant';
+import { CustomerCountCardsComponent, CustomerCardFilter, CustomerCounts } from '../../../shared/components/customers/customer-count-cards/customer-count-cards.component';
 
 @Component({
   selector: 'app-branch-customers',
   standalone: true,
-  imports: [CommonModule, FormsModule, TranslateModule, HasPermissionDirective, InfiniteScrollDirective, LoadingSkeletonComponent, CustomerOnboardModalComponent, RecordCountComponent, SearchSelectComponent, ButtonComponent, LocalizedNamePipe],
+  imports: [CommonModule, FormsModule, TranslateModule, HasPermissionDirective, InfiniteScrollDirective, LoadingSkeletonComponent, CustomerOnboardModalComponent, RecordCountComponent, SearchSelectComponent, ButtonComponent, LocalizedNamePipe, CustomerCountCardsComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './branch-customers.component.html',
 })
@@ -89,6 +90,27 @@ export class BranchCustomersComponent implements OnInit, OnDestroy {
 
   showCreateModal = false;
 
+  /** Card counts for this branch; "Blocked" = blacklisted or locked. */
+  counts: CustomerCounts | null = null;
+  flag = '';
+
+  private fetchCounts() {
+    if (!this.bankId || !this.branchId) return;
+    this.http.get<any>(`/banks/${this.bankId}/branches/${this.branchId}/customers/counts`).pipe(takeUntil(this.destroy$))
+      .subscribe({ next: (r) => { this.counts = r?.data ?? null; this.cdr.detectChanges(); }, error: () => { this.counts = null; } });
+  }
+
+  get cardState() { return { status: this.statusFilter, kyc: this.kycStatus, flag: this.flag, search: this.searchQuery }; }
+
+  applyCard(f: CustomerCardFilter) {
+    this.searchQuery = '';
+    this.statusFilter = f.status;
+    this.kycStatus = f.kyc;
+    this.flag = f.flag;
+    this.persistFilters();
+    this.fetch();
+  }
+
   ngOnInit() {
     const p = this.authService.getUserProfile();
     this.bankId   = p?.bankId   || '';
@@ -101,22 +123,24 @@ export class BranchCustomersComponent implements OnInit, OnDestroy {
     if (qp['search']) this.searchQuery = qp['search'];
     if (qp['kycStatus']) this.kycStatus = qp['kycStatus'];
     if (qp['status']) this.statusFilter = qp['status'];
+    if (qp['flag']) this.flag = qp['flag'];
 
     this.fetch();
+    this.fetchCounts();
     this.referenceListSvc.options('CUSTOMER_CATEGORY').pipe(takeUntil(this.destroy$)).subscribe((opts) => { this.categoryOptions = opts; this.cdr.detectChanges(); });
 
     // Live: a customer created/updated anywhere in this branch refreshes the list.
     this.realtimeService.onResource('customers')
       .pipe(debounceTime(500), takeUntil(this.destroy$))
       .subscribe((event) => {
-        if (!event.branchId || event.branchId === this.branchId) this.fetch();
+        if (!event.branchId || event.branchId === this.branchId) { this.fetch(); this.fetchCounts(); }
       });
   }
 
   ngOnDestroy() { this.destroy$.next(); this.destroy$.complete(); clearTimeout(this.searchTimer); }
 
   private persistFilters() {
-    writeListFilters(this.router, this.route, { search: this.searchQuery, kycStatus: this.kycStatus, status: this.statusFilter });
+    writeListFilters(this.router, this.route, { search: this.searchQuery, kycStatus: this.kycStatus, status: this.statusFilter, flag: this.flag });
   }
 
   setKycStatusFilter(v: string) {
@@ -132,13 +156,14 @@ export class BranchCustomersComponent implements OnInit, OnDestroy {
   }
 
   hasActiveFilters(): boolean {
-    return !!this.searchQuery || !!this.kycStatus || !!this.statusFilter;
+    return !!this.searchQuery || !!this.kycStatus || !!this.statusFilter || !!this.flag;
   }
 
   clearFilters() {
     this.searchQuery = '';
     this.kycStatus = '';
     this.statusFilter = '';
+    this.flag = '';
     this.persistFilters();
     this.fetch();
   }
@@ -154,6 +179,7 @@ export class BranchCustomersComponent implements OnInit, OnDestroy {
       .set('search', this.searchQuery);
     if (this.kycStatus) params = params.set('kycStatus', this.kycStatus);
     if (this.statusFilter) params = params.set('isActive', this.statusFilter);
+    if (this.flag) params = params.set('flag', this.flag);
 
     this.http.get<any>(`/banks/${this.bankId}/branches/${this.branchId}/customers`, { params })
       .pipe(takeUntil(this.destroy$), finalize(() => { this.isLoading = false; this.cdr.detectChanges(); }))
@@ -180,5 +206,5 @@ export class BranchCustomersComponent implements OnInit, OnDestroy {
     });
   }
 
-  handleCreated(c: any) { this.customers.unshift(c); this.cdr.detectChanges(); }
+  handleCreated(c: any) { this.customers.unshift(c); this.fetchCounts(); this.cdr.detectChanges(); }
 }

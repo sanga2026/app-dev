@@ -18,9 +18,14 @@ description: How to verify Banking OS changes - which test logins to use and nev
 4. **Screen test** (Playwright, headless Chrome) on the dev server (`http://localhost:4200`) or the built portal: click through like a user, take screenshots, and **look at them**.
 5. Kannada or Hindi once, and a phone width (390, or 320/360/412 for the Pigmy app).
 6. Earlier suites for the area still pass.
+7. **Onboarding and deploy, end to end** (`m46-deploy-e2e.mjs`): platform onboards a QA bank, the admin sets a password from the welcome mail, adds savings, share and loan products (a loan product names its savings and share products), onboards a branch with a manager and plan, the deposit is paid, the branch is activated, and the platform deploys the bank. Order matters: a branch cannot go live before the bank has products. It leaves one `QA Deploy Bank XXXX`; say so in the report.
 
 ## Rules
 - Test data: create throwaway rows named `QA …` and remove or close them; restore any setting a test changes. Delete guards are tested only on throwaway rows.
 - Compare labels case-insensitively (CSS uppercase changes `innerText`).
 - Don't wrap live suites in a `timeout` that can kill them halfway and leave settings changed; keep each run short and stop runs you no longer need.
 - Report numbers ("24/24"), what failed and why, and the test data left behind.
+- A screen test needs `catch (e) { check(false, …) }` before its `finally`: a `finally` that ends with `process.exit(0)` swallows the error, and the run prints PASS after stopping halfway.
+- Switch the language on the page being checked (`visit`, then `setLang`): opening a page after `setLang` can reload the language saved on the server.
+- Error bodies carry only the translated `message` (no code). To prove Save refuses for the same reason the window showed, compare `r.body.message` with the check route's message in the same language.
+- Branch Manager has no customer Delete permission and head office no customer Create: add and remove test customers as the right role, in a QA bank, never in the user's branches.

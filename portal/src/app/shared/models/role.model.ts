@@ -139,15 +139,6 @@ export const PERMISSION_RESOURCES: PermissionResourceDef[] = [
     ],
   },
   {
-    key: 'gl-catalogue', label: 'GL catalogue (shared chart)', group: 'Ledger',
-    actions: [
-      { key: 'read',   label: 'View',   icon: 'pi-eye',         description: 'See the platform\'s shared list of ledger headings and heads that banks adopt.' },
-      { key: 'create', label: 'Create', icon: 'pi-plus-circle', description: 'Add a heading or head every bank can adopt (platform).' },
-      { key: 'update', label: 'Edit',   icon: 'pi-pencil',      description: 'Change a shared heading or head, or the number range reserved for them (platform).' },
-      { key: 'delete', label: 'Delete', icon: 'pi-trash',       description: 'Remove a shared heading or head no bank uses (platform).' },
-    ],
-  },
-  {
     // Platform-native template data, NOT a bank's books -- which is why it is
     // its own resource rather than an action on 'general-ledger'. That
     // resource is platform-restricted precisely because a society's books

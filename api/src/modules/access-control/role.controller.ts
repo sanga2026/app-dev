@@ -68,6 +68,13 @@ export class RolesController {
     });
   }
 
+  @Get('grantable')
+  @RequirePermissions('roles', 'read')
+  @ApiOperation({ summary: 'What the caller may switch on in a role: their own permissions, plus every standard bank permission for head office' })
+  async grantable(@CurrentUser() user: UserEntity) {
+    return { success: true, data: await this.rolesService.grantableFor(user) };
+  }
+
   // 🚀 NEW: The missing endpoint for your detail page!
   @Get(':id')
   @RequirePermissions('roles', 'read')

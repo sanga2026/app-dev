@@ -448,6 +448,34 @@ export class BanksComponent implements OnInit, OnDestroy {
     return !!this.searchQuery || !!this.statusFilter || !!this.deployFilter || !!this.hostingFilter;
   }
 
+  /** Whole-platform counts for the summary cards (GET /banks/counts). */
+  public counts: Record<string, number> | null = null;
+  public readonly countCards = [
+    { key: 'all', label: 'BANKS.COUNTS.ALL', icon: 'pi-building-columns', tone: 'bg-primary-50 text-primary-600 dark:bg-primary-900/30 dark:text-primary-300' },
+    { key: 'active', label: 'BANKS.COUNTS.ACTIVE', icon: 'pi-check-circle', tone: 'bg-emerald-50 text-emerald-600 dark:bg-emerald-900/30 dark:text-emerald-300' },
+    { key: 'suspended', label: 'BANKS.COUNTS.SUSPENDED', icon: 'pi-pause-circle', tone: 'bg-red-50 text-red-600 dark:bg-red-900/30 dark:text-red-300' },
+    { key: 'draft', label: 'BANKS.COUNTS.DRAFT', icon: 'pi-hourglass', tone: 'bg-amber-50 text-amber-600 dark:bg-amber-900/30 dark:text-amber-300' },
+    { key: 'onPremise', label: 'BANKS.COUNTS.ON_PREMISE', icon: 'pi-server', tone: 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300' },
+  ];
+  public fetchCounts() {
+    this.http.get<any>('/banks/counts').pipe(takeUntil(this.destroy$))
+      .subscribe({ next: (r) => { this.counts = r?.data ?? null; this.cdr.markForCheck(); }, error: () => { this.counts = null; } });
+  }
+  /** A card sets only its own filter and clears the others, so the list matches the number shown. */
+  public applyCountCard(key: string) {
+    this.searchQuery = '';
+    this.statusFilter = key === 'active' ? 'true' : key === 'suspended' ? 'false' : '';
+    this.deployFilter = key === 'draft' ? 'DRAFT' : '';
+    this.hostingFilter = key === 'onPremise' ? 'ON_PREMISE' : '';
+    this.persistFilters();
+    this.fetchBanks(false);
+  }
+  public isCountCardOn(key: string): boolean {
+    if (this.searchQuery) return false;
+    const want = { all: ['', '', ''], active: ['true', '', ''], suspended: ['false', '', ''], draft: ['', 'DRAFT', ''], onPremise: ['', '', 'ON_PREMISE'] }[key];
+    return !!want && want[0] === this.statusFilter && want[1] === this.deployFilter && want[2] === this.hostingFilter;
+  }
+
   public clearFilters() {
     this.searchQuery = '';
     this.statusFilter = '';
@@ -661,6 +689,7 @@ export class BanksComponent implements OnInit, OnDestroy {
       this.banks = [];
       this.hasMoreBanks = true;
       this.isLoading = true;
+      if (!this.counts) this.fetchCounts();
     } else {
       this.isLoadingMore = true;
     }
@@ -705,7 +734,64 @@ export class BanksComponent implements OnInit, OnDestroy {
     this.onboardForm.get('plan.planId')?.setValue(planId);
   }
 
+  /** Fields each step checks against existing banks and users (API field → form control). */
+  private readonly stepChecks: Record<string, Record<string, string>> = {
+    identity: { name: 'name', registrationNumber: 'registrationNumber', taxIdentifier: 'taxIdentifier', ifscPrefix: 'ifscPrefix',
+                rbiLicenseNumber: 'rbiLicenseNumber', swiftCode: 'swiftCode', panNumber: 'panNumber' },
+    contact: { hqEmail: 'hqEmail' },
+    adminUser: { adminEmail: 'email' },
+  };
+  public checkingStep = false;
+
+  /** Asks the API whether this step's answers are already used; marks the fields that are. */
+  private checkStepThenAdvance(groupName: string, group: FormGroup): void {
+    const map = this.stepChecks[groupName];
+    const body: Record<string, string> = {};
+    for (const [apiField, ctrl] of Object.entries(map)) {
+      const v = String(group.get(ctrl)?.value ?? '').trim();
+      if (v) body[apiField] = v;
+    }
+    if (!Object.keys(body).length) { this.advance(); return; }
+    this.checkingStep = true;
+    this.http.post<any>('/banks/onboard-check', body)
+      .pipe(takeUntil(this.destroy$), finalize(() => { this.checkingStep = false; this.cdr.detectChanges(); }))
+      .subscribe({
+        next: (res) => {
+          const conflicts: { field: string; message: string }[] = res?.data?.conflicts ?? [];
+          for (const w of (res?.data?.warnings ?? []) as { message: string }[])
+            this.messageService.add({ severity: 'info', summary: this.translate.instant('BANKS.VALIDATION.NOTE_TITLE'), detail: w.message, life: 7000 });
+          if (!conflicts.length) { this.advance(); return; }
+          for (const c of conflicts) {
+            const ctrl = group.get(map[c.field]);
+            if (!ctrl) continue;
+            ctrl.setErrors({ ...(ctrl.errors ?? {}), taken: c.message });
+            ctrl.markAsTouched();
+            // The mark goes as soon as the field is changed.
+            const sub = ctrl.valueChanges.pipe(takeUntil(this.destroy$)).subscribe(() => {
+              if (ctrl.errors?.['taken']) { const { taken, ...rest } = ctrl.errors; ctrl.setErrors(Object.keys(rest).length ? rest : null); }
+              sub.unsubscribe();
+            });
+          }
+          this.showToast('warn', 'BANKS.VALIDATION.ERROR_TITLE', 'BANKS.VALIDATION.ALREADY_USED');
+          scrollToFirstInvalidField(this.onboardModalBody?.nativeElement || document.body);
+        },
+        // The check is a help, not a gate: if it cannot run, Submit still checks.
+        error: () => this.advance(),
+      });
+  }
+
+  private advance(): void {
+    if (this.currentStepIndex < 4) {
+      this.stepDirection = 'forward';
+      this.currentStepIndex++;
+      this.onboardApiError = null;
+      this.cdr.detectChanges();
+      scrollContainerToTop(this.onboardModalBody?.nativeElement);
+    }
+  }
+
   public nextStep() {
+    if (this.checkingStep) return;
     const currentGroupName = this.stepGroups[this.currentStepIndex];
     const currentGroup = this.onboardForm.get(currentGroupName) as FormGroup;
 
@@ -718,13 +804,8 @@ export class BanksComponent implements OnInit, OnDestroy {
       return;
     }
 
-    if (this.currentStepIndex < 4) {
-      this.stepDirection = 'forward';
-      this.currentStepIndex++;
-      this.onboardApiError = null;
-      this.cdr.detectChanges();
-      scrollContainerToTop(this.onboardModalBody?.nativeElement);
-    }
+    if (currentGroup && this.stepChecks[currentGroupName]) { this.checkStepThenAdvance(currentGroupName, currentGroup); return; }
+    this.advance();
   }
 
   public prevStep() {
@@ -804,6 +885,17 @@ export class BanksComponent implements OnInit, OnDestroy {
           const detail = backendMsg || 'Registration failed';
           this.showDirectToast('error', 'BANKS.VALIDATION.ERROR_TITLE', detail);
           this.onboardApiError = detail;
+          // A duplicate found at Submit: go back to the step that has the field and mark it.
+          const field = (error.error?.field ?? error.error?.messageParams?.field) as string | undefined;
+          const target = field && Object.entries(this.stepChecks).find(([, m]) => m[field]);
+          if (target) {
+            const [groupName, map] = target;
+            const ctrl = this.onboardForm.get(groupName)?.get(map[field!]);
+            ctrl?.setErrors({ ...(ctrl.errors ?? {}), taken: detail });
+            ctrl?.markAsTouched();
+            this.stepDirection = 'backward';
+            this.currentStepIndex = this.stepGroups.indexOf(groupName);
+          }
           scrollContainerToTop(this.onboardModalBody?.nativeElement);
           return EMPTY;
         })
@@ -819,6 +911,7 @@ export class BanksComponent implements OnInit, OnDestroy {
           // corner of the screen. Same "acknowledge, then dismiss" beat as
           // any modern checkout/provisioning flow.
           this.justProvisioned = true;
+          this.fetchCounts();
           this.cdr.detectChanges();
           setTimeout(() => {
             this.showOnboardModal = false;
@@ -859,9 +952,15 @@ export class BanksComponent implements OnInit, OnDestroy {
     return !!(control && control.invalid && (control.dirty || control.touched));
   }
 
+  /** "Already used" text the API gave for this field, if any. */
+  public takenMsg(groupName: string, fieldName: string): string | null {
+    return (this.onboardForm.get(groupName)?.get(fieldName)?.errors?.['taken'] as string) ?? null;
+  }
+
   public errorMsg(groupName: string, fieldName: string, label: string): string {
     const group = this.onboardForm.get(groupName) as FormGroup;
     const control = group?.get(fieldName);
+    if (control?.errors?.['taken']) return control.errors['taken'];
     // Same pattern-specific wording as user-onboard-modal's errorMsg() for
     // the fields this step now mirrors from it.
     if (groupName === 'adminUser' && control?.errors?.['pattern']) {
@@ -941,6 +1040,7 @@ export class BanksComponent implements OnInit, OnDestroy {
       .subscribe({
         next: (res: any) => {
           this.showDirectToast('success', 'COMMON.SUCCESS', res.message || `${bank.name} has been ${newStatus ? 'activated' : 'deactivated'}.`);
+          this.fetchCounts();
         },
         error: (err) => {
           // 🚨 Revert the UI switch if the backend rejects the change!

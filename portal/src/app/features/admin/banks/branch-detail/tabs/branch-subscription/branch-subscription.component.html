@@ -83,7 +83,8 @@
         </p>
         <p *ngIf="!depositCollected" class="text-[11px] font-semibold text-red-500 mt-1 flex items-center gap-1">
           <i class="pi pi-exclamation-circle text-[10px]"></i>
-          {{ 'BRANCH_DETAIL.SUBSCRIPTION.DEPOSIT_PENDING' | translate }}
+          <span *ngIf="paymentStatus?.deposit as dp; else depPending" data-testid="branch-deposit-due">{{ 'BRANCH_DETAIL.SUBSCRIPTION.DEPOSIT_PENDING_DUE' | translate: { owed: ('₹' + (dp.owed | number:'1.0-2':'en-IN')), date: (dp.dueDate | date:'d MMM yyyy') } }}</span>
+          <ng-template #depPending>{{ 'BRANCH_DETAIL.SUBSCRIPTION.DEPOSIT_PENDING' | translate }}</ng-template>
         </p>
         <p class="text-[10px] text-slate-400 mt-1 italic">
           <i class="pi pi-info-circle text-[9px] mr-0.5"></i>{{ 'BANK_DETAIL.SUBSCRIPTION.DEPOSIT_POLICY_NOTE' | translate }}

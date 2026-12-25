@@ -124,8 +124,39 @@ export class BankBranchesComponent implements OnInit, OnDestroy {
   // 🏢 Modal State
   public showBranchModal = false;
 
+  /** '' = All, else ACTIVE | SUSPENDED | PENDING (not yet deployed). */
   public statusFilter = '';
-  public readonly statusFilters = [{ label: 'COMMON.FILTERS.ALL', value: '' }, { label: 'COMMON.ACTIVE', value: 'true' }, { label: 'COMMON.INACTIVE', value: 'false' }];
+  public readonly statusFilters = [
+    { label: 'COMMON.FILTERS.ALL', value: '' },
+    { label: 'BRANCH_DETAIL.HEADER.STATE_ACTIVE', value: 'ACTIVE' },
+    { label: 'BRANCH_DETAIL.HEADER.STATE_SUSPENDED', value: 'SUSPENDED' },
+    { label: 'BRANCH_DETAIL.HEADER.STATE_PENDING', value: 'PENDING' },
+  ];
+
+  /** Summary cards — head office only (branch staff see just their branch). */
+  public counts: Record<string, number> | null = null;
+  public readonly countCards = [
+    { key: 'all', value: '', label: 'BANK_DETAIL.BRANCHES.COUNTS.ALL', icon: 'pi-sitemap', tone: 'bg-primary-50 text-primary-600 dark:bg-primary-900/30 dark:text-primary-300' },
+    { key: 'active', value: 'ACTIVE', label: 'BANK_DETAIL.BRANCHES.COUNTS.ACTIVE', icon: 'pi-check-circle', tone: 'bg-emerald-50 text-emerald-600 dark:bg-emerald-900/30 dark:text-emerald-300' },
+    { key: 'suspended', value: 'SUSPENDED', label: 'BANK_DETAIL.BRANCHES.COUNTS.SUSPENDED', icon: 'pi-pause-circle', tone: 'bg-red-50 text-red-600 dark:bg-red-900/30 dark:text-red-300' },
+    { key: 'pending', value: 'PENDING', label: 'BANK_DETAIL.BRANCHES.COUNTS.PENDING', icon: 'pi-hourglass', tone: 'bg-amber-50 text-amber-600 dark:bg-amber-900/30 dark:text-amber-300' },
+  ];
+  public get isHeadOffice(): boolean {
+    const p = this.authService.getUserProfile();
+    return !!p && !!p.bankId && !p.branchId;
+  }
+  public fetchCounts() {
+    if (!this.isHeadOffice || !this.bankId) return;
+    this.http.get<any>(`/banks/${this.bankId}/branches/counts`).pipe(takeUntil(this.destroy$))
+      .subscribe({ next: (r) => { this.counts = r?.data ?? null; this.cdr.markForCheck(); }, error: () => { this.counts = null; } });
+  }
+  public applyCountCard(value: string) {
+    this.branchState.searchQuery = '';
+    this.setStatusFilter(value);
+  }
+  public isCountCardOn(value: string): boolean {
+    return !this.branchState.searchQuery && this.statusFilter === value;
+  }
 
   get statusSelectOptions(): SearchSelectOption[] {
     return this.statusFilters.map((f) => ({ value: f.value, label: this.translate.instant(f.label) }));
@@ -137,15 +168,16 @@ export class BankBranchesComponent implements OnInit, OnDestroy {
     // hard refresh (they're literally part of the current URL already).
     const qp = readListFilters(this.route);
     if (qp['search']) this.branchState.searchQuery = qp['search'];
-    if (qp['status']) this.statusFilter = qp['status'];
+    if (qp['status'] && this.statusFilters.some((f) => f.value === qp['status'])) this.statusFilter = qp['status'];
 
     this.setupSearchDebouncer();
     this.fetchPaginatedBranches();
+    this.fetchCounts();
 
     this.realtimeService.onResource('branches')
       .pipe(debounceTime(500), takeUntil(this.destroy$))
       .subscribe((event) => {
-        if (!event.bankId || event.bankId === this.bankId) this.fetchPaginatedBranches(false);
+        if (!event.bankId || event.bankId === this.bankId) { this.fetchPaginatedBranches(false); this.fetchCounts(); }
       });
   }
 
@@ -211,7 +243,7 @@ export class BankBranchesComponent implements OnInit, OnDestroy {
       params = params.set('search', this.branchState.searchQuery);
     }
     if (this.statusFilter) {
-      params = params.set('isActive', this.statusFilter);
+      params = params.set('state', this.statusFilter);
     }
 
     this.http
@@ -248,6 +280,8 @@ export class BankBranchesComponent implements OnInit, OnDestroy {
   // 🚀 Receives the new branch from the shared modal component
   public handleBranchCreated(newBranch: any) {
     this.branchState.data.unshift(newBranch);
+    this.branchState.total += 1;
+    this.fetchCounts();
     this.cdr.markForCheck();
   }
 
@@ -303,17 +337,18 @@ export class BankBranchesComponent implements OnInit, OnDestroy {
       .subscribe({
         next: (res: any) => {
           branch.isActive = newStatus;
+          this.fetchCounts();
           this.messageService.add({
             severity: 'success',
             summary: this.translate.instant('COMMON.TOAST.UPDATED'),
-            detail: res.message || `Branch is now ${newStatus ? 'Active' : 'Inactive'}.`
+            detail: res.message || this.translate.instant('COMMON.TOAST.UPDATED')
           });
         },
         error: (err) => {
           this.messageService.add({
             severity: 'error',
             summary: this.translate.instant('COMMON.TOAST.FAILED'),
-            detail: err.error?.message || 'Could not update branch status.'
+            detail: err.error?.message || this.translate.instant('COMMON.TOASTS.OPERATION_FAILED')
           });
         }
       });

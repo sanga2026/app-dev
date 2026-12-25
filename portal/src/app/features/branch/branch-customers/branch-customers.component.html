@@ -8,22 +8,30 @@
     </div>
     <ng-container *appHasPermission="['customers', 'create']">
       <app-button [label]="'BRANCH_DASHBOARD.ACTIONS.NEW_CUSTOMER' | translate" icon="pi-user-plus"
-                  (onClick)="showCreateModal = true"></app-button>
+                  data-testid="customer-add-open" (onClick)="showCreateModal = true"></app-button>
     </ng-container>
   </div>
 
+  <!-- Count cards — click one to filter the list. -->
+  <app-customer-count-cards [counts]="counts" [current]="cardState" (picked)="applyCard($event)"></app-customer-count-cards>
+
   <!-- Filters + search — compact search-select filters left, search flush right. -->
-  <div class="card p-4 flex flex-wrap items-center gap-2">
+  <div class="card p-4 flex flex-wrap items-end gap-2">
     <div class="w-40 shrink-0">
+      <p class="text-[11px] font-semibold text-slate-500 dark:text-slate-400 mb-1">{{ 'CUSTOMERS_LIST.FILTER_STATUS' | translate }}</p>
       <app-search-select [options]="statusSelectOptions" [ngModel]="statusFilter"
                           (ngModelChange)="setStatusFilter($event ?? '')"
                           [placeholder]="'COMMON.FILTERS.ALL_STATUS' | translate"></app-search-select>
     </div>
     <div class="w-40 shrink-0">
+      <p class="text-[11px] font-semibold text-slate-500 dark:text-slate-400 mb-1">{{ 'CUSTOMERS_LIST.FILTER_KYC' | translate }}</p>
       <app-search-select [options]="kycStatusSelectOptions" [ngModel]="kycStatus"
                           (ngModelChange)="setKycStatusFilter($event ?? '')"
                           [placeholder]="'COMMON.FILTERS.ALL_KYC_STATUS' | translate"></app-search-select>
     </div>
+    <span *ngIf="flag === 'BLOCKED'" class="badge badge-red shrink-0 mb-1.5" data-testid="customer-blocked-chip">
+      <i class="pi pi-ban text-[9px]"></i> {{ 'CUSTOMERS_LIST.BLOCKED_ONLY' | translate }}
+    </span>
     <button *ngIf="hasActiveFilters()" type="button" (click)="clearFilters()"
             class="flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold text-slate-500 dark:text-slate-400
                    hover:text-primary-600 dark:hover:text-primary-400 hover:bg-primary-50 dark:hover:bg-primary-900/20 transition-all shrink-0">
@@ -51,7 +59,7 @@
       <i class="pi pi-users text-2xl text-slate-400"></i>
     </div>
     <p class="font-semibold text-slate-700 dark:text-slate-300">{{ 'GLOBAL_CUSTOMERS.EMPTY_TITLE' | translate }}</p>
-    <p class="text-sm text-slate-400 mt-1">{{ (searchQuery ? 'GLOBAL_CUSTOMERS.EMPTY_SEARCH' : 'BRANCH_CUSTOMERS.EMPTY_DEFAULT') | translate }}</p>
+    <p class="text-sm text-slate-400 mt-1">{{ (searchQuery ? 'GLOBAL_CUSTOMERS.EMPTY_SEARCH' : hasActiveFilters() ? 'CUSTOMERS_LIST.EMPTY_FILTERED' : 'BRANCH_CUSTOMERS.EMPTY_DEFAULT') | translate }}</p>
   </div>
 
   <!-- Customer list -->
@@ -71,7 +79,7 @@
         </tr>
       </thead>
       <tbody>
-        <tr *ngFor="let c of customers"
+        <tr *ngFor="let c of customers" data-testid="customer-row"
             (click)="navigate(c)"
             class="hover:bg-slate-50 dark:hover:bg-slate-800/50 transition-colors cursor-pointer">
 
@@ -91,6 +99,7 @@
                       [class.text-slate-600]="c.customerCategory !== 'CORPORATE'">
                   {{ categoryLabel(c.customerCategory) }}
                 </span>
+                <span *ngIf="c.createdAt" class="text-[10px] text-slate-400 ml-1.5">{{ 'CUSTOMERS_LIST.JOINED' | translate: { date: (c.createdAt | date:'d MMM y') } }}</span>
               </div>
             </div>
           </td>
@@ -123,7 +132,7 @@
 
           <td>
             <div class="flex flex-wrap items-center gap-1">
-              <span class="badge" [class.badge-green]="c.isActive" [class.badge-red]="!c.isActive">
+              <span class="badge" data-testid="customer-state" [class.badge-green]="c.isActive" [class.badge-red]="!c.isActive">
                 {{ (c.isActive ? 'COMMON.ACTIVE' : 'COMMON.INACTIVE') | translate }}
               </span>
               <span *ngIf="c.isBlacklisted" class="badge badge-red" [title]="'CUSTOMER_DETAIL.KYC_BANNER.BLACKLISTED' | translate">

@@ -36,16 +36,25 @@
        platform/bank viewer keeps the original two-row split: search stays
        on its OWN row so it's reliably flush right regardless of how many
        pills wrap on the top row. -->
+  <app-account-count-cards *ngIf="tab === 'ACCOUNTS'" [counts]="accountCounts" [current]="accountCardState"
+                           (picked)="applyAccountCard($event)"></app-account-count-cards>
+  <app-transaction-summary-cards *ngIf="tab === 'TRANSACTIONS'" [summary]="txnSummary" [current]="txnCardState"
+                                 (picked)="applyTxnCard($event)"></app-transaction-summary-cards>
+
   <div class="card p-4 space-y-3 animate-fade-in-up">
-    <div class="flex flex-wrap items-center gap-2">
+    <div class="flex flex-wrap items-end gap-2">
       <!-- Transaction type — Credit/Debit. -->
       <div *ngIf="tab === 'TRANSACTIONS'" class="w-44 shrink-0">
+        <p class="text-[11px] font-semibold text-slate-500 dark:text-slate-400 mb-1">{{ 'TXN_LIST.FILTER_TYPE' | translate }}</p>
         <app-search-select [options]="txnTypeSelectOptions" [ngModel]="txnType"
                             (ngModelChange)="setTxnTypeFilter($event ?? '')"
                             [placeholder]="'GLOBAL_ACCOUNTING.TYPE_FILTER_LABEL' | translate"></app-search-select>
       </div>
-      <app-date-range-filter *ngIf="tab === 'TRANSACTIONS'" [dateFrom]="dateFrom" [dateTo]="dateTo"
+      <div *ngIf="tab === 'TRANSACTIONS'" class="shrink-0">
+        <p class="text-[11px] font-semibold text-slate-500 dark:text-slate-400 mb-1">{{ 'TXN_LIST.FILTER_PERIOD' | translate }}</p>
+        <app-date-range-filter [dateFrom]="dateFrom" [dateTo]="dateTo"
                               (rangeChange)="onDateRangeChange($event)"></app-date-range-filter>
+      </div>
       <!-- Account type — the bank's own CONFIGURED products (account-products
            module), not a hardcoded enum list: two banks can offer completely
            different product line-ups, and this filter should only ever offer
@@ -53,6 +62,7 @@
            chart slice click-through lands on (via the accountType query
            param). Re-fetched whenever the bank filter changes. -->
       <div *ngIf="tab === 'ACCOUNTS' && accountTypeOptions.length > 0" class="w-44 shrink-0">
+        <p class="text-[11px] font-semibold text-slate-500 dark:text-slate-400 mb-1">{{ 'ACCOUNTS_LIST.FILTER_TYPE' | translate }}</p>
         <app-search-select [options]="accountTypeSelectOptions" [ngModel]="accountType"
                             (ngModelChange)="onAccountTypeChange($event ?? '')"
                             [placeholder]="'GLOBAL_ACCOUNTING.ALL_TYPES' | translate"></app-search-select>
@@ -60,6 +70,7 @@
       <!-- Account status — fixed system enum (unlike accountType, every bank
            shares the identical set of account lifecycle statuses). -->
       <div *ngIf="tab === 'ACCOUNTS'" class="w-44 shrink-0">
+        <p class="text-[11px] font-semibold text-slate-500 dark:text-slate-400 mb-1">{{ 'ACCOUNTS_LIST.FILTER_STATUS' | translate }}</p>
         <app-search-select [options]="accountStatusSelectOptions" [ngModel]="accountStatus"
                             (ngModelChange)="onAccountStatusChange($event ?? '')"
                             [placeholder]="'GLOBAL_ACCOUNTING.ALL_STATUSES' | translate"></app-search-select>
@@ -69,6 +80,16 @@
                      hover:text-primary-600 dark:hover:text-primary-400 hover:bg-primary-50 dark:hover:bg-primary-900/20 transition-all shrink-0">
         <i class="pi pi-filter-slash text-xs"></i> {{ 'COMMON.ACTIONS.CLEAR_FILTERS' | translate }}
       </button>
+      <span *ngIf="tab === 'ACCOUNTS' && accountFlag" data-testid="account-flag-chip"
+            class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-bold bg-primary-50 text-primary-700 dark:bg-primary-900/30 dark:text-primary-300 shrink-0">
+        {{ ('ACCOUNTS_LIST.FLAG.' + accountFlag) | translate }}
+        <button type="button" (click)="applyAccountCard({ status: '', flag: '' })"><i class="pi pi-times text-[9px]"></i></button>
+      </span>
+      <span *ngIf="tab === 'TRANSACTIONS' && txnFlag" data-testid="txn-flag-chip"
+            class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-bold bg-primary-50 text-primary-700 dark:bg-primary-900/30 dark:text-primary-300 shrink-0">
+        {{ ('TXN_LIST.FLAG.' + txnFlag) | translate }}
+        <button type="button" (click)="applyTxnCard({ type: txnType, flag: '' })"><i class="pi pi-times text-[9px]"></i></button>
+      </span>
       <ng-container *ngIf="isBranchScoped" [ngTemplateOutlet]="downloadAndSearch"></ng-container>
     </div>
 
@@ -106,7 +127,7 @@
   <div *ngIf="!state.isLoading && state.data.length === 0" class="card p-12 text-center">
     <i class="pi" [class.pi-wallet]="tab === 'ACCOUNTS'" [class.pi-receipt]="tab === 'TRANSACTIONS'"
        class="text-3xl text-slate-300 block mb-3"></i>
-    <p class="font-semibold text-slate-500">{{ (tab === 'ACCOUNTS' ? 'GLOBAL_ACCOUNTING.EMPTY_ACCOUNTS' : 'GLOBAL_ACCOUNTING.EMPTY_TRANSACTIONS') | translate }}</p>
+    <p class="font-semibold text-slate-500">{{ (hasActiveFilters() ? (tab === 'ACCOUNTS' ? 'ACCOUNTS_LIST.EMPTY_FILTERED' : 'TXN_LIST.EMPTY_FILTERED') : (tab === 'ACCOUNTS' ? 'GLOBAL_ACCOUNTING.EMPTY_ACCOUNTS' : 'GLOBAL_ACCOUNTING.EMPTY_TRANSACTIONS')) | translate }}</p>
   </div>
 
   <!-- Accounts table -->

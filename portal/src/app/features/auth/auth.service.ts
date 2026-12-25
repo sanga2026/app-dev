@@ -2,7 +2,7 @@ import { GlobalSettingsService } from '../../core/services/global-settings.servi
 import { Injectable, Injector, inject } from '@angular/core';
 import { Router } from '@angular/router';
 import { HttpClient } from '@angular/common/http';
-import { BehaviorSubject, Observable, tap } from 'rxjs';
+import { BehaviorSubject, Observable, catchError, map, of, tap } from 'rxjs';
 import { environment } from '../../../environments/environment';
 import { TranslateService } from '@ngx-translate/core';
 import { RealtimeService } from '../../core/services/realtime.service';
@@ -192,6 +192,7 @@ export class AuthService {
       this.http.post(`${environment.apiUrl}/auth/logout`, {}).subscribe({ next: () => {}, error: () => {} });
     }
     this.clearAllStorage();
+    this.grantable = null;
     // Offline counter: the pass and the member list go; entries already
     // taken stay on the PC until this person signs in and they are sent.
     void forgetOfflineCopies();
@@ -317,6 +318,31 @@ export class AuthService {
    *   - Checked strictly against resource.action in the matrix
    *   - Empty matrix (no keys at all) → nothing (no role name ever grants access)
    */
+  /** What this person may switch on in a role (GET /roles/grantable):
+   * their own permissions plus, for head office, every permission of the
+   * standard bank roles. Loaded only when a role editor opens. */
+  private grantable: Record<string, Record<string, boolean>> | null = null;
+
+  public loadGrantable(): Observable<void> {
+    if (this.grantable || !(this.hasPermission('roles', 'create') || this.hasPermission('roles', 'update'))) return of(void 0);
+    return this.http.get<{ data: Record<string, Record<string, boolean>> }>(`${environment.apiUrl}/roles/grantable`).pipe(
+      map((r) => { this.grantable = r?.data ?? {}; }),
+      catchError(() => of(void 0)),
+    );
+  }
+
+  /** Roles are made by head office (or the platform); a branch user only
+   * views them, whatever their role holds (the API refuses the same). */
+  public canManageRoles(action: 'create' | 'update' | 'delete'): boolean {
+    const p: any = this.getUserProfile();
+    return this.hasPermission('roles', action) && !(p?.bankId && p?.branchId);
+  }
+
+  /** May this person switch on resource.action in a role they edit? */
+  public canGrant(resource: string, action: string): boolean {
+    return this.hasPermission(resource, action) || this.grantable?.[resource]?.[action] === true;
+  }
+
   public hasPermission(resource: string, action: string): boolean {
     const userProfile = this.getUserProfile();
     if (!userProfile) return false;

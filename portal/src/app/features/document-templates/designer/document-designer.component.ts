@@ -1,3 +1,4 @@
+import { PdfPreviewService } from '../../../shared/services/pdf-preview.service';
 import {
   ChangeDetectionStrategy, ChangeDetectorRef, Component, ElementRef, HostListener, OnDestroy, OnInit, ViewChild, inject,
 } from '@angular/core';
@@ -96,6 +97,7 @@ export class DocumentDesignerComponent implements OnInit, OnDestroy {
   private route = inject(ActivatedRoute);
   private router = inject(Router);
   private sanitizer = inject(DomSanitizer);
+  private pdf = inject(PdfPreviewService);
   private toast = inject(MessageService);
   private translate = inject(TranslateService);
   private cdr = inject(ChangeDetectorRef);
@@ -1208,9 +1210,10 @@ export class DocumentDesignerComponent implements OnInit, OnDestroy {
     this.previewLoading = true;
     this.svc.previewLayout(this.documentType, this.layout).subscribe({
       next: (blob) => {
-        this.previewRaw = URL.createObjectURL(blob);
-        this.previewUrl = this.sanitizer.bypassSecurityTrustResourceUrl(this.previewRaw);
+        // The sample opens in the app's shared preview (Download / Print in its top bar).
         this.previewLoading = false;
+        this.previewOpen = false;
+        this.pdf.open(blob, sampleFileName(this.name, String(this.documentType || 'form')), this.name || undefined);
         this.cdr.markForCheck();
       },
       error: async (e) => {
@@ -1306,4 +1309,10 @@ export class DocumentDesignerComponent implements OnInit, OnDestroy {
     this.toast.add({ severity: 'error', summary: this.translate.instant('COMMON.TOAST.ERROR'), detail: extractErrorMessage(e) });
     this.cdr.markForCheck();
   }
+}
+
+/** A sample PDF's file name from the form's name: "Account statement (copy)" → "account-statement-copy-sample.pdf". */
+function sampleFileName(name: string, fallback: string): string {
+  const base = (name || '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || fallback.toLowerCase().replace(/_/g, '-');
+  return `${base}-sample.pdf`;
 }

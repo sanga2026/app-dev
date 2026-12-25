@@ -208,7 +208,7 @@ const NAV_BRANCH_MGR = {
   users: true,
   loans: true,
   'loan-approval-limits': true,
-  roles: true, // copy and adjust roles for the branch's staff (they hold the counter permissions head office does not)
+  roles: true, // view the bank's roles (made by head office) to give them to staff
   geography: false,
   currencies: false,
   'master-data': false,
@@ -955,11 +955,11 @@ export async function seedSystemRoles() {
         // Help portal: everyone reads; the platform writes standard articles, a bank its own.
         'help-articles': READ_ONLY,
         users: { read: true, create: true, update: true, delete: false },
-        // Branch Manager may define their own bank-scoped custom roles (e.g. a
-        // branch-specific variant of Staff) — system role templates remain
-        // untouchable regardless (RolesService blocks editing/deleting those
-        // for anyone but a Platform Owner, independent of this flag).
-        roles: { read: true, create: true, update: true, delete: false },
+        // Roles are managed by head office and shared by every branch: a
+        // Branch Manager sees them and gives them to staff, but never creates,
+        // copies, changes or deletes one (RolesService.assertHeadOffice also
+        // refuses any branch user).
+        roles: { read: true, create: false, update: false, delete: false },
         geography: READ_ONLY,
         currencies: READ_ONLY,
         'master-data': READ_ONLY,

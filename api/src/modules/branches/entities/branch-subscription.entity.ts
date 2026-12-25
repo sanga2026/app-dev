@@ -125,6 +125,18 @@ export class BranchSubscriptionEntity extends BaseBankingEntity {
   @Column({ type: 'timestamptz', nullable: true })
   initialDepositCollectedAt: Date | null;
 
+  // --- Unpaid deposit on a live branch (docs/plans.md): the pay-by date
+  // ('YYYY-MM-DD'), set once by the reminder job to the branch's bill date,
+  // and the deposit's own reminder de-duplication. ---
+  @Column({ type: 'date', nullable: true })
+  depositDueDate: string | null;
+
+  @Column({ type: 'varchar', length: 20, nullable: true })
+  depositReminderStage: string | null;
+
+  @Column({ type: 'timestamptz', nullable: true })
+  depositReminderSentAt: Date | null;
+
   // --- The branch's own copy of its plan's terms (docs/plans.md), taken
   // when the plan is chosen, so a later price change on the plan never
   // changes what this branch already agreed to. ---

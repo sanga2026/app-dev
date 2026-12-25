@@ -356,10 +356,10 @@ export class UsersService {
       // this guard an email-less onboarding ran an unfiltered "fetch the
       // first user in the table" query every time for no reason.
       if (normalizedEmail) {
-        const existing = await this.userRepo.findOne({
-          where: { email: normalizedEmail },
-        });
-        if (existing)
+        // email_in_use() looks across every bank (row-level security would
+        // hide another bank's user) and answers yes/no only.
+        const [{ taken }] = await this.userRepo.query('SELECT email_in_use($1) AS taken', [normalizedEmail]);
+        if (taken)
           throw new CodedConflictException('USERS.EMAIL_EXISTS', 'A user with this email already exists.');
       }
 

@@ -216,6 +216,9 @@
       <app-bank-users class="block animate-fade-in-up" [bankId]="bank.id" [currentLayout]="currentLayout"></app-bank-users>
     </ng-container>
 
+    <ng-container *ngIf="activeTab === 'branchdirectory'">
+      <app-bank-branch-directory class="block animate-fade-in-up" [bankId]="bank.id"></app-bank-branch-directory>
+    </ng-container>
     <ng-container *ngIf="activeTab === 'branches'">
       <app-bank-branches class="block animate-fade-in-up" [bankId]="bank.id" [currentLayout]="currentLayout"></app-bank-branches>
     </ng-container>

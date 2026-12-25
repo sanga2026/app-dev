@@ -1,5 +1,5 @@
 import { Injectable, Logger, HttpException } from '@nestjs/common';
-import { SubscriptionBillingService, SettleResult } from '../banks/subscription-billing.service';
+import { SubscriptionBillingService, SettleResult, localDay } from '../banks/subscription-billing.service';
 import {
   CodedNotFoundException,
   CodedInternalServerErrorException,
@@ -265,8 +265,22 @@ export class BranchSubscriptionService {
         depositsPaid + 0.004 >= fee
       ) {
         subscription.initialDepositCollectedAt = savedPayment.paymentDate;
+        subscription.depositReminderStage = null;
         subscription.updatedBy = requesterId;
         await this.subscriptionRepo.save(subscription);
+        // The deposit was the reason this branch stopped: start it again,
+        // unless a bill is overdue as well.
+        const branch = await this.branchRepo.findOne({ where: { id: branchId } });
+        const billsOverdue = new Date() >= new Date(subscription.nextBillingDate)
+          || (await this.billing.outstandingOverdue(bankId, branchId, subscription));
+        if (branch?.suspendedForNonPaymentAt && !billsOverdue) {
+          branch.isActive = true;
+          branch.suspendedForNonPaymentAt = null;
+          branch.updatedBy = requesterId;
+          await this.branchRepo.save(branch);
+          settlement = { advanced: 0, reactivated: true, outstanding: 0, credit: 0 } as SettleResult;
+          this.logger.log(`[BRANCH_REACTIVATED_ON_DEPOSIT]: branch ${branchId} started again — its deposit is paid.`);
+        }
       } else if (dto.paymentType === SubscriptionPaymentType.RECURRING) {
         // Allocated against the branch's bills — see
         // BankSubscriptionService.recordPayment().
@@ -343,10 +357,9 @@ export class BranchSubscriptionService {
       );
     }
     const priced = this.billing.priceBranch(sub);
-    const branch = await this.branchRepo.findOne({ where: { id: branchId }, select: ['id', 'suspendedForNonPaymentAt'] });
-    return {
-      success: true,
-      data: await this.bankSubscriptionService.buildPaymentStatus({
+    const branch = await this.branchRepo.findOne({ where: { id: branchId }, select: ['id', 'isActive', 'suspendedForNonPaymentAt'] });
+    const deposit = await this.depositDue(sub, !!branch?.isActive || !!branch?.suspendedForNonPaymentAt);
+    const status = await this.bankSubscriptionService.buildPaymentStatus({
         bankId, branchId,
         planName: sub.plan?.name ?? '',
         billingCycle: sub.billingCycle,
@@ -355,8 +368,29 @@ export class BranchSubscriptionService {
         // other use are billed on the bank's own subscription.
         charge: { total: priced.total, isEstimate: false, base: priced.base, messageCharge: 0, overage: 0, discount: priced.discount },
         suspended: !!branch?.suspendedForNonPaymentAt,
-      }),
-    };
+      });
+    return { success: true, data: { ...status, deposit } };
+  }
+
+  /** The onboarding deposit still owed by a running branch, with its pay-by
+   * date and the day the branch stops if it stays unpaid (docs/plans.md).
+   * Null when nothing is owed, or the branch has not started yet (it cannot
+   * start before paying). */
+  private async depositDue(sub: BranchSubscriptionEntity, running: boolean) {
+    const fee = sub.onboardingFee == null ? 0 : Number(sub.onboardingFee);
+    if (!(fee > 0) || sub.initialDepositCollectedAt || !running) return null;
+    const [row] = await this.paymentRepo.manager.query(
+      `SELECT COALESCE(SUM(amount), 0)::float AS s FROM subscription_payments
+        WHERE "branchId" = $1 AND "paymentType" = 'INITIAL_DEPOSIT' AND deleted_at IS NULL`, [sub.branchId]);
+    const paid = Number(row?.s ?? 0);
+    const owed = Math.round(Math.max(0, fee - paid) * 100) / 100;
+    if (owed <= 0.004) return null;
+    const due = sub.depositDueDate ? localDay(sub.depositDueDate) : localDay(new Date(sub.nextBillingDate));
+    const { graceDays } = await this.bankSubscriptionService.reminderDays();
+    const stopOn = new Date(due); stopOn.setDate(stopOn.getDate() + Math.max(graceDays, 1));
+    const today = localDay(new Date());
+    const daysUntilDue = Math.round((due.getTime() - today.getTime()) / 86400000);
+    return { fee, paid, owed, dueDate: due, daysUntilDue, overdue: daysUntilDue < 0, stopOn };
   }
 
   async getForBranch(branchId: string) {

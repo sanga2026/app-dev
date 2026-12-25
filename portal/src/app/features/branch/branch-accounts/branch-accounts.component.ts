@@ -20,11 +20,12 @@ import { accountTypeLabel, accountStatusLabel, LOAN_TYPE_VALUES } from '../../..
 import { RecordCountComponent } from '../../../shared/components/ui/record-count/record-count.component';
 import { SearchSelectComponent, SearchSelectOption } from '../../../shared/components/ui/search-select/search-select.component';
 import { ButtonComponent } from '../../../shared/components/ui/button/button.component';
+import { AccountCountCardsComponent, AccountCardFilter, AccountCounts } from '../../../shared/components/accounts/account-count-cards/account-count-cards.component';
 
 @Component({
   selector: 'app-branch-accounts',
   standalone: true,
-  imports: [CommonModule, FormsModule, RouterLink, TranslateModule, TooltipModule, HasPermissionDirective, InfiniteScrollDirective, LoadingSkeletonComponent, QuickTransactionModalComponent, CustomerAccountsComponent, RecordCountComponent, SearchSelectComponent, ButtonComponent],
+  imports: [CommonModule, FormsModule, RouterLink, TranslateModule, TooltipModule, HasPermissionDirective, InfiniteScrollDirective, LoadingSkeletonComponent, QuickTransactionModalComponent, CustomerAccountsComponent, RecordCountComponent, SearchSelectComponent, ButtonComponent, AccountCountCardsComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './branch-accounts.component.html',
 })
@@ -75,6 +76,12 @@ export class BranchAccountsComponent implements OnInit, OnDestroy {
   typeOptions: string[] = [];
   activeFilter = 'ALL'; searchQuery = '';
   statusFilter = '';
+  /** Card filter the status list can't express (DORMANT, RESTRICTED, MATURING). */
+  flag = '';
+  counts: AccountCounts | null = null;
+  get cardState(): AccountCardFilter & { search?: string } {
+    return { status: this.statusFilter, flag: this.flag, search: this.searchQuery };
+  }
   readonly statusOptions = ['', 'ACTIVE', 'DORMANT', 'INOPERATIVE', 'FROZEN', 'BLOCKED', 'CLOSED', 'NPA', 'UNDER_LITIGATION'];
 
   get typeSelectOptions(): SearchSelectOption[] {
@@ -107,15 +114,17 @@ export class BranchAccountsComponent implements OnInit, OnDestroy {
     if (qp['search']) this.searchQuery = qp['search'];
     if (qp['type']) this.activeFilter = qp['type'];
     if (qp['status']) this.statusFilter = qp['status'];
+    if (qp['flag']) this.flag = qp['flag'];
 
     this.loadTypeOptions();
     this.fetch();
+    this.fetchCounts();
 
     // Live: any account/transaction change in this branch (from any session) refreshes the list.
     this.realtimeService.onResource(['accounts', 'transactions'])
       .pipe(debounceTime(500), takeUntil(this.destroy$))
       .subscribe((event) => {
-        if (!event.branchId || event.branchId === this.branchId) this.fetch();
+        if (!event.branchId || event.branchId === this.branchId) { this.fetch(); this.fetchCounts(); }
       });
   }
   ngOnDestroy() { this.destroy$.next(); this.destroy$.complete(); clearTimeout(this.searchTimer); }
@@ -125,6 +134,7 @@ export class BranchAccountsComponent implements OnInit, OnDestroy {
       search: this.searchQuery,
       type: this.activeFilter === 'ALL' ? null : this.activeFilter,
       status: this.statusFilter,
+      flag: this.flag,
     });
   }
 
@@ -147,19 +157,37 @@ export class BranchAccountsComponent implements OnInit, OnDestroy {
 
   // A dropdown also reports its value when it first settles; only a real
   // change of filter should fetch the list again.
-  setFilter(f: string) { if (f === this.activeFilter) return; this.activeFilter = f; this.persistFilters(); this.fetch(); }
-  setStatusFilter(s: string) { if (s === this.statusFilter) return; this.statusFilter = s; this.persistFilters(); this.fetch(); }
+  setFilter(f: string) { if (f === this.activeFilter) return; this.activeFilter = f; this.persistFilters(); this.fetch(); this.fetchCounts(); }
+  setStatusFilter(s: string) { if (s === this.statusFilter && !this.flag) return; this.statusFilter = s; this.flag = ''; this.persistFilters(); this.fetch(); }
+
+  /** A card was clicked: its state replaces the status filter. */
+  applyCard(f: AccountCardFilter) {
+    this.statusFilter = f.status; this.flag = f.flag; this.searchQuery = '';
+    this.persistFilters(); this.fetch();
+  }
+
+  /** Cards follow the Type filter, not the card or search. */
+  fetchCounts() {
+    if (!this.bankId || !this.branchId) return;
+    let params = new HttpParams();
+    if (this.activeFilter !== 'ALL') params = params.set('accountType', this.activeFilter);
+    this.http.get<any>(`/banks/${this.bankId}/branches/${this.branchId}/accounts/counts`, { params })
+      .pipe(takeUntil(this.destroy$))
+      .subscribe({ next: (r) => { this.counts = r.data ?? null; this.cdr.detectChanges(); }, error: () => {} });
+  }
 
   hasActiveFilters(): boolean {
-    return !!this.searchQuery || this.activeFilter !== 'ALL' || !!this.statusFilter;
+    return !!this.searchQuery || this.activeFilter !== 'ALL' || !!this.statusFilter || !!this.flag;
   }
 
   clearFilters() {
     this.searchQuery = '';
     this.activeFilter = 'ALL';
     this.statusFilter = '';
+    this.flag = '';
     this.persistFilters();
     this.fetch();
+    this.fetchCounts();
   }
 
   fetch(more = false) {
@@ -168,11 +196,12 @@ export class BranchAccountsComponent implements OnInit, OnDestroy {
     let params = new HttpParams().set('limit', this.limit).set('offset', this.offset).set('search', this.searchQuery);
     if (this.activeFilter !== 'ALL') params = params.set('accountType', this.activeFilter);
     if (this.statusFilter) params = params.set('status', this.statusFilter);
+    if (this.flag) params = params.set('flag', this.flag);
     // Try branch-level accounts endpoint; fall back gracefully
     this.http.get<any>(`/banks/${this.bankId}/branches/${this.branchId}/accounts`, { params })
       .pipe(takeUntil(this.destroy$), finalize(() => { this.isLoading = false; this.cdr.detectChanges(); }))
       .subscribe({
-        next: (r) => { const d = r.data ?? r ?? []; this.accounts = more ? [...this.accounts, ...d] : d; this.offset += d.length; this.hasMore = d.length === this.limit; this.total = r.total ?? this.accounts.length; this.cdr.detectChanges(); },
+        next: (r) => { const d = r.data ?? r ?? []; this.accounts = more ? [...this.accounts, ...d] : d; this.offset += d.length; this.total = r.total ?? this.accounts.length; this.hasMore = d.length === this.limit && this.accounts.length < this.total; this.cdr.detectChanges(); },
         error: () => { this.cdr.detectChanges(); }
       });
   }

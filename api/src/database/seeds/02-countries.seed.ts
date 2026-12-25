@@ -143,6 +143,13 @@ export async function seedCountries() {
     },
   ];
 
+  // First install only. Once the platform has its own country list, a seed
+  // run must never bring back countries the admin removed (2026-12-25: every
+  // run used to re-add all 17 after the list was cut to India).
+  if ((await repo.count()) > 0) {
+    console.log('✅ Countries: list already set up, left as it is');
+    return;
+  }
   for (const country of countries) {
     const exists = await repo.findOne({ where: { code: country.code! } });
     if (!exists) {

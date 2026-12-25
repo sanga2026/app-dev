@@ -1,0 +1,99 @@
+<div class="space-y-4" data-testid="branch-directory">
+
+  <div class="flex flex-col sm:flex-row sm:justify-between sm:items-center gap-3 border-b border-slate-100 dark:border-slate-700 pb-4">
+    <div>
+      <h2 class="section-title">{{ 'BANK_DETAIL.BRANCHES.TITLE' | translate }}</h2>
+      <p class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">{{ 'BANK_DETAIL.BRANCH_DIRECTORY.SUBTITLE' | translate }}</p>
+    </div>
+    <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-slate-100 dark:bg-slate-800 text-[11px] font-semibold text-slate-600 dark:text-slate-300 self-start sm:self-auto">
+      <i class="pi pi-eye text-[10px]"></i>{{ 'BANK_DETAIL.BRANCH_DIRECTORY.READ_ONLY' | translate }}
+    </span>
+  </div>
+
+  <div *ngIf="counts" class="grid grid-cols-2 xl:grid-cols-4 gap-3 stagger" data-testid="branch-counts">
+    <button *ngFor="let c of countCards" type="button" (click)="applyCard(c.value)" [attr.data-key]="c.key"
+            class="card p-4 text-left animate-fade-in-up hover:shadow-card-md hover:-translate-y-0.5 transition-all"
+            [class.ring-2]="isCardOn(c.value)" [class.ring-primary-500]="isCardOn(c.value)">
+      <div class="flex items-center justify-between">
+        <span class="text-[11px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">{{ c.label | translate }}</span>
+        <span class="w-8 h-8 rounded-xl flex items-center justify-center" [ngClass]="c.tone"><i class="pi text-sm" [ngClass]="c.icon"></i></span>
+      </div>
+      <p class="mt-2 text-2xl font-bold text-slate-900 dark:text-white" data-testid="branch-count-value">{{ counts[c.key] | number }}</p>
+    </button>
+  </div>
+
+  <div class="flex flex-wrap items-end gap-2">
+    <div class="w-44 shrink-0">
+      <p class="text-[11px] font-semibold text-slate-500 dark:text-slate-400 mb-1">{{ 'BANK_DETAIL.BRANCHES.FILTER_STATE' | translate }}</p>
+      <app-search-select [options]="stateSelectOptions" [ngModel]="state" (ngModelChange)="setState($event ?? '')"
+                         [placeholder]="'COMMON.FILTERS.ALL' | translate"></app-search-select>
+    </div>
+    <button *ngIf="hasFilters()" type="button" (click)="clearFilters()"
+            class="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-[11px] font-bold text-slate-500 dark:text-slate-400 hover:text-primary-600 hover:bg-primary-50 dark:hover:bg-primary-900/20 transition-all shrink-0">
+      <i class="pi pi-filter-slash text-[10px]"></i> {{ 'COMMON.ACTIONS.CLEAR_FILTERS' | translate }}
+    </button>
+    <div class="relative w-full sm:w-64 sm:ml-auto group">
+      <i class="pi pi-search absolute left-3.5 pointer-events-none z-10 top-1/2 -translate-y-1/2 text-slate-400 text-sm group-focus-within:text-blue-500 transition-colors"></i>
+      <input type="text" [placeholder]="'BANK_DETAIL.BRANCH_DIRECTORY.SEARCH' | translate" (input)="onSearch($event)" [value]="search"
+             style="padding-left: 2.5rem !important"
+             class="w-full pr-3 py-2 bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-600 rounded-lg text-sm outline-none focus:border-primary-500 focus:ring-2 focus:ring-primary-500/20 text-slate-900 dark:text-white transition-all" />
+    </div>
+  </div>
+
+  <div *ngIf="rows.length > 0" class="flex items-center justify-end">
+    <app-record-count [loaded]="rows.length" [total]="total" (refresh)="load(false)" [refreshing]="loading"></app-record-count>
+  </div>
+
+  <div #dirScroll class="max-h-[65vh] overflow-y-auto rounded-xl border border-slate-100 dark:border-slate-800">
+    <table class="w-full text-sm">
+      <thead class="sticky top-0 z-[5] bg-white dark:bg-slate-900">
+        <tr class="border-b border-slate-200 dark:border-slate-700 text-left">
+          <th class="py-3 px-3 text-xs font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider">{{ 'BANK_DETAIL.BRANCHES.TABLE.INFO' | translate }}</th>
+          <th class="py-3 px-3 text-xs font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider">{{ 'BANK_DETAIL.BRANCHES.TABLE.LOCATION' | translate }}</th>
+          <th class="py-3 px-3 text-xs font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider">{{ 'BANK_DETAIL.BRANCHES.TABLE.MANAGER' | translate }}</th>
+          <th class="py-3 px-3 text-xs font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider text-right">{{ 'BANK_DETAIL.BRANCH_DIRECTORY.STAFF' | translate }}</th>
+          <th class="py-3 px-3 text-xs font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider">{{ 'BANK_DETAIL.BRANCHES.TABLE.STATUS' | translate }}</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr *ngFor="let r of rows" class="border-b border-slate-100 dark:border-slate-800 animate-fade-in" data-testid="directory-row">
+          <td class="py-3 px-3">
+            <div class="flex items-center gap-3">
+              <span class="w-9 h-9 rounded-xl bg-primary-50 dark:bg-primary-900/30 text-primary-600 dark:text-primary-300 flex items-center justify-center shrink-0"><i class="pi pi-building text-sm"></i></span>
+              <div class="min-w-0">
+                <div class="font-semibold text-slate-900 dark:text-white truncate">{{ r.name }}</div>
+                <div class="font-mono text-[11px] text-slate-500">{{ r.branchCode }}</div>
+              </div>
+            </div>
+          </td>
+          <td class="py-3 px-3 text-slate-600 dark:text-slate-300">{{ r.city || '—' }}<ng-container *ngIf="r.state">, {{ r.state }}</ng-container></td>
+          <td class="py-3 px-3 text-slate-600 dark:text-slate-300">{{ r.managerName || '—' }}</td>
+          <td class="py-3 px-3 text-right tabular-nums text-slate-700 dark:text-slate-200">{{ r.staffCount | number }}</td>
+          <td class="py-3 px-3">
+            <span class="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-semibold"
+                  [ngClass]="{
+                    'bg-emerald-50 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-300': stateOf(r) === 'ACTIVE',
+                    'bg-red-50 text-red-700 dark:bg-red-900/30 dark:text-red-300': stateOf(r) === 'SUSPENDED',
+                    'bg-amber-50 text-amber-700 dark:bg-amber-900/30 dark:text-amber-300': stateOf(r) === 'PENDING'
+                  }">{{ ('BRANCH_DETAIL.HEADER.STATE_' + stateOf(r)) | translate }}</span>
+            <div *ngIf="r.activatedAt" class="text-[11px] text-slate-500 mt-0.5">{{ 'BANK_DETAIL.BRANCH_DIRECTORY.LIVE_SINCE' | translate: { date: (r.activatedAt | date: 'd MMM y') } }}</div>
+            <div *ngIf="r.suspendedForNonPaymentAt" class="text-[11px] text-red-600 mt-0.5">{{ 'BANK_DETAIL.BRANCH_DIRECTORY.UNPAID' | translate }}</div>
+          </td>
+        </tr>
+        <tr *ngIf="!loading && rows.length === 0">
+          <td colspan="5" class="text-center py-12 text-slate-500">
+            {{ (failed ? 'COMMON.TOASTS.OPERATION_FAILED' : hasFilters() ? 'BANK_DETAIL.BRANCHES.EMPTY_FILTERED' : 'BANK_DETAIL.BRANCHES.EMPTY_MESSAGE') | translate }}
+          </td>
+        </tr>
+      </tbody>
+    </table>
+    <div *ngIf="hasMore && rows.length > 0" appInfiniteScroll [appInfiniteScrollRoot]="dirScroll" [scrollDisabled]="loading" (scrolled)="load(true)" class="min-h-[40px] flex items-center justify-center">
+      <i *ngIf="loading" class="pi pi-spin pi-spinner text-slate-400 text-sm"></i>
+    </div>
+    <div *ngIf="loading && rows.length === 0" class="py-10 flex justify-center"><i class="pi pi-spin pi-spinner text-slate-400"></i></div>
+  </div>
+
+  <p class="text-[11px] text-slate-500 dark:text-slate-400 flex items-start gap-1.5">
+    <i class="pi pi-lock text-[10px] mt-0.5"></i>{{ 'BANK_DETAIL.BRANCH_DIRECTORY.GRANT_NOTE' | translate }}
+  </p>
+</div>

@@ -41,20 +41,20 @@
       </div>
 
       <div class="flex items-center gap-2 shrink-0 flex-wrap">
-        <ng-container *appHasPermission="['roles', 'create']">
+        <ng-container *ngIf="authService.canManageRoles('create')">
           <app-button *ngIf="!isEditing" variant="secondary" icon="pi-copy" [label]="'ROLES_MODULE.COPY.ACTION' | translate"
                       (onClick)="showCopy = true"></app-button>
         </ng-container>
         <!-- Delete: needs roles.delete; a Standard role also needs manageSystem
              at platform level (the API checks the same). A role still given to
              users cannot be deleted — the button explains why. -->
-        <ng-container *appHasPermission="['roles', 'delete']">
+        <ng-container *ngIf="authService.canManageRoles('delete')">
           <span *ngIf="!isEditing && canDelete" [pTooltip]="(role.usersCount ?? 0) > 0 ? ('ROLES_MODULE.CARD.DELETE_IN_USE' | translate: { count: role.usersCount }) : ''" tooltipPosition="bottom">
             <app-button variant="danger-light" icon="pi-trash" [label]="'ROLE_DETAIL.GENERAL.DELETE_ROLE' | translate"
                         [disabled]="(role.usersCount ?? 0) > 0" (onClick)="showDeleteModal = true"></app-button>
           </span>
         </ng-container>
-        <ng-container *ngIf="authService.hasPermission('roles', 'update') && (!role.isSystemRole || authService.hasPermission('roles', 'manageSystem'))">
+        <ng-container *ngIf="authService.canManageRoles('update') && (!role.isSystemRole || authService.hasPermission('roles', 'manageSystem'))">
           <app-button *ngIf="!isEditing" variant="primary" icon="pi-pencil" [label]="'PERMISSIONS.EDIT_ROLE' | translate" (onClick)="toggleEdit()"></app-button>
           <app-button *ngIf="isEditing" variant="secondary" [label]="'COMMON.CANCEL' | translate" [disabled]="isSaving" (onClick)="toggleEdit()"></app-button>
           <app-button *ngIf="isEditing" variant="success" icon="pi-check" [label]="'ROLE_DETAIL.GENERAL.SAVE_CHANGES' | translate" [loading]="isSaving" (onClick)="saveChanges()"></app-button>

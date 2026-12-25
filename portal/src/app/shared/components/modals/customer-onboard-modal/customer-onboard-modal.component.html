@@ -213,10 +213,13 @@
                 <app-search-select formControlName="phoneCode" [options]="countryCodes"
                         class="w-32 flex-shrink-0"></app-search-select>
                 <input type="tel" inputmode="numeric" appDigitsOnly formControlName="phoneNumber" placeholder="9876543210" maxlength="10"
-                       [class.border-red-400]="isInvalid('phoneNumber')" />
+                       (input)="onPhoneEdited()" [class.border-red-400]="isInvalid('phoneNumber')" [class.border-amber-400]="phoneNote" />
               </div>
               <p *ngIf="isInvalid('phoneNumber')" class="text-xs text-red-500 mt-1 flex items-center gap-1">
                 <i class="pi pi-exclamation-circle text-[10px]"></i>{{ errorMsg('phoneNumber') }}
+              </p>
+              <p *ngIf="phoneNote && !isInvalid('phoneNumber')" class="text-xs text-amber-600 dark:text-amber-400 mt-1 flex items-start gap-1" data-testid="phone-note">
+                <i class="pi pi-info-circle text-[10px] mt-0.5"></i><span>{{ phoneNote }} {{ 'CUSTOMERS_LIST.NEXT_TO_GO_ON' | translate }}</span>
               </p>
             </div>
             <div class="form-group">
@@ -350,6 +353,7 @@
                      [class.border-red-400]="isInvalid('governmentId')" />
               <p *ngIf="isInvalid('governmentId')" class="text-xs text-red-500 mt-1 flex items-center gap-1">
                 <i class="pi pi-exclamation-circle text-[10px]"></i>
+                <span *ngIf="takenMsg('governmentId') as t" data-testid="taken-governmentId">{{ t }}</span>
                 <span *ngIf="customerForm.get('governmentId')?.errors?.['required']">{{ errorMsg('governmentId') }}</span>
                 <span *ngIf="customerForm.get('governmentId')?.errors?.['pattern']">
                   {{ 'CUSTOMER_ONBOARD_MODAL.KYC.DOC_NUMBER_INVALID_FORMAT' | translate: { format: selectedDocPlaceholder || ('CUSTOMER_ONBOARD_MODAL.KYC.DOC_NUMBER_CHECK_TYPE' | translate) } }}
@@ -389,7 +393,8 @@
                      [class.border-red-400]="isInvalid('panNumber')" />
               <p *ngIf="isInvalid('panNumber')" class="text-xs text-red-500 mt-1 flex items-center gap-1">
                 <i class="pi pi-exclamation-circle text-[10px]"></i>
-                {{ 'CUSTOMER_ONBOARD_MODAL.KYC.PAN_INVALID_FORMAT' | translate }}
+                <span *ngIf="takenMsg('panNumber') as t; else panFormat" data-testid="taken-panNumber">{{ t }}</span>
+                <ng-template #panFormat>{{ 'CUSTOMER_ONBOARD_MODAL.KYC.PAN_INVALID_FORMAT' | translate }}</ng-template>
               </p>
             </div>
             <div class="form-group">
@@ -506,7 +511,8 @@
       </div>
 
       <ng-container *ngIf="!isLastStep">
-        <app-button [label]="'COMMON.ACTIONS.NEXT' | translate" icon="pi-chevron-right" iconPos="right" size="sm" (onClick)="nextStep()"></app-button>
+        <app-button [label]="'COMMON.ACTIONS.NEXT' | translate" icon="pi-chevron-right" iconPos="right" size="sm"
+                    data-testid="customer-next" [loading]="checkingStep" [disabled]="checkingStep" (onClick)="nextStep()"></app-button>
       </ng-container>
 
       <ng-container *ngIf="isLastStep">

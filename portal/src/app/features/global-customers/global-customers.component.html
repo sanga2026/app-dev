@@ -7,10 +7,14 @@
     </div>
   </div>
 
+  <!-- Count cards — click one to filter the list (head office only). -->
+  <app-customer-count-cards [counts]="counts" [current]="cardState" (picked)="applyCard($event)"></app-customer-count-cards>
+
   <!-- Filters + search — compact search-selects left, search flush right. -->
-  <div class="card p-4 flex flex-wrap items-center gap-2 animate-fade-in-up">
+  <div class="card p-4 flex flex-wrap items-end gap-2 animate-fade-in-up">
     <!-- Active/inactive — a separate axis from KYC status. -->
     <div class="w-40 shrink-0">
+      <p class="text-[11px] font-semibold text-slate-500 dark:text-slate-400 mb-1">{{ 'CUSTOMERS_LIST.FILTER_STATUS' | translate }}</p>
       <app-search-select [options]="statusSelectOptions" [ngModel]="statusFilter"
                           (ngModelChange)="setStatusFilter($event ?? '')"
                           [placeholder]="'COMMON.FILTERS.ALL_STATUS' | translate"></app-search-select>
@@ -18,20 +22,30 @@
     <!-- KYC status filter — also what a dashboard KYC Health chart slice
          click-through lands on (via the kycStatus query param). -->
     <div class="w-40 shrink-0">
+      <p class="text-[11px] font-semibold text-slate-500 dark:text-slate-400 mb-1">{{ 'CUSTOMERS_LIST.FILTER_KYC' | translate }}</p>
       <app-search-select [options]="kycStatusSelectOptions" [ngModel]="kycStatus"
                           (ngModelChange)="setKycStatusFilter($event ?? '')"
                           [placeholder]="'COMMON.FILTERS.ALL_KYC_STATUS' | translate"></app-search-select>
     </div>
     <!-- Bank filter — only meaningful (and only shown) for a platform viewer,
          who otherwise sees every bank mixed together. -->
-    <app-bank-filter *ngIf="isPlatformViewer" [selectedBankId]="selectedBankId"
+    <div *ngIf="isPlatformViewer">
+      <p class="text-[11px] font-semibold text-slate-500 dark:text-slate-400 mb-1">{{ 'GLOBAL_LOANS.TABLE.BANK' | translate }}</p>
+      <app-bank-filter [selectedBankId]="selectedBankId"
                       (selectedBankIdChange)="onBankFilterChange($event)"
                       [placeholder]="'GLOBAL_LOANS.ALL_BANKS' | translate"></app-bank-filter>
+    </div>
     <!-- Branch filter — a Bank Admin narrows within their own bank; a
          platform viewer needs a bank picked first (branches belong to one bank). -->
-    <app-branch-filter [bankId]="branchFilterBankId()" [selectedBranchId]="selectedBranchId"
+    <div>
+      <p class="text-[11px] font-semibold text-slate-500 dark:text-slate-400 mb-1">{{ 'GLOBAL_LOANS.TABLE.BRANCH' | translate }}</p>
+      <app-branch-filter [bankId]="branchFilterBankId()" [selectedBranchId]="selectedBranchId"
                         (selectedBranchIdChange)="onBranchFilterChange($event)"
                         [placeholder]="'GLOBAL_LOANS.ALL_BRANCHES' | translate"></app-branch-filter>
+    </div>
+    <span *ngIf="flag === 'BLOCKED'" class="badge badge-red shrink-0 mb-1.5" data-testid="customer-blocked-chip">
+      <i class="pi pi-ban text-[9px]"></i> {{ 'CUSTOMERS_LIST.BLOCKED_ONLY' | translate }}
+    </span>
     <button *ngIf="hasActiveFilters()" type="button" (click)="clearFilters()"
             class="flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-bold text-slate-500 dark:text-slate-400
                    hover:text-primary-600 dark:hover:text-primary-400 hover:bg-primary-50 dark:hover:bg-primary-900/20 transition-all shrink-0">
@@ -56,7 +70,7 @@
       <i class="pi pi-id-card text-2xl text-slate-400"></i>
     </div>
     <p class="font-semibold text-slate-700 dark:text-slate-300">{{ 'GLOBAL_CUSTOMERS.EMPTY_TITLE' | translate }}</p>
-    <p class="text-sm text-slate-400 mt-1">{{ (state.searchQuery ? 'GLOBAL_CUSTOMERS.EMPTY_SEARCH' : 'GLOBAL_CUSTOMERS.EMPTY_DEFAULT') | translate }}</p>
+    <p class="text-sm text-slate-400 mt-1">{{ (state.searchQuery ? 'GLOBAL_CUSTOMERS.EMPTY_SEARCH' : hasActiveFilters() ? 'CUSTOMERS_LIST.EMPTY_FILTERED' : 'GLOBAL_CUSTOMERS.EMPTY_DEFAULT') | translate }}</p>
   </div>
 
   <div *ngIf="state.data.length > 0" class="card overflow-hidden animate-fade-in-up">
@@ -76,7 +90,7 @@
         </tr>
       </thead>
       <tbody>
-        <tr *ngFor="let c of state.data" (click)="navigate(c)"
+        <tr *ngFor="let c of state.data" (click)="navigate(c)" data-testid="customer-row"
             class="hover:bg-slate-50 dark:hover:bg-slate-800/50 transition-colors cursor-pointer">
           <td>
             <div class="flex items-center gap-3">
@@ -90,6 +104,7 @@
                 <span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300">
                   {{ categoryLabel(c.customerCategory) }}
                 </span>
+                <span *ngIf="c.createdAt" class="text-[10px] text-slate-400 ml-1.5">{{ 'CUSTOMERS_LIST.JOINED' | translate: { date: (c.createdAt | date:'d MMM y') } }}</span>
               </div>
             </div>
           </td>
@@ -118,7 +133,7 @@
           </td>
           <td>
             <div class="flex flex-wrap items-center gap-1">
-              <span class="badge" [class.badge-green]="c.isActive" [class.badge-red]="!c.isActive">
+              <span class="badge" data-testid="customer-state" [class.badge-green]="c.isActive" [class.badge-red]="!c.isActive">
                 {{ (c.isActive ? 'COMMON.ACTIVE' : 'COMMON.INACTIVE') | translate }}
               </span>
               <!-- Risk flags — previously only visible after opening the

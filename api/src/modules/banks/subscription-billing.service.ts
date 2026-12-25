@@ -18,6 +18,7 @@ import { BranchEntity } from '../branches/entities/branch.entity';
 import { UserEntity } from '../users/entities/user.entity';
 import { CodedConflictException } from '../../common/utils/coded-exception.util';
 import { cycleBaseOf, PLAN_CYCLE_MONTHS } from './plan-terms.util';
+import { billPayBy } from './pay-by.util';
 import { classifyAction } from './constants/api-call-tiers.constant';
 import { PromotionsService } from './promotion.service';
 import { PromotionDiscountType } from './entities/promotion.entity';
@@ -35,6 +36,25 @@ const allow = (perMonth: number | null | undefined, months: number) => {
   const m = Number(perMonth ?? 0);
   return m >= 999_999_999 ? m : Math.floor(m * months);
 };
+
+/** A 'YYYY-MM-DD' date column as local midnight. */
+export function localDay(d: string | Date): Date {
+  if (d instanceof Date) return new Date(d.getFullYear(), d.getMonth(), d.getDate());
+  const [y, m, day] = String(d).slice(0, 10).split('-').map(Number);
+  return new Date(y, m - 1, day);
+}
+
+/** True when a live branch's onboarding deposit is unpaid and its pay-by
+ * date has passed (the reminder job then stops the branch after the grace
+ * days, and paying a bill alone does not start it again). */
+export function branchDepositOverdue(
+  sub: { onboardingFee?: number | string | null; initialDepositCollectedAt?: Date | null; depositDueDate?: string | null },
+  now: Date,
+): boolean {
+  const fee = sub.onboardingFee == null ? 0 : Number(sub.onboardingFee);
+  if (!(fee > 0) || sub.initialDepositCollectedAt || !sub.depositDueDate) return false;
+  return localDay(now).getTime() > localDay(sub.depositDueDate).getTime();
+}
 
 export function addMonths(d: Date, months: number): Date {
   const x = new Date(d);
@@ -548,6 +568,17 @@ export class SubscriptionBillingService {
     return r2(bills.reduce((s, b) => s + Math.max(0, Number(b.totalAmount) - Number(b.amountPaid)), 0));
   }
 
+  /** True when any raised bill is unpaid past its pay-by date. */
+  async outstandingOverdue(
+    bankId: string, branchId: string | null,
+    terms: { paymentTermsDays?: number | null; paymentExtendedUntil?: Date | string | null } = {},
+    now = new Date(),
+  ): Promise<boolean> {
+    const bills = await this.billRepo.find({ where: this.whereScope(bankId, branchId) });
+    return bills.some((b) => Number(b.totalAmount) - Number(b.amountPaid) > 0.004
+      && billPayBy(b.periodEnd, terms).getTime() < now.getTime());
+  }
+
   /**
    * Bring a subscription up to date: raise any bill that is due (or early,
    * when there is money waiting for it), allocate money to bills, and move
@@ -620,7 +651,9 @@ export class SubscriptionBillingService {
         }
       } else {
         const branch = await this.branchRepo.findOne({ where: { id: branchId! } });
-        if (branch?.suspendedForNonPaymentAt) {
+        // An overdue onboarding deposit keeps the branch stopped even when
+        // its bills are paid.
+        if (branch?.suspendedForNonPaymentAt && !branchDepositOverdue(ref.sub as BranchSubscriptionEntity, now)) {
           branch.isActive = true;
           branch.suspendedForNonPaymentAt = null;
           if (actorId) branch.updatedBy = actorId;

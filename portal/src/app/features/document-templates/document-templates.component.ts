@@ -1,4 +1,5 @@
 import { ChangeDetectionStrategy, ChangeDetectorRef, Component, OnDestroy, OnInit, computed, inject, signal } from '@angular/core';
+import { PdfPreviewService } from '../../shared/services/pdf-preview.service';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { Router, RouterModule } from '@angular/router';
@@ -43,6 +44,7 @@ export class DocumentTemplatesComponent implements OnInit, OnDestroy {
   private auth = inject(AuthService);
   private router = inject(Router);
   private sanitizer = inject(DomSanitizer);
+  private pdf = inject(PdfPreviewService);
   private toast = inject(MessageService);
   private translate = inject(TranslateService);
   private cdr = inject(ChangeDetectorRef);
@@ -267,9 +269,11 @@ export class DocumentTemplatesComponent implements OnInit, OnDestroy {
     this.previewLoading = true;
     this.svc.previewSaved(f.id).subscribe({
       next: (blob) => {
-        this.previewRaw = URL.createObjectURL(blob);
-        this.previewUrl = this.sanitizer.bypassSecurityTrustResourceUrl(this.previewRaw);
+        // The sample opens in the app's shared preview (Download / Print in its top bar).
+        const title = this.previewTitle;
         this.previewLoading = false;
+        this.closePreview();
+        this.pdf.open(blob, sampleFileName(title, f.documentType ?? 'form'), title);
         this.cdr.markForCheck();
       },
       error: async (e) => {
@@ -306,3 +310,9 @@ export async function blobError(e: unknown): Promise<unknown> {
 }
 
 export type { DocumentType };
+
+/** A sample PDF's file name from the form's name: "Account statement (copy)" → "account-statement-copy-sample.pdf". */
+function sampleFileName(name: string, fallback: string): string {
+  const base = (name || '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || fallback.toLowerCase().replace(/_/g, '-');
+  return `${base}-sample.pdf`;
+}

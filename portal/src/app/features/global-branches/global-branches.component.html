@@ -6,7 +6,7 @@
       <p class="page-subtitle">{{ subtitleText() }}</p>
     </div>
     <ng-container *appHasPermission="['branches', 'create']">
-      <app-button [label]="'GLOBAL_BRANCHES.CREATE_BTN' | translate" icon="pi-plus" customClass="shrink-0" (onClick)="onCreateClick()"></app-button>
+      <app-button [label]="'BANK_DETAIL.BRANCHES.ADD_BTN' | translate" icon="pi-plus" customClass="shrink-0" (onClick)="onCreateClick()" data-testid="branch-onboard-open"></app-button>
     </ng-container>
   </div>
 
@@ -23,18 +23,35 @@
     </div>
   </div>
 
+  <!-- Summary for the whole bank; each card applies its filter. -->
+  <div *ngIf="counts" class="grid grid-cols-2 xl:grid-cols-4 gap-3" data-testid="branch-counts">
+    <button *ngFor="let c of countCards" type="button" (click)="applyCountCard(c.value)" [attr.data-key]="c.key"
+            class="card p-4 text-left animate-fade-in-up hover:shadow-card-md hover:-translate-y-0.5 transition-all"
+            [class.ring-2]="isCountCardOn(c.value)" [class.ring-primary-500]="isCountCardOn(c.value)">
+      <div class="flex items-center justify-between">
+        <span class="text-[11px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">{{ c.label | translate }}</span>
+        <span class="w-8 h-8 rounded-xl flex items-center justify-center" [ngClass]="c.tone"><i class="pi text-sm" [ngClass]="c.icon"></i></span>
+      </div>
+      <p class="mt-2 text-2xl font-bold text-slate-900 dark:text-white" data-testid="branch-count-value">{{ counts[c.key] | number }}</p>
+    </button>
+  </div>
+
   <!-- Filters + search — compact search-select left, search flush right. -->
-  <div class="card p-4 flex flex-wrap items-center gap-2 animate-fade-in-up">
-    <div class="w-40 shrink-0">
+  <div class="card p-4 flex flex-wrap items-end gap-2 animate-fade-in-up">
+    <div class="w-44 shrink-0">
+      <p class="text-[11px] font-semibold text-slate-500 dark:text-slate-400 mb-1">{{ 'BANK_DETAIL.BRANCHES.FILTER_STATE' | translate }}</p>
       <app-search-select [options]="statusSelectOptions" [ngModel]="statusFilter"
                           (ngModelChange)="setStatusFilter($event ?? '')"
-                          [placeholder]="'COMMON.FILTERS.ALL_STATUS' | translate"></app-search-select>
+                          [placeholder]="'COMMON.FILTERS.ALL' | translate"></app-search-select>
     </div>
-    <app-bank-filter *ngIf="isPlatformViewer" [selectedBankId]="selectedBankId"
-                      (selectedBankIdChange)="onBankFilterChange($event)"
-                      [placeholder]="'GLOBAL_LOANS.ALL_BANKS' | translate"></app-bank-filter>
+    <div *ngIf="isPlatformViewer">
+      <p class="text-[11px] font-semibold text-slate-500 dark:text-slate-400 mb-1">{{ 'GLOBAL_LOANS.TABLE.BANK' | translate }}</p>
+      <app-bank-filter [selectedBankId]="selectedBankId"
+                        (selectedBankIdChange)="onBankFilterChange($event)"
+                        [placeholder]="'GLOBAL_LOANS.ALL_BANKS' | translate"></app-bank-filter>
+    </div>
     <button *ngIf="hasActiveFilters()" type="button" (click)="clearFilters()"
-            class="flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-bold text-slate-500 dark:text-slate-400
+            class="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-[11px] font-bold text-slate-500 dark:text-slate-400
                    hover:text-primary-600 dark:hover:text-primary-400 hover:bg-primary-50 dark:hover:bg-primary-900/20 transition-all shrink-0">
       <i class="pi pi-filter-slash text-[10px]"></i> {{ 'COMMON.ACTIONS.CLEAR_FILTERS' | translate }}
     </button>
@@ -57,7 +74,7 @@
       <i class="pi pi-map-marker text-2xl text-slate-400"></i>
     </div>
     <p class="font-semibold text-slate-700 dark:text-slate-300">{{ 'GLOBAL_BRANCHES.EMPTY_TITLE' | translate }}</p>
-    <p class="text-sm text-slate-400 mt-1">{{ (state.searchQuery ? 'GLOBAL_CUSTOMERS.EMPTY_SEARCH' : 'GLOBAL_BRANCHES.EMPTY_DEFAULT') | translate }}</p>
+    <p class="text-sm text-slate-400 mt-1">{{ (hasActiveFilters() ? 'BANK_DETAIL.BRANCHES.EMPTY_FILTERED' : 'GLOBAL_BRANCHES.EMPTY_DEFAULT') | translate }}</p>
   </div>
 
   <div *ngIf="state.data.length > 0" class="card overflow-hidden animate-fade-in-up">
@@ -77,14 +94,17 @@
         </tr>
       </thead>
       <tbody>
-        <tr *ngFor="let b of state.data" (click)="navigate(b)"
+        <tr *ngFor="let b of state.data" (click)="navigate(b)" data-testid="branch-row"
             class="hover:bg-slate-50 dark:hover:bg-slate-800/50 transition-colors cursor-pointer">
           <td>
             <div class="flex items-center gap-3">
-              <div class="w-9 h-9 rounded-xl bg-primary-600 flex items-center justify-center text-white shrink-0">
+              <div class="w-9 h-9 rounded-xl bg-primary-50 dark:bg-primary-900/30 text-primary-600 dark:text-primary-300 flex items-center justify-center shrink-0">
                 <i class="pi pi-building text-sm"></i>
               </div>
-              <p class="text-sm font-semibold text-slate-900 dark:text-white">{{ b.name }}</p>
+              <div class="min-w-0">
+                <p class="text-sm font-semibold text-slate-900 dark:text-white truncate">{{ b.name }}</p>
+                <p *ngIf="b.openingDate" class="text-[11px] text-slate-500 dark:text-slate-400">{{ 'BANK_DETAIL.BRANCHES.OPENED_ON' | translate: { date: (b.openingDate | date: 'd MMM y') } }}</p>
+              </div>
             </div>
           </td>
           <td>
@@ -103,8 +123,8 @@
           </td>
           <td>
             <div class="flex items-center gap-2">
-              <span class="badge" [class.badge-green]="branchState(b) === 'ACTIVE'"
-                    [class.badge-amber]="branchState(b) === 'SUSPENDED'" [class.badge-red]="branchState(b) === 'PENDING'">
+              <span class="badge" [class.badge-green]="branchState(b) === 'ACTIVE'" data-testid="branch-state"
+                    [class.badge-red]="branchState(b) === 'SUSPENDED'" [class.badge-amber]="branchState(b) === 'PENDING'">
                 {{ ('BRANCH_DETAIL.HEADER.STATE_' + branchState(b)) | translate }}
               </span>
               <span *ngIf="branchState(b) === 'PENDING'" class="text-[11px] font-semibold text-primary-600 dark:text-primary-400 flex items-center gap-1">

@@ -1,0 +1,11 @@
+<div *ngIf="counts" class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3" data-testid="customer-counts">
+  <button *ngFor="let c of cards" type="button" (click)="picked.emit(c.filter)" [attr.data-key]="c.key"
+          class="card p-4 text-left animate-fade-in-up hover:shadow-card-md hover:-translate-y-0.5 transition-all"
+          [class.ring-2]="isOn(c)" [class.ring-primary-500]="isOn(c)">
+    <div class="flex items-center justify-between gap-2">
+      <span class="text-[11px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">{{ c.label | translate }}</span>
+      <span class="w-8 h-8 rounded-xl flex items-center justify-center shrink-0" [ngClass]="c.tone"><i class="pi text-sm" [ngClass]="c.icon"></i></span>
+    </div>
+    <p class="mt-2 text-2xl font-bold text-slate-900 dark:text-white" data-testid="customer-count-value">{{ counts[c.key] | number }}</p>
+  </button>
+</div>

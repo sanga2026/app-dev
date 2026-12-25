@@ -36,6 +36,12 @@ Full notes: `docs/security.md`, `docs/platform-roles.md`, `docs/support-access.m
 ## Platform roles
 Owner / Billing / Support. Money screens are walled with `@PlatformMoney`; Support sees operations but not revenue or profit; platform users reach bank users only through chat.
 
+## Seeing past row-level security (yes/no only)
+A bank user cannot see other banks' rows, so a uniqueness check (an email used in another bank) silently passes and only the insert fails. Add a `SECURITY DEFINER` SQL function that returns a count or a boolean only (e.g. `email_in_use(text)`, `place_in_use_counts`), `REVOKE ... FROM PUBLIC`, grant to `banking_os_app`. Never return names or ids from such a function.
+
+## Platform views of bank data
+The guard blocks platform users from bank resources (`branches`, `roles`, `number-ranges`...) without a support grant. A platform overview that must work without a grant (e.g. `GET /banks/:bankId/branches/directory`) gets its own route under `banks:read`, a platform-only check in the controller, and returns only non-sensitive columns: no codes, contacts, customers or money. Test that the full route is still refused.
+
 ## Checklist for a new feature
 - [ ] Permission on every route, matrix entry, nav + route guard.
 - [ ] Service checks bank and branch scope; ids from the body are verified to belong to the caller's bank/branch (e.g. an agent must be an active user of the same branch).
@@ -46,3 +52,4 @@ Owner / Billing / Support. Money screens are walled with `@PlatformMoney`; Suppo
 - [ ] No secrets in code, logs or commits (`api/.env`, keys in `Banking-App/release-keys`, never `wallet.txt`).
 - [ ] Uploads are type/size checked and served through `/documents` (private).
 - [ ] Probe it: call the route as a user of another branch, another bank, a platform user and a user without the permission; each must be refused.
+- **Roles are head office's.** Branch users never create, copy, change or delete a role (`assertHeadOffice`, by where the person works, not by role name). Head office may grant any permission of the standard bank roles (`bankGrantable`), but never platform-only switches. A new permission meant for banks must appear in at least one standard bank role, or head office cannot give it.

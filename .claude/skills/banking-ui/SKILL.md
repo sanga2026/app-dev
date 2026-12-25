@@ -21,7 +21,7 @@ description: How screens are built in the Banking OS Angular portal (portal/) an
 | Paging | `appInfiniteScroll`, 10–20 rows a page, newest first; for short money lists (bills, payments) `app-pager` with page numbers and "Showing a–b of N" |
 | Branch money | `app-branch-funds-panel` (cash, bank account, free to lend, left after) wherever a loan is applied for, approved or paid out |
 | Empty / loading | `app-empty-state`, `app-loading-skeleton` (shimmer) |
-| PDFs | `pdf-preview` — every download is a preview first, then Print / Save |
+| PDFs | `pdf-preview` — every download opens in the preview first. **Download** and **Print** sit in the window's top bar (no button row under the PDF); the browser viewer keeps its own bar (zoom, pages, search). Our **Download** saves under the server's file name (the viewer's own save icon uses a random name). The title comes from the file name |
 | Money totals | Indian grouping (`number:'1.2-2':'en-IN'`), ₹ |
 
 ## Page pattern
@@ -30,6 +30,17 @@ description: How screens are built in the Banking OS Angular portal (portal/) an
 3. Filter row: status chips, search-selects, search box flush right. **Every filter defaults to All.** Filters mirror the URL when the page is linked from a card.
 4. Table with sticky header, record count, infinite scroll; row opens a detail modal or page.
 5. Detail: facts grid, action buttons, history (ledger entries, change history).
+
+## Onboarding windows (bank, branch, anything with unique answers)
+- Each step's **Next** posts that step's answers to an `onboard-check` route (e.g. `POST /banks/onboard-check`, `POST /banks/:bankId/branches/onboard-check`); show the button's spinner while it runs.
+- A conflict marks the field with `setErrors({ taken: message })` and `markAsTouched()`; `errorMsg()` returns `errors.taken` first. Typing re-runs the validators, which clears the mark. Stay on the step and scroll to it.
+- If the check call itself fails, go on: the final Create runs the same checks and refuses with `field` in the error reply; jump back to that field's step and mark it.
+- Warnings (allowed but unusual, e.g. a shared head-office email) are an info toast, never a block. A warning tied to one box (e.g. a phone other customers share) is an amber note under the box: show it once and stay on the step, and let **Next** again with the same value go on (the check route returns `notes` next to `conflicts`).
+- A repeat at another branch names the branch only, never that branch's record number (CIF); at this branch, name the record so the clerk can open it.
+- One shared count-cards component per list type (e.g. `app-customer-count-cards`) emits the filter set a card stands for; the page owns the filters and the fetch, and keeps them in the address.
+- Money lists get a totals row the same way (`app-transaction-summary-cards`): totals follow the period and filters but not the card itself, a figure that isn't a filter (Net) is a plain card, and reversal pairs are left out of deposit/withdrawal totals. A window without steps (Open Account) runs its check route as each key box is picked and shows red messages under that box (amber for notes), keeping Save off while one shows; if the check can't be made, show nothing and let Save decide.
+- Count cards above lists come from a small `counts` route (one SQL with `COUNT(*) FILTER`), not from the page of rows. Show them only to users who can see the whole set (head office), and refresh them after create/status changes.
+- Use one word per state everywhere: cards, filter options and badges read from the same keys (e.g. `BRANCH_DETAIL.HEADER.STATE_*`).
 
 ## Money and risky actions
 - Two steps: form → **Check the entry** (Dr/Cr table, totals, what changes) → **Confirm and post**. Deletes and reversals use a confirm modal that names the record.

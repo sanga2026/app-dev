@@ -141,6 +141,8 @@ async function bootstrap() {
       'X-Tenant-ID',
       'X-Language',
     ],
+    // Lets the web app read the PDF's file name, so a download keeps it.
+    exposedHeaders: ['Content-Disposition'],
   });
 
   // Form layouts carry the bank's own logos and pictures (shrunk in the

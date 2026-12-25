@@ -14,8 +14,10 @@ import {
   ParseIntPipe,
   HttpCode,
   HttpStatus,
+  Headers,
 } from '@nestjs/common';
-import { periodLine, sendTablePdf } from '../document-templates/table-pdf';
+import { DataSource } from 'typeorm';
+import { periodLine, sendTablePdf, pdfFileName, dateSpan, pdfNameCodes } from '../document-templates/table-pdf';
 import {
   CodedNotFoundException,
   CodedBadRequestException,
@@ -51,6 +53,25 @@ import {
 import { UpdateAccountNomineesDto } from './dto/account-nominee.dto';
 import { SaveCustomValuesDto } from '../custom-fields/dto/save-custom-values.dto';
 import { TransferFundsDto } from './dto/transfer-funds.dto';
+import { AccountOpenCheckDto } from './dto/account-open-check.dto';
+import { SystemMessageService } from '../system-messages/system-message.service';
+
+type Checked = { code: string; message: string; params?: Record<string, unknown> };
+/** Puts each check result in the reader's language. */
+function translateChecks<T extends Checked>(sm: SystemMessageService, lang: string, list: T[]): T[] {
+  return list.map((c) => ({ ...c, message: sm.translate(c.code, lang, c.params as any, c.message) }));
+}
+
+/** Head-office card routes: which bank, and an optional branch filter. */
+function headOfficeScope(user: UserEntity, bankId?: string, branchId?: string) {
+  const scopedBankId = TenantScope.isPlatformUser(user)
+    ? TenantScope.resolveGrantedBankScope(user, bankId)
+    : user.bankId;
+  if (branchId && !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(branchId)) {
+    throw new CodedBadRequestException('COMMON.INVALID_ID', 'The branch id is not valid.');
+  }
+  return { bankId: scopedBankId as string, branchId: branchId || null };
+}
 import {
   SetInterestScheduleDto,
   SetRenewalScheduleDto,
@@ -71,7 +92,44 @@ const EXPORT_MAX_ROWS = 10000;
 @UseGuards(JwtAuthGuard, PermissionsGuard)
 @Controller('banks/:bankId/branches/:branchId/accounts')
 export class BranchAccountsController {
-  constructor(private readonly svc: AccountsService) {}
+  constructor(
+    private readonly svc: AccountsService,
+    private readonly systemMessages: SystemMessageService,
+    private readonly dataSource: DataSource,
+  ) {}
+
+  /** Cards on the Accounts page (declared before ':accountId'). */
+  @Get('counts')
+  @RequirePermissions('accounting', 'read')
+  @ApiOperation({ summary: 'Account counts by state for this branch' })
+  counts(
+    @Param('bankId', ParseUUIDPipe) bankId: string,
+    @Param('branchId', ParseUUIDPipe) branchId: string,
+    @CurrentUser() user: UserEntity,
+    @Query('accountType') accountType?: string,
+  ) {
+    TenantScope.assertBranchAccess(user, bankId, branchId, 'accounts at this branch');
+    return this.svc.accountCounts(bankId, branchId, accountType || undefined);
+  }
+
+  /** Open Account window checks: customer state, KYC, product rules. */
+  @Post('open-check')
+  @RequirePermissions('accounting', 'create')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Check a customer and product before opening an account' })
+  async openCheck(
+    @Param('bankId', ParseUUIDPipe) bankId: string,
+    @Param('branchId', ParseUUIDPipe) branchId: string,
+    @CurrentUser() user: UserEntity,
+    @Body() dto: AccountOpenCheckDto,
+    @Headers('x-language') xLang?: string,
+  ) {
+    const res = await this.svc.openCheck(bankId, branchId, user, dto);
+    const lang = this.systemMessages.resolveRequestLanguage(user, xLang);
+    res.data.conflicts = translateChecks(this.systemMessages, lang, res.data.conflicts);
+    res.data.notes = translateChecks(this.systemMessages, lang, res.data.notes);
+    return res;
+  }
 
   /**
    * Resolve a beneficiary account number to its holder, anywhere in this bank.
@@ -109,6 +167,7 @@ export class BranchAccountsController {
     @Query('search') search?: string,
     @Query('accountType') accountType?: string,
     @Query('status') status?: string,
+    @Query('flag') flag?: string,
   ) {
     return this.svc.findAllForBranch(bankId, branchId, user, {
       limit,
@@ -116,6 +175,7 @@ export class BranchAccountsController {
       search,
       accountType,
       status,
+      flag,
     });
   }
 
@@ -262,7 +322,7 @@ export class BranchAccountsController {
       user,
       { limit: EXPORT_MAX_ROWS, offset: 0, dateFrom, dateTo, search },
     );
-    await sendTablePdf(res, `transactions-${account.accountNumber}.pdf`, {
+    await sendTablePdf(res, pdfFileName('transactions', account.accountNumber, dateSpan(dateFrom, dateTo)), {
       title: `Transactions · ${account.accountNumber}`,
       subtitle: periodLine(dateFrom, dateTo),
       columns: transactionPdfColumns(),
@@ -320,7 +380,8 @@ export class BranchAccountsController {
     res.setHeader('Content-Type', 'application/pdf');
     res.setHeader(
       'Content-Disposition',
-      `attachment; filename="${reportType.toLowerCase()}-${account.accountNumber}.pdf"`,
+      // "statement-SB001010-2026-04-01-to-2026-12-25.pdf"; a passbook runs from opening, so no dates.
+      `attachment; filename="${pdfFileName(reportType.toLowerCase(), account.accountNumber, reportType === 'PASSBOOK' ? '' : dateSpan(effectiveDateFrom, effectiveDateTo))}"`,
     );
     renderAccountReportPdf(res, {
       reportType,
@@ -652,7 +713,7 @@ export class AccountsController {
 @UseGuards(JwtAuthGuard, PermissionsGuard)
 @Controller('banks/:bankId/branches/:branchId/transactions')
 export class BranchTransactionsController {
-  constructor(private readonly svc: AccountsService) {}
+  constructor(private readonly svc: AccountsService, private readonly dataSource: DataSource) {}
 
   @Get()
   @RequirePermissions('accounting', 'read')
@@ -670,6 +731,9 @@ export class BranchTransactionsController {
     @Query('type') type?: string,
     @Query('dateFrom') dateFrom?: string,
     @Query('dateTo') dateTo?: string,
+    @Query('channel') channel?: string,
+    @Query('accountType') accountType?: string,
+    @Query('flag') flag?: string,
   ) {
     return this.svc.getBranchTransactions(bankId, branchId, user, {
       limit,
@@ -678,7 +742,28 @@ export class BranchTransactionsController {
       type,
       dateFrom,
       dateTo,
+      channel,
+      accountType,
+      flag,
     });
+  }
+
+  /** Cards on the Transactions page: deposits, withdrawals, net, reversals. */
+  @Get('summary')
+  @RequirePermissions('accounting', 'read')
+  @ApiOperation({ summary: 'Totals of the transactions matching the filters' })
+  summary(
+    @Param('bankId', ParseUUIDPipe) bankId: string,
+    @Param('branchId', ParseUUIDPipe) branchId: string,
+    @CurrentUser() user: UserEntity,
+    @Query('search') search?: string,
+    @Query('dateFrom') dateFrom?: string,
+    @Query('dateTo') dateTo?: string,
+    @Query('channel') channel?: string,
+    @Query('accountType') accountType?: string,
+  ) {
+    TenantScope.assertBranchAccess(user, bankId, branchId, 'transactions at this branch');
+    return this.svc.transactionSummary(user, bankId, branchId, { search, dateFrom, dateTo, channel, accountType });
   }
 
   @Get('export')
@@ -695,14 +780,17 @@ export class BranchTransactionsController {
     @Query('type') type?: string,
     @Query('dateFrom') dateFrom?: string,
     @Query('dateTo') dateTo?: string,
+    @Query('channel') channel?: string,
+    @Query('accountType') accountType?: string,
+    @Query('flag') flag?: string,
   ) {
     const { data } = await this.svc.getBranchTransactions(
       bankId,
       branchId,
       user,
-      { limit: EXPORT_MAX_ROWS, offset: 0, search, type, dateFrom, dateTo },
+      { limit: EXPORT_MAX_ROWS, offset: 0, search, type, dateFrom, dateTo, channel, accountType, flag },
     );
-    await sendTablePdf(res, 'branch-transactions.pdf', {
+    await sendTablePdf(res, pdfFileName('transactions', (await pdfNameCodes(this.dataSource, { branchId })).branch, dateSpan(dateFrom, dateTo)), {
       title: 'Branch transactions',
       subtitle: periodLine(dateFrom, dateTo),
       columns: transactionPdfColumns({ includeAccount: true, includeCustomer: true }),
@@ -725,7 +813,7 @@ export class BranchTransactionsController {
   'banks/:bankId/branches/:branchId/customers/:customerId/transactions',
 )
 export class CustomerTransactionsController {
-  constructor(private readonly svc: AccountsService) {}
+  constructor(private readonly svc: AccountsService, private readonly dataSource: DataSource) {}
 
   @Get()
   @RequirePermissions('accounting', 'read')
@@ -773,7 +861,7 @@ export class CustomerTransactionsController {
       user,
       { limit: EXPORT_MAX_ROWS, offset: 0, search, type },
     );
-    await sendTablePdf(res, 'customer-transactions.pdf', {
+    await sendTablePdf(res, pdfFileName('transactions', (await pdfNameCodes(this.dataSource, { customerId })).customer, dateSpan()), {
       title: 'Customer transactions',
       columns: transactionPdfColumns({ includeAccount: true }),
       rows: data,
@@ -800,6 +888,21 @@ export class AccountsGlobalController {
     private readonly depositRenewalSvc: DepositRenewalService,
   ) {}
 
+  /** Head-office Accounts cards; ?branchId narrows to one branch. */
+  @Get('counts')
+  @RequirePermissions('accounting', 'read')
+  @ApiOperation({ summary: 'Account counts by state across the bank' })
+  countsGlobal(
+    @CurrentUser() user: UserEntity,
+    @Query('bankId') bankId?: string,
+    @Query('branchId') branchId?: string,
+    @Query('accountType') accountType?: string,
+  ) {
+    TenantScope.assertBankOrPlatformStaff(user, 'The cross-bank accounts view');
+    const scope = headOfficeScope(user, bankId, branchId);
+    return this.svc.accountCounts(scope.bankId, scope.branchId, accountType || undefined);
+  }
+
   @Get()
   @RequirePermissions('accounting', 'read')
   @ApiOperation({
@@ -815,6 +918,7 @@ export class AccountsGlobalController {
     @Query('search') search?: string,
     @Query('accountType') accountType?: string,
     @Query('status') status?: string,
+    @Query('flag') flag?: string,
   ) {
     TenantScope.assertBankOrPlatformStaff(user, 'The cross-bank accounts view');
     return this.svc.findAllGlobal(user, {
@@ -825,6 +929,7 @@ export class AccountsGlobalController {
       status,
       bankId,
       branchId,
+      flag,
     });
   }
 
@@ -1179,7 +1284,7 @@ export class AccountsGlobalController {
 @UseGuards(JwtAuthGuard, PermissionsGuard)
 @Controller('transactions')
 export class TransactionsGlobalController {
-  constructor(private readonly svc: AccountsService) {}
+  constructor(private readonly svc: AccountsService, private readonly dataSource: DataSource) {}
 
   @Get()
   @RequirePermissions('accounting', 'read')
@@ -1197,6 +1302,9 @@ export class TransactionsGlobalController {
     @Query('type') type?: string,
     @Query('dateFrom') dateFrom?: string,
     @Query('dateTo') dateTo?: string,
+    @Query('channel') channel?: string,
+    @Query('accountType') accountType?: string,
+    @Query('flag') flag?: string,
   ) {
     TenantScope.assertBankOrPlatformStaff(
       user,
@@ -1211,7 +1319,29 @@ export class TransactionsGlobalController {
       branchId,
       dateFrom,
       dateTo,
+      channel,
+      accountType,
+      flag,
     });
+  }
+
+  /** Head-office Transactions cards. */
+  @Get('summary')
+  @RequirePermissions('accounting', 'read')
+  @ApiOperation({ summary: 'Totals of the transactions matching the filters, across the bank' })
+  summaryGlobal(
+    @CurrentUser() user: UserEntity,
+    @Query('bankId') bankId?: string,
+    @Query('branchId') branchId?: string,
+    @Query('search') search?: string,
+    @Query('dateFrom') dateFrom?: string,
+    @Query('dateTo') dateTo?: string,
+    @Query('channel') channel?: string,
+    @Query('accountType') accountType?: string,
+  ) {
+    TenantScope.assertBankOrPlatformStaff(user, 'The cross-bank transactions view');
+    const scope = headOfficeScope(user, bankId, branchId);
+    return this.svc.transactionSummary(user, scope.bankId, scope.branchId, { search, dateFrom, dateTo, channel, accountType });
   }
 
   @Get('export')
@@ -1229,6 +1359,9 @@ export class TransactionsGlobalController {
     @Query('type') type?: string,
     @Query('dateFrom') dateFrom?: string,
     @Query('dateTo') dateTo?: string,
+    @Query('channel') channel?: string,
+    @Query('accountType') accountType?: string,
+    @Query('flag') flag?: string,
   ) {
     TenantScope.assertBankOrPlatformStaff(
       user,
@@ -1243,8 +1376,11 @@ export class TransactionsGlobalController {
       branchId,
       dateFrom,
       dateTo,
+      channel,
+      accountType,
+      flag,
     });
-    await sendTablePdf(res, 'transactions.pdf', {
+    await sendTablePdf(res, pdfFileName('transactions', branchId ? (await pdfNameCodes(this.dataSource, { branchId })).branch : 'all-branches', dateSpan(dateFrom, dateTo)), {
       title: 'Transactions',
       subtitle: periodLine(dateFrom, dateTo),
       columns: transactionPdfColumns({ includeAccount: true, includeCustomer: true, includeBranch: true, includeBank: true }),

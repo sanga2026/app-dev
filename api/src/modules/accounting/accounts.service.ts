@@ -826,6 +826,203 @@ export class AccountsService {
     }) as AccountEntity[];
   }
 
+  // ── List cards and filters (Accounts and Transactions pages) ────────────
+
+  /** Card filters on the account lists. Unknown values are ignored. */
+  private applyAccountFlag(query: SelectQueryBuilder<AccountEntity>, flag?: string) {
+    switch (flag) {
+      case 'DORMANT':
+        query.andWhere(`account.status IN ('DORMANT', 'INOPERATIVE')`);
+        break;
+      case 'RESTRICTED':
+        query.andWhere(`account.status IN ('FROZEN', 'BLOCKED', 'UNDER_LITIGATION')`);
+        break;
+      case 'MATURING':
+        // Active deposits that mature within the next 30 days (working date).
+        query.andWhere(
+          `account.status = 'ACTIVE' AND account.maturityDate >= CAST(:flagToday AS date)
+             AND account.maturityDate < CAST(:flagToday AS date) + 31`,
+          { flagToday: BusinessClock.today() },
+        );
+        break;
+    }
+  }
+
+  /**
+   * Counts for the Accounts page cards: one row, every state at once.
+   * branchId null = every branch of the bank (head office).
+   */
+  async accountCounts(bankId: string, branchId: string | null, accountType?: string) {
+    const params: unknown[] = [bankId, BusinessClock.today()];
+    let where = 'a."bankId" = $1 AND a.deleted_at IS NULL';
+    if (branchId) { params.push(branchId); where += ` AND a."branchId" = $${params.length}`; }
+    if (accountType) { params.push(accountType); where += ` AND a."accountType" = $${params.length}`; }
+    const [row] = await this.repo.manager.query(
+      `SELECT COUNT(*)::int AS "all",
+              COUNT(*) FILTER (WHERE a.status = 'ACTIVE')::int AS active,
+              COUNT(*) FILTER (WHERE a.status IN ('DORMANT', 'INOPERATIVE'))::int AS dormant,
+              COUNT(*) FILTER (WHERE a.status IN ('FROZEN', 'BLOCKED', 'UNDER_LITIGATION'))::int AS restricted,
+              COUNT(*) FILTER (WHERE a.status = 'NPA')::int AS npa,
+              COUNT(*) FILTER (WHERE a.status = 'CLOSED')::int AS closed,
+              COUNT(*) FILTER (WHERE a.status = 'ACTIVE' AND a."maturityDate" >= $2::date
+                                 AND a."maturityDate" < $2::date + 31)::int AS maturing
+         FROM accounts a WHERE ${where}`,
+      params,
+    );
+    return { success: true, data: row };
+  }
+
+  /** Every transaction-list filter in one place, used by the branch and
+   * head-office lists, their PDFs and the totals cards. */
+  private applyTxnFilters(
+    query: SelectQueryBuilder<TransactionEntity>,
+    f: { search?: string; type?: string; dateFrom?: string; dateTo?: string;
+         channel?: string; accountType?: string; flag?: string },
+  ) {
+    if (f.type) query.andWhere('txn.type = :type', { type: f.type });
+    if (f.channel) query.andWhere('txn.channel = :channel', { channel: f.channel });
+    if (f.accountType) query.andWhere('account.accountType = :fAccountType', { fAccountType: f.accountType });
+    // REVERSED = the reversed entry or the entry that reversed it;
+    // CLEAN = neither (what the Deposits / Withdrawals cards count).
+    if (f.flag === 'REVERSED') {
+      query.andWhere('(txn.reversed = true OR txn.reversalOfTransactionId IS NOT NULL)');
+    } else if (f.flag === 'CLEAN') {
+      query.andWhere('txn.reversed = false AND txn.reversalOfTransactionId IS NULL');
+    }
+    // dateTo is an exclusive upper bound (matches the dashboard chart buckets).
+    if (f.dateFrom)
+      query.andWhere('txn.valueDate >= CAST(:dateFrom AS timestamptz)::date', { dateFrom: f.dateFrom });
+    if (f.dateTo)
+      query.andWhere('txn.valueDate < CAST(:dateTo AS timestamptz)::date', { dateTo: f.dateTo });
+    if (f.search) {
+      const term = `%${f.search.trim()}%`;
+      query.andWhere(
+        `(txn.transactionNumber ILIKE :term OR account.accountNumber ILIKE :term
+          OR customer.firstName ILIKE :term OR customer.lastName ILIKE :term)`,
+        { term },
+      );
+    }
+  }
+
+  /**
+   * Totals for the Transactions page cards, for the filters in force except
+   * Type and the card itself: deposits and withdrawals (reversal pairs left
+   * out, so a reversed mistake doesn't count twice), net, and reversals.
+   */
+  async transactionSummary(
+    user: UserEntity,
+    bankId: string,
+    branchId: string | null,
+    f: { search?: string; dateFrom?: string; dateTo?: string; channel?: string; accountType?: string },
+  ) {
+    this.assertValidDateString(f.dateFrom, 'dateFrom');
+    this.assertValidDateString(f.dateTo, 'dateTo');
+    const query = this.txnRepo
+      .createQueryBuilder('txn')
+      .innerJoin('txn.account', 'account')
+      .leftJoin('account.customer', 'customer')
+      .where('txn.bankId = :bankId', { bankId });
+    if (branchId) query.andWhere('account.branchId = :branchId', { branchId });
+    this.applyTxnFilters(query, f);
+    const clean = `"txn"."reversed" = false AND "txn"."reversalOfTransactionId" IS NULL`;
+    const row = await query
+      .select('COUNT(*)::int', 'all')
+      .addSelect(`COUNT(*) FILTER (WHERE "txn"."type" = 'CREDIT' AND ${clean})::int`, 'depositCount')
+      .addSelect(`COALESCE(SUM("txn"."amount") FILTER (WHERE "txn"."type" = 'CREDIT' AND ${clean}), 0)::text`, 'depositAmount')
+      .addSelect(`COUNT(*) FILTER (WHERE "txn"."type" = 'DEBIT' AND ${clean})::int`, 'withdrawalCount')
+      .addSelect(`COALESCE(SUM("txn"."amount") FILTER (WHERE "txn"."type" = 'DEBIT' AND ${clean}), 0)::text`, 'withdrawalAmount')
+      .addSelect(`COUNT(*) FILTER (WHERE NOT (${clean}))::int`, 'reversed')
+      .getRawOne();
+    const dep = Number(row?.depositAmount ?? 0);
+    const wd = Number(row?.withdrawalAmount ?? 0);
+    return {
+      success: true,
+      data: {
+        all: row?.all ?? 0,
+        deposits: { count: row?.depositCount ?? 0, amount: dep },
+        withdrawals: { count: row?.withdrawalCount ?? 0, amount: wd },
+        net: Math.round((dep - wd) * 100) / 100,
+        reversed: row?.reversed ?? 0,
+      },
+    };
+  }
+
+  /**
+   * Checks the Open Account window runs as the customer and product are
+   * picked, so a refusal shows under the right box instead of at Save.
+   * Same rules as create(); conflicts block, notes only inform.
+   */
+  async openCheck(
+    bankId: string,
+    branchId: string,
+    user: UserEntity,
+    dto: { customerId: string; productId?: string },
+  ) {
+    this.assertScope(user, bankId, branchId);
+    const customer = await this.assertCustomerExists(bankId, branchId, dto.customerId);
+    type Check = { code: string; message: string; params?: Record<string, unknown>; field: string };
+    const conflicts: Check[] = [];
+    const notes: Check[] = [];
+
+    const state = this.customerOpeningBlock(customer);
+    if (state) conflicts.push({ ...state, field: 'customer' });
+    if (customer.kycStatus !== KycStatus.VERIFIED) {
+      conflicts.push({
+        code: 'ACCOUNTS.KYC_NOT_VERIFIED',
+        message: `Account Opening Blocked: Customer's KYC is ${customer.kycStatus}. An account cannot be opened until KYC is verified.`,
+        params: { kycStatus: customer.kycStatus },
+        field: 'customer',
+      });
+    }
+
+    if (dto.productId) {
+      const product = await this.productRepo.findOne({
+        where: [
+          { id: dto.productId, bankId },
+          { id: dto.productId, bankId: null as any },
+        ],
+      });
+      if (!product) {
+        conflicts.push({ code: 'ACCOUNTS.PRODUCT_NOT_FOUND', message: 'Selected account product was not found for this bank.', field: 'productId' });
+      } else {
+        if (!product.isActive) {
+          conflicts.push({ code: 'ACCOUNTS.PRODUCT_DISABLED', message: `Cannot open an account under a disabled product (${product.productName}).`, params: { productName: product.productName }, field: 'productId' });
+        }
+        const duplicate = await this.repo.findOne({
+          where: { customerId: customer.id, productId: product.id, status: AccountStatus.ACTIVE },
+        });
+        if (duplicate) {
+          conflicts.push({ code: 'ACCOUNTS.DUPLICATE_ACTIVE_PRODUCT', message: `This customer already has an active account under this product (${duplicate.accountNumber}). Close or freeze it first if you need to open another one against the same product.`, params: { accountNumber: duplicate.accountNumber }, field: 'productId' });
+        }
+        const age = Math.floor((Date.now() - new Date(customer.dateOfBirth).getTime()) / (365.25 * 86400000));
+        if (product.seniorCitizenOnly && age < 60) {
+          conflicts.push({ code: 'ACCOUNTS.SENIOR_CITIZEN_ONLY', message: `${product.productName} is restricted to senior citizens (60+). This customer is ${age}.`, params: { productName: product.productName, age }, field: 'productId' });
+        }
+        if (product.nriOnly && !customer.isNRI) {
+          conflicts.push({ code: 'ACCOUNTS.NRI_ONLY', message: `${product.productName} is restricted to NRI customers.`, params: { productName: product.productName }, field: 'productId' });
+        }
+        if (Number(product.minimumOpeningAmount ?? 0) > 0) {
+          notes.push({ code: 'ACCOUNTS.OPENING_MINIMUM_NOTE', message: `${product.productName} needs at least ${product.minimumOpeningAmount} to open.`, params: { productName: product.productName, amount: Number(product.minimumOpeningAmount) }, field: 'productId' });
+        }
+      }
+    }
+    return { success: true, data: { ok: conflicts.length === 0, conflicts, notes } };
+  }
+
+  /** A blacklisted, locked or inactive customer can't get a new account. */
+  private customerOpeningBlock(customer: CustomerEntity): { code: string; message: string } | null {
+    if (customer.isBlacklisted) {
+      return { code: 'ACCOUNTS.CUSTOMER_BLACKLISTED', message: 'This customer is blacklisted, so no new account can be opened. Remove the blacklist on the customer page first.' };
+    }
+    if (customer.isLocked) {
+      return { code: 'ACCOUNTS.CUSTOMER_LOCKED', message: 'This customer record is locked, so no new account can be opened. Unlock it on the customer page first.' };
+    }
+    if (!customer.isActive) {
+      return { code: 'ACCOUNTS.CUSTOMER_INACTIVE', message: 'This customer is inactive, so no new account can be opened. Make the customer active first.' };
+    }
+    return null;
+  }
+
   async findAllForBranch(
     bankId: string,
     branchId: string,
@@ -836,6 +1033,7 @@ export class AccountsService {
       search?: string;
       accountType?: string;
       status?: string;
+      flag?: string;
     },
   ): Promise<{ data: AccountEntity[]; total: number }> {
     this.assertScope(user, bankId, branchId);
@@ -854,6 +1052,7 @@ export class AccountsService {
     if (filters.status) {
       query.andWhere('account.status = :status', { status: filters.status });
     }
+    this.applyAccountFlag(query, filters.flag);
     if (filters.search) {
       const term = `%${filters.search.trim()}%`;
       query.andWhere(
@@ -1403,6 +1602,9 @@ export class AccountsService {
       type?: string;
       dateFrom?: string;
       dateTo?: string;
+      channel?: string;
+      accountType?: string;
+      flag?: string;
     },
   ): Promise<{ data: TransactionEntity[]; total: number }> {
     this.assertScope(user, bankId, branchId);
@@ -1416,27 +1618,7 @@ export class AccountsService {
       .where('txn.bankId = :bankId', { bankId })
       .andWhere('account.branchId = :branchId', { branchId });
 
-    if (filters.type) {
-      query.andWhere('txn.type = :type', { type: filters.type });
-    }
-    // dateTo is treated as an exclusive upper bound — matches the dashboard
-    // chart's bucketEnd (bucketStart + one bucket width), so clicking a
-    // chart point filters to exactly that bucket's rows, no double-counting
-    // at the boundary.
-    if (filters.dateFrom)
-      query.andWhere('txn.valueDate >= CAST(:dateFrom AS timestamptz)::date', {
-        dateFrom: filters.dateFrom,
-      });
-    if (filters.dateTo)
-      query.andWhere('txn.valueDate < CAST(:dateTo AS timestamptz)::date', { dateTo: filters.dateTo });
-    if (filters.search) {
-      const term = `%${filters.search.trim()}%`;
-      query.andWhere(
-        `(txn.transactionNumber ILIKE :term OR account.accountNumber ILIKE :term
-          OR customer.firstName ILIKE :term OR customer.lastName ILIKE :term)`,
-        { term },
-      );
-    }
+    this.applyTxnFilters(query, filters);
 
     const [data, total] = await query
       .orderBy('txn.valueDate', 'DESC')
@@ -1509,6 +1691,7 @@ export class AccountsService {
       status?: string;
       bankId?: string;
       branchId?: string;
+      flag?: string;
     },
   ): Promise<{ data: AccountEntity[]; total: number }> {
     const query = this.repo
@@ -1537,6 +1720,7 @@ export class AccountsService {
       });
     if (filters.status)
       query.andWhere('account.status = :status', { status: filters.status });
+    this.applyAccountFlag(query, filters.flag);
     if (filters.search) {
       const term = `%${filters.search.trim()}%`;
       query.andWhere(
@@ -1582,6 +1766,9 @@ export class AccountsService {
       branchId?: string;
       dateFrom?: string;
       dateTo?: string;
+      channel?: string;
+      accountType?: string;
+      flag?: string;
     },
   ): Promise<{ data: TransactionEntity[]; total: number }> {
     this.assertValidDateString(filters.dateFrom, 'dateFrom');
@@ -1604,24 +1791,7 @@ export class AccountsService {
       query.andWhere('account.branchId = :branchId', {
         branchId: filters.branchId,
       });
-    if (filters.type)
-      query.andWhere('txn.type = :type', { type: filters.type });
-    // dateTo is exclusive — see getBranchTransactions for why (matches the
-    // dashboard chart's bucketEnd boundary).
-    if (filters.dateFrom)
-      query.andWhere('txn.valueDate >= CAST(:dateFrom AS timestamptz)::date', {
-        dateFrom: filters.dateFrom,
-      });
-    if (filters.dateTo)
-      query.andWhere('txn.valueDate < CAST(:dateTo AS timestamptz)::date', { dateTo: filters.dateTo });
-    if (filters.search) {
-      const term = `%${filters.search.trim()}%`;
-      query.andWhere(
-        `(txn.transactionNumber ILIKE :term OR account.accountNumber ILIKE :term
-          OR customer.firstName ILIKE :term OR customer.lastName ILIKE :term)`,
-        { term },
-      );
-    }
+    this.applyTxnFilters(query, filters);
 
     const [data, total] = await query
       .orderBy('txn.valueDate', 'DESC')
@@ -1721,6 +1891,10 @@ export class AccountsService {
       customerId,
     );
 
+    const customerBlock = this.customerOpeningBlock(customer);
+    if (customerBlock) {
+      throw new CodedBadRequestException(customerBlock.code, customerBlock.message, { field: 'customer' });
+    }
     if (customer.kycStatus !== KycStatus.VERIFIED) {
       throw new CodedBadRequestException(
         'ACCOUNTS.KYC_NOT_VERIFIED',

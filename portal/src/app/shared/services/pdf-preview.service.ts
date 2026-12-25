@@ -10,9 +10,8 @@ export interface PdfPreviewState {
 
 /**
  * One PDF preview window for the whole app. Every report, statement, passbook
- * and certificate opens here first (shown with the browser's own PDF viewer,
- * which also zooms, searches, prints and saves); the person then chooses to
- * print or save it. Works the same on our cloud and on an office server: the
+ * and certificate opens here first (in the browser's PDF viewer, with its own
+ * bar); the person then downloads it under its proper name or prints it. Works the same on our cloud and on an office server: the
  * file is shown from memory, nothing is sent anywhere else.
  */
 @Injectable({ providedIn: 'root' })
@@ -32,6 +31,8 @@ export class PdfPreviewService {
       title: title || titleFromFilename(filename),
       filename,
       rawUrl,
+      // The browser viewer keeps its own bar (zoom, pages, search). Our
+      // Download in the top bar saves under the proper file name.
       url: this.sanitizer.bypassSecurityTrustResourceUrl(rawUrl),
     });
   }
@@ -54,8 +55,32 @@ export class PdfPreviewService {
   }
 }
 
-/** "account-statement-SB001006.pdf" → "Account statement SB001006". */
+/**
+ * "trial-balance-BR003-2026-04-01-to-2026-12-25.pdf"
+ *   → "Trial balance · BR003 · 01 Apr 2026 – 25 Dec 2026".
+ */
 function titleFromFilename(name: string): string {
-  const base = name.replace(/\.pdf$/i, '').replace(/[-_]+/g, ' ').trim();
-  return base ? base.charAt(0).toUpperCase() + base.slice(1) : 'PDF';
+  const M = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  const base = name.replace(/\.pdf$/i, '')
+    .replace(/(\d{4})-(\d{2})-(\d{2})/g, (_m, y, mo, d) => `${d} ${M[Number(mo) - 1] ?? mo} ${y}`);
+  const tokens = base.split(/[-_]+/).filter(Boolean);
+  const words: string[] = [];
+  while (tokens.length && /^[a-z]+$/.test(tokens[0])) words.push(tokens.shift()!);
+  // Codes and dates are set apart with "·"; "a to b" becomes "a – b".
+  let rest = '';
+  for (let i = 0; i < tokens.length; i++) {
+    const t = tokens[i];
+    if (t === 'up' && tokens[i + 1] === 'to') { rest += (rest ? ' · ' : '') + 'up to '; i++; continue; }
+    if (t === 'to') { rest += ' – '; continue; }
+    if (t === 'as' && tokens[i + 1] === 'on') { rest += (rest ? ' · ' : '') + 'as on '; i++; continue; }
+    if (t === 'from') { rest += (rest ? ' · ' : '') + 'from '; continue; }
+    // A number made of several parts stays whole: "INV-2026-000123".
+    const prev = i > 0 ? tokens[i - 1] : '';
+    const code = /^[A-Z0-9]+$/;
+    if (code.test(t) && code.test(prev) && rest.endsWith(prev)) { rest += '-' + t; continue; }
+    rest += (rest && !rest.endsWith(' ') ? ' · ' : '') + t;
+  }
+  const head = words.join(' ');
+  const title = [head ? head.charAt(0).toUpperCase() + head.slice(1) : '', rest].filter(Boolean).join(' · ');
+  return title || 'PDF';
 }

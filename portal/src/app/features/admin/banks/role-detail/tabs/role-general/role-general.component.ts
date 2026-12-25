@@ -111,6 +111,8 @@ export class RoleGeneralComponent implements OnInit, OnChanges, OnDestroy {
 
   ngOnInit() {
     this.initForm();
+    // Head office may switch on any bank permission; rebuild once known.
+    this.authService.loadGrantable().pipe(takeUntil(this.destroy$)).subscribe(() => { if (!this.isEditing) this.initForm(); });
     // Keep the edit lock alive while the form stays open.
     interval(180_000).pipe(takeUntil(this.destroy$)).subscribe(() => {
       if (this.isEditing && this.role?.id) {
@@ -197,7 +199,7 @@ private initForm() {
       // "platform role", which only the platform can give.
       const canEdit = res.key === 'hierarchy'
         ? (action.key !== 'platformIdentity' || canGrantAnyPermission || this.isPlatformLevel)
-        : (canGrantAnyPermission || this.authService.hasPermission(res.key, action.key));
+        : (canGrantAnyPermission || this.authService.canGrant(res.key, action.key));
       const currentVal = this.role?.permissions?.[res.key]?.[action.key] ?? false;
       group[action.key] = [{ value: currentVal, disabled: !canEdit }];
     });

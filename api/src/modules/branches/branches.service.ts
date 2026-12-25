@@ -4,7 +4,7 @@ import { ModuleRef } from '@nestjs/core';
 import { InterestCreditingService } from '../accounting/interest-crediting.service';
 import { DepositRenewalService } from '../accounting/deposit-renewal.service';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository, ILike } from 'typeorm';
+import { Repository, ILike, IsNull, Not } from 'typeorm';
 import { BranchEntity } from './entities/branch.entity';
 import { BanksService } from '../banks/banks.service';
 import { UsersService } from '../users/users.service';
@@ -119,6 +119,95 @@ export class BranchesService {
     }
   }
 
+  /**
+   * Checks the onboarding window's answers before anything is created: a
+   * branch name already used in this bank, an IFSC or MICR code already
+   * given to another branch, an IFSC that doesn't start with the bank's
+   * prefix, and a manager email already used by someone. The window runs
+   * it per step; create() runs it again and refuses with the field named.
+   */
+  async onboardCheck(bankId: string, input: { name?: string; ifsc?: string; micrCode?: string; managerEmail?: string }) {
+    const conflicts: { field: string; code: string; message: string; params?: Record<string, unknown> }[] = [];
+    const clean = (v?: string) => (typeof v === 'string' && v.trim() ? v.trim() : null);
+    const name = clean(input.name);
+    if (name) {
+      const hit = await this.branchRepo.createQueryBuilder('b').select(['b.id', 'b.name', 'b.branchCode'])
+        .where('b.bankId = :bankId', { bankId }).andWhere('LOWER(TRIM(b.name)) = :v', { v: name.toLowerCase() }).getOne();
+      if (hit) conflicts.push({ field: 'name', code: 'BRANCHES.DUPLICATE_NAME', params: { name: hit.name, branchCode: hit.branchCode },
+        message: `This bank already has a branch named '${hit.name}' (${hit.branchCode}).` });
+    }
+    const ifsc = clean(input.ifsc)?.toUpperCase() ?? null;
+    if (ifsc) {
+      const bank = await this.branchRepo.manager.getRepository(BankEntity).findOne({ where: { id: bankId }, select: ['id', 'ifscPrefix'] });
+      const prefix = bank?.ifscPrefix?.toUpperCase();
+      if (prefix && ifsc.substring(0, 4) !== prefix) {
+        conflicts.push({ field: 'ifsc', code: 'BRANCHES.IFSC_PREFIX_MISMATCH', params: { bankPrefix: prefix },
+          message: `IFSC Prefix Mismatch: Must start with ${prefix}.` });
+      } else {
+        const hit = await this.branchRepo.createQueryBuilder('b').select(['b.id'])
+          .where('UPPER(TRIM(b.ifsc)) = :v', { v: ifsc }).withDeleted().getOne();
+        if (hit) conflicts.push({ field: 'ifsc', code: 'BRANCHES.DUPLICATE_IFSC', params: { value: ifsc },
+          message: `IFSC ${ifsc} is already given to another branch.` });
+      }
+    }
+    const micr = clean(input.micrCode)?.toUpperCase() ?? null;
+    if (micr) {
+      const hit = await this.branchRepo.createQueryBuilder('b').select(['b.id'])
+        .where('UPPER(TRIM(b.micrCode)) = :v', { v: micr }).getOne();
+      if (hit) conflicts.push({ field: 'micrCode', code: 'BRANCHES.DUPLICATE_MICR', params: { value: micr },
+        message: `MICR code ${micr} is already given to another branch.` });
+    }
+    const email = clean(input.managerEmail);
+    if (email) {
+      // Across every bank: row-level security would hide another bank's user.
+      const [{ taken }] = await this.userRepo.query('SELECT email_in_use($1) AS taken', [email]);
+      if (taken) conflicts.push({ field: 'managerUser.email', code: 'USERS.EMAIL_EXISTS', message: 'A user with this email already exists.' });
+    }
+    return { success: true, data: { ok: conflicts.length === 0, conflicts } };
+  }
+
+  /** Counts for the branch list cards: all, active, suspended, not yet deployed. */
+  async listCounts(bankId: string) {
+    const [row] = await this.branchRepo.query(
+      `SELECT COUNT(*)::int AS "all",
+              COUNT(*) FILTER (WHERE "isActive" AND "activatedAt" IS NOT NULL)::int AS active,
+              COUNT(*) FILTER (WHERE NOT "isActive" AND "activatedAt" IS NOT NULL)::int AS suspended,
+              COUNT(*) FILTER (WHERE "activatedAt" IS NULL)::int AS pending
+         FROM branches WHERE "bankId" = $1 AND deleted_at IS NULL`, [bankId]);
+    return { success: true, data: row };
+  }
+
+  /**
+   * Read-only branch directory for the platform's bank page: which branches
+   * the bank has and whether they are live. No customer or money details;
+   * staff only as the manager's name and a head count.
+   */
+  async directory(bankId: string, opts: { search?: string; state?: string; limit: number; offset: number }) {
+    const where: string[] = ['b."bankId" = $1', 'b.deleted_at IS NULL'];
+    const params: unknown[] = [bankId];
+    const search = opts.search?.trim();
+    if (search) {
+      params.push(`%${search.toLowerCase()}%`);
+      const n = params.length;
+      where.push(`(LOWER(b.name) LIKE $${n} OR LOWER(b."branchCode") LIKE $${n} OR LOWER(COALESCE(b.city,'')) LIKE $${n})`);
+    }
+    if (opts.state === 'ACTIVE') where.push('b."isActive" AND b."activatedAt" IS NOT NULL');
+    else if (opts.state === 'SUSPENDED') where.push('NOT b."isActive" AND b."activatedAt" IS NOT NULL');
+    else if (opts.state === 'PENDING') where.push('b."activatedAt" IS NULL');
+    const w = where.join(' AND ');
+    const [{ total }] = await this.branchRepo.query(`SELECT COUNT(*)::int AS total FROM branches b WHERE ${w}`, params);
+    const limit = Math.min(Math.max(opts.limit, 1), 100);
+    const offset = Math.max(opts.offset, 0);
+    const rows = await this.branchRepo.query(
+      `SELECT b.id, b."branchCode", b.name, b."branchType", b.city, b.state, b."isActive", b."activatedAt",
+              b."suspendedForNonPaymentAt", b.created_at AS "createdAt", b."managerName",
+              (SELECT COUNT(*)::int FROM users u WHERE u."branchId" = b.id AND u.deleted_at IS NULL) AS "staffCount"
+         FROM branches b WHERE ${w}
+        ORDER BY b."branchCode" ASC
+        LIMIT ${limit} OFFSET ${offset}`, params);
+    return { success: true, data: rows, total, counts: offset === 0 ? (await this.listCounts(bankId)).data : undefined };
+  }
+
   async create(bankId: string, dto: any, user: UserEntity) {
     try {
       // 🛡️ SUGGESTED-VALUES GUARD
@@ -150,6 +239,16 @@ export class BranchesService {
           `Operational Block: Parent Bank '${bank.name}' is currently inactive.`,
           { name: bank.name },
         );
+      }
+
+      // 🛡️ 2c. SAME CHECKS AS THE WINDOW — refuse before creating anything,
+      // naming the field so the window can mark it.
+      const pre = (await this.onboardCheck(bankId, {
+        name: dto.name, ifsc: dto.ifsc, micrCode: dto.micrCode, managerEmail: dto.managerUser?.email,
+      })).data;
+      if (!pre.ok) {
+        const c = pre.conflicts[0];
+        throw new CodedConflictException(c.code, c.message, { ...(c.params ?? {}), field: c.field });
       }
 
       // 🛡️ 1b. PLAN IS MANDATORY — but only when this bank has opted into
@@ -612,6 +711,8 @@ export class BranchesService {
       offset: number;
       search?: string;
       isActive?: boolean;
+      /** ACTIVE | SUSPENDED | PENDING (not yet deployed); wins over isActive. */
+      state?: string;
     },
   ) {
     try {
@@ -631,8 +732,11 @@ export class BranchesService {
       const branchFilter = branchScopeId ? { id: branchScopeId } : {};
 
       // 2. 🚀 BUILD SEARCH CRITERIA
-      const activeFilter =
-        query.isActive !== undefined ? { isActive: query.isActive } : {};
+      const activeFilter: Record<string, unknown> =
+        query.state === 'ACTIVE' ? { isActive: true, activatedAt: Not(IsNull()) }
+        : query.state === 'SUSPENDED' ? { isActive: false, activatedAt: Not(IsNull()) }
+        : query.state === 'PENDING' ? { activatedAt: IsNull() }
+        : query.isActive !== undefined ? { isActive: query.isActive } : {};
       let whereClause: any = { bankId: bankId, ...branchFilter, ...activeFilter }; // Default: just get all branches for this bank
 
       if (query.search) {
@@ -692,6 +796,8 @@ export class BranchesService {
       search?: string;
       bankIdFilter?: string;
       isActive?: boolean;
+      /** ACTIVE | SUSPENDED | PENDING (not yet deployed); wins over isActive. */
+      state?: string;
     },
   ) {
     try {
@@ -714,7 +820,10 @@ export class BranchesService {
         );
       }
 
-      if (query.isActive !== undefined) {
+      if (query.state === 'ACTIVE') qb.andWhere('branch.isActive = true AND branch.activatedAt IS NOT NULL');
+      else if (query.state === 'SUSPENDED') qb.andWhere('branch.isActive = false AND branch.activatedAt IS NOT NULL');
+      else if (query.state === 'PENDING') qb.andWhere('branch.activatedAt IS NULL');
+      else if (query.isActive !== undefined) {
         qb.andWhere('branch.isActive = :isActive', {
           isActive: query.isActive,
         });

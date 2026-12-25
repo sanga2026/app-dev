@@ -10,6 +10,7 @@ import {
   Logger,
   HttpStatus,
   HttpCode,
+  Headers,
   UseGuards,
   ParseBoolPipe,
   ParseUUIDPipe,
@@ -30,6 +31,14 @@ import { UpdateCustomerDto } from './dto/update-customer.dto';
 import { UpdateCustomerStatusDto } from './dto/update-customer-status.dto';
 import { RejectKycDto } from './dto/reject-kyc.dto';
 import { ResubmitKycDto } from './dto/resubmit-kyc.dto';
+import { CustomerOnboardCheckDto } from './dto/customer-onboard-check.dto';
+import { SystemMessageService } from '../system-messages/system-message.service';
+
+type Checked = { code: string; message: string; params?: Record<string, string | number> };
+/** Puts each check result in the reader's language. */
+function translateChecks<T extends Checked>(sm: SystemMessageService, lang: string, list: T[]): T[] {
+  return list.map((c) => ({ ...c, message: sm.translate(c.code, lang, c.params, c.message) }));
+}
 
 @ApiTags('Customer Management')
 @ApiBearerAuth()
@@ -38,7 +47,41 @@ import { ResubmitKycDto } from './dto/resubmit-kyc.dto';
 export class CustomersController {
   private readonly logger = new Logger(CustomersController.name);
 
-  constructor(private readonly customerService: CustomersService) {}
+  constructor(
+    private readonly customerService: CustomersService,
+    private readonly systemMessages: SystemMessageService,
+  ) {}
+
+  /** Checks add-customer answers (ID number, PAN, phone) before anything is saved. */
+  @Post('onboard-check')
+  @RequirePermissions('customers', 'create')
+  @HttpCode(HttpStatus.OK)
+  async onboardCheck(
+    @Param('bankId', ParseUUIDPipe) bankId: string,
+    @Param('branchId', ParseUUIDPipe) branchId: string,
+    @Body() dto: CustomerOnboardCheckDto,
+    @CurrentUser() user: UserEntity,
+    @Headers('x-language') xLang?: string,
+  ) {
+    TenantScope.assertBranchAccess(user, bankId, branchId, 'customer records for this branch');
+    const res = await this.customerService.onboardCheck(bankId, branchId, dto);
+    const lang = this.systemMessages.resolveRequestLanguage(user, xLang);
+    res.data.conflicts = translateChecks(this.systemMessages, lang, res.data.conflicts);
+    res.data.notes = translateChecks(this.systemMessages, lang, res.data.notes);
+    return res;
+  }
+
+  /** Counts for the customer list cards of this branch. */
+  @Get('counts')
+  @RequirePermissions('customers', 'read')
+  async counts(
+    @Param('bankId', ParseUUIDPipe) bankId: string,
+    @Param('branchId', ParseUUIDPipe) branchId: string,
+    @CurrentUser() user: UserEntity,
+  ) {
+    TenantScope.assertBranchAccess(user, bankId, branchId, 'customer records for this branch');
+    return this.customerService.listCounts(bankId, branchId);
+  }
 
   @Post()
   @RequirePermissions('customers', 'create')
@@ -89,6 +132,7 @@ export class CustomersController {
     @Query('limit', new DefaultValuePipe(20), ParseIntPipe) limit?: number,
     @Query('offset', new DefaultValuePipe(0), ParseIntPipe) offset?: number,
     @Query('kycStatus') kycStatus?: string,
+    @Query('flag') flag?: string,
   ) {
     TenantScope.assertBranchAccess(
       user,
@@ -105,6 +149,7 @@ export class CustomersController {
       offset,
       undefined,
       kycStatus,
+      flag,
     );
   }
 
@@ -288,6 +333,7 @@ export class CustomersGlobalController {
     @Query('limit', new DefaultValuePipe(20), ParseIntPipe) limit?: number,
     @Query('offset', new DefaultValuePipe(0), ParseIntPipe) offset?: number,
     @Query('kycStatus') kycStatus?: string,
+    @Query('flag') flag?: string,
   ) {
     TenantScope.assertBankOrPlatformStaff(
       user,
@@ -302,6 +348,24 @@ export class CustomersGlobalController {
       offset,
       bankId,
       kycStatus,
+      flag,
     );
+  }
+
+  /** Counts for head office's customer cards (whole bank, or one branch). */
+  @Get('counts')
+  @RequirePermissions('customers', 'read')
+  async counts(
+    @CurrentUser() user: UserEntity,
+    @Query('branchId') branchId?: string,
+  ) {
+    TenantScope.assertBankOrPlatformStaff(user, 'The cross-bank customers view');
+    if (!user.bankId) {
+      throw new CodedBadRequestException('CUSTOMERS.BANK_ID_REQUIRED', 'Institutional Error: Target Bank ID is required.');
+    }
+    if (branchId && !/^[0-9a-f-]{36}$/i.test(branchId)) {
+      throw new CodedBadRequestException('CUSTOMERS.BRANCH_REQUIRED', 'Operational Error: A Home Branch must be assigned.');
+    }
+    return this.customerService.listCounts(user.bankId, branchId || undefined);
   }
 }

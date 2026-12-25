@@ -69,7 +69,11 @@ export class RoleOnboardModalComponent implements OnInit, OnDestroy, OnChanges {
   public showEscalationConfirm = false;
   public escalationLabels: string[] = [];
 
-  ngOnInit()    { this.initForm(); }
+  ngOnInit() {
+    this.initForm();
+    // Head office may switch on any bank permission; rebuild once known.
+    this.authService.loadGrantable().pipe(takeUntil(this.destroy$)).subscribe(() => { if (!this.roleForm?.dirty) this.initForm(); });
+  }
   ngOnDestroy() { this.destroy$.next(); this.destroy$.complete(); }
 
   ngOnChanges(changes: SimpleChanges) {
@@ -144,7 +148,7 @@ export class RoleOnboardModalComponent implements OnInit, OnDestroy, OnChanges {
         const platformLevel = this.authService.getUserProfile()?.hierarchyLevel === 'L1';
         const canEdit = res.key === 'hierarchy'
           ? (action.key !== 'platformIdentity' || canGrantAnyPermission || platformLevel)
-          : (canGrantAnyPermission || this.authService.hasPermission(res.key, action.key));
+          : (canGrantAnyPermission || this.authService.canGrant(res.key, action.key));
         const currentVal = this.roleData?.permissions?.[res.key]?.[action.key] ?? false;
         group[action.key] = [{ value: currentVal, disabled: !canEdit }];
       });

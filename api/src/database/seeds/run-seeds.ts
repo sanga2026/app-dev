@@ -55,6 +55,11 @@ import { seedSystemMessagesBatch35 } from './57-system-messages-batch35.seed';
 import { seedSystemMessagesBatch36 } from './59-system-messages-batch36.seed';
 import { seedRolesByPermission } from './63-roles-by-permission.seed';
 import { seedBranchNumberRanges } from './64-branch-number-ranges.seed';
+import { seedBankOnboardingChecks } from './65-bank-onboarding-checks.seed';
+import { seedBranchOnboardingChecks } from './66-branch-onboarding-checks.seed';
+import { seedCustomerOnboardingChecks } from './67-customer-onboarding-checks.seed';
+import { seedAccountOpeningChecks } from './68-account-opening-checks.seed';
+import { seedBranchDepositDue } from './69-branch-deposit-due.seed';
 import { seedChatConversations } from './58-chat-conversations.seed';
 import { seedOfferUses } from './60-offer-uses.seed';
 import { seedBranchJobSchedules } from './61-branch-job-schedules.seed';
@@ -196,6 +201,11 @@ async function runSeeds() {
     await seedPlanFeatures();
     await seedRolesByPermission();
     await seedBranchNumberRanges();
+    await seedBankOnboardingChecks();
+    await seedBranchOnboardingChecks();
+    await seedCustomerOnboardingChecks();
+    await seedAccountOpeningChecks();
+    await seedBranchDepositDue();
     // After every message batch, so it can fill Hindi on all of them.
     await seedSystemMessagesHindi();
 

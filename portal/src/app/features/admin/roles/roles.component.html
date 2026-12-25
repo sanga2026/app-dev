@@ -8,10 +8,17 @@
         {{ 'ROLES_MODULE.SUBTITLE' | translate }}
       </p>
     </div>
-    <ng-container *appHasPermission="['roles', 'create']">
+    <ng-container *ngIf="authService.canManageRoles('create')">
       <app-button [label]="'ROLES_MODULE.NEW_ROLE_BUTTON' | translate" icon="pi-plus"
                   customClass="shrink-0" (onClick)="showRoleModal = true"></app-button>
     </ng-container>
+  </div>
+
+  <!-- A branch sees the bank's roles and gives them to staff; head office makes them. -->
+  <div *ngIf="!authService.canManageRoles('create')" data-testid="roles-head-office-note"
+       class="card p-3 flex items-start gap-3 text-[13px] text-slate-600 dark:text-slate-300 bg-primary-50/40 dark:bg-primary-900/10">
+    <i class="pi pi-building text-primary-500 mt-0.5"></i>
+    <p>{{ 'ROLES_MODULE.HEAD_OFFICE_NOTE' | translate }}</p>
   </div>
 
   <!-- Filters + search — compact search-selects left, search flush right. -->
@@ -119,7 +126,7 @@
             {{ (role.isActive ? 'COMMON.ACTIVE' : 'COMMON.INACTIVE') | translate }}
           </span>
           <div class="ml-auto flex items-center gap-1">
-            <ng-container *appHasPermission="['roles', 'create']">
+            <ng-container *ngIf="authService.canManageRoles('create')">
               <button type="button" (click)="startCopy(role, $event)" data-testid="role-copy-btn"
                       class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-[11px] font-semibold text-slate-600 dark:text-slate-300 hover:bg-primary-50 dark:hover:bg-primary-900/30 hover:text-primary-600 transition-colors">
                 <i class="pi pi-copy text-[11px]"></i>{{ 'ROLES_MODULE.COPY.ACTION' | translate }}

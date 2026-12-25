@@ -124,3 +124,50 @@ are gone (`404`).
   bank or platform rows, other branches' runs hidden, for both jobs.
 - `s77-bank-readonly.mjs`, 1/1: no create or post buttons on any tab of a
   branch for the bank admin.
+
+## 2026-12-25: platform Banks page and onboarding checks
+
+**What.**
+- **Banks page (platform):**
+  - It has five count cards for the whole platform: All banks, Active, Suspended, Not deployed yet and Office server. Each card applies its own filter and clears the others, so the list matches the number shown.
+  - Each filter has a caption (Status, Deployed, Runs on).
+  - A Branches column (total, plus how many are active) replaces the old Plan column, because plans are per branch.
+  - "Tenant" wording is gone.
+- **Onboarding window:** pressing Next on Identity, Contact and Admin checks that step's answers with `POST /banks/onboard-check`:
+  - The bank name is checked with any case and spacing. Registration number (CIN), Tax ID, IFSC prefix, RBI licence, SWIFT and PAN are checked too, and the admin email against every user.
+  - A used value is marked in red under its field and the window stays on that step. The mark goes as soon as the field is changed.
+  - A head-office email shared with another bank only gives a note, because test and group set-ups share one.
+  - The final button is "Create bank".
+- **API:**
+  - `onboardTenant` runs the same checks before it creates anything (it used to create the bank and delete it again if the admin failed).
+  - The refusal carries `field`, so the window goes back to the right step and marks the field.
+  - A same-name bank with no Tax ID used to be accepted, because its web address gets a random suffix. It is now refused (`BANKS.DUPLICATE_NAME`). CIN is now checked (`BANKS.DUPLICATE_CIN`).
+  - `GET /banks/counts` and `POST /banks/onboard-check` refuse bank and branch users (`BANKS.PLATFORM_ONLY`).
+  - Translated error replies keep `messageParams.field` as `field`.
+
+**Checks.**
+- API test m43: every check passed. It covered:
+  - counts against the database (2,565 banks), and the branch count;
+  - a duplicate name in any case, an unused name and email, an admin email already used, PAN with its value, and a shared head-office email only warning;
+  - the Kannada message;
+  - a branch user refused with 403;
+  - Submit with a used name giving 409 with `field: name`, with the bank count unchanged.
+- Screen test s114: every check passed. It covered the cards, the Suspended card (6 of 6, none active), the captions, the Branches column, the used name marked on step 1, a new name going on to Contact, and Kannada. No bank was created.
+
+## 2026-12-25: branch management and the platform branch directory
+
+**Branches page (head office)** — sidebar **Branches** (`/branches`) and the bank page's Branches tab:
+- Four cards from `GET /banks/:bankId/branches/counts` (one SQL): All branches, Deployed, Suspended, Not yet deployed. A card applies its filter. Head office only; branch staff are refused (`BRANCHES.HEAD_OFFICE_ONLY`).
+- **State** filter (All / Deployed / Suspended / Not yet deployed) sends `state=ACTIVE|SUSPENDED|PENDING` to both list routes (`/banks/:bankId/branches` and `/branches`). Deployed = active and activated; Suspended = activated but off; Not yet deployed = never activated.
+- Rows: branch with its opening date, code + IFSC, place, manager, state badge. Button label is **Onboard Branch** on both screens; the window title is **Onboard a branch**.
+
+**Onboard Branch checks** — `POST /banks/:bankId/branches/onboard-check` (branches:create, head office or platform):
+- Step 1: branch name already in this bank (LOWER/TRIM) → `BRANCHES.DUPLICATE_NAME` (names the existing code); IFSC not starting with the bank prefix → `BRANCHES.IFSC_PREFIX_MISMATCH`; IFSC already given (any bank) → `BRANCHES.DUPLICATE_IFSC`; MICR already given → `BRANCHES.DUPLICATE_MICR`.
+- Step 3: manager email used by anyone → `USERS.EMAIL_EXISTS`, through the new `email_in_use(text)` SECURITY DEFINER function (migration 1787670000000), because row-level security hid other banks' users. `UsersService.createUser()` uses the same function now.
+- Create runs the same check first (before the plan rule) and refuses with 409 and `field`; the window goes back to the step and marks it. Before this, a second branch with the same name in a bank was accepted.
+
+**Platform** — bank page **Branches** tab (`branchdirectory`) for platform staff with no support grant: `GET /banks/:bankId/branches/directory` (banks:read, platform only). Code, name, type, place, manager name, staff count, state, deployed date, unpaid flag. No IFSC/MICR, contacts, customers or money. With a grant covering branches the full tab replaces it. Users, Roles, Number ranges and Products stay behind the grant.
+
+**Deploy message** reworded: "'{name}' has been deployed. Its branches can now start banking work." (no "tenants").
+
+**Checks**: m45-branch-onboard (API, all pass), s115-branches-ui (screens, English + Kannada, all pass), m46-deploy-e2e (platform onboards a QA bank → products → branch with manager and plan → cash deposit → branch activated → platform deploys → directory; all pass). Order learned: a branch's checklist needs the bank's products first. Left for checking: `QA Deploy Bank 8Y7Q` (live, 2 branches) and `QA Deploy Bank 1TM6` (draft, from a first run in the wrong order).

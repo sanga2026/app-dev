@@ -16,6 +16,7 @@ import { BankGeneralComponent } from './tabs/bank-general/bank-general.component
 import { BankSubscriptionComponent } from './tabs/bank-subscription/bank-subscription.component';
 import { BankUsersComponent } from './tabs/bank-users/bank-users.component';
 import { BankBranchesComponent } from './tabs/bank-branches/bank-branches.component';
+import { BankBranchDirectoryComponent } from './tabs/bank-branch-directory/bank-branch-directory.component';
 import { BankProductsComponent } from './tabs/bank-products/bank-products.component';
 import { BankRolesComponent } from './tabs/bank-roles/bank-roles.component';
 import { BankNumberRangesComponent }   from './tabs/bank-number-ranges/bank-number-ranges.component';
@@ -58,7 +59,7 @@ const PLATFORM_GRANT_GATED_TAB_IDS = new Set([
   imports: [
     LifecycleReasonComponent,
     CommonModule, TranslateModule, ToastModule, TooltipModule,
-    BankGeneralComponent, BankSubscriptionComponent, BankUsersComponent, BankBranchesComponent,
+    BankGeneralComponent, BankSubscriptionComponent, BankUsersComponent, BankBranchesComponent, BankBranchDirectoryComponent,
     BankProductsComponent, BankRolesComponent, BankNumberRangesComponent,
     BankAccountProductsComponent, BankLifecycleComponent, BankLicencesComponent, FormsModule, HasPermissionDirective, BackButtonComponent,
     ConfirmModalComponent, ButtonComponent, CopyButtonComponent, ChangeHistoryModalComponent,
@@ -116,6 +117,12 @@ private router = inject(Router);
    * BanksController.deploy()/undeploy(). A Bank Admin still sees the
    * checklist and everything they need to fix; they just can't flip the
    * switch themselves. */
+  /** Signed in at the platform (no bank and no branch). */
+  public isPlatformViewer(): boolean {
+    const p = this.authService.getUserProfile();
+    return !!p && !p.bankId && !p.branchId;
+  }
+
   public isPlatformLevel(): boolean {
     return this.authService.getUserProfile()?.hierarchyLevel === 'L1';
   }
@@ -215,6 +222,8 @@ private readonly allBankTabs = [
     { id: 'subscription',  label: 'BANK_DETAIL.TABS.SUBSCRIPTION', icon: 'pi-credit-card', resource: 'banks',   action: 'read'   },
     { id: 'users',         label: 'BANK_DETAIL.TABS.USERS',   icon: 'pi-users',       resource: 'users',        action: 'read'   },
     { id: 'branches',      label: 'BANK_DETAIL.TABS.BRANCHES',         icon: 'pi-sitemap',     resource: 'branches',     action: 'read'   },
+    // Platform only: read-only list of the bank's branches (no customer or money data, no grant needed).
+    { id: 'branchdirectory', label: 'BANK_DETAIL.TABS.BRANCHES',       icon: 'pi-sitemap',     resource: 'banks',        action: 'read'   },
     { id: 'loansproducts', label: 'BANK_DETAIL.TABS.PRODUCTS',         icon: 'pi-briefcase',   resource: 'bank-products',action: 'read'   },
     { id: 'roles',           label: 'BANK_DETAIL.TABS.ROLES',            icon: 'pi-key',         resource: 'roles',        action: 'read' },
     { id: 'numberranges',    label: 'BANK_DETAIL.TABS.NUMBER_SEQUENCES', icon: 'pi-hashtag',     resource: 'number-ranges',  action: 'read' },
@@ -227,7 +236,13 @@ private readonly allBankTabs = [
   get shownTabs() {
     const record = this.isOfficeServerBank && !this.deployment.isOnPremise();
     // An office-server customer is never billed on the cloud: no Subscription tab; Licences instead.
-    return this.visibleTabs.filter((t) => (t.id === 'licences' ? record : !(t.id === 'subscription' && record)));
+    const platform = this.isPlatformViewer();
+    const fullBranches = this.visibleTabs.some((t) => t.id === 'branches');
+    return this.visibleTabs.filter((t) => {
+      // The directory stands in for Branches only while the platform has no grant for them.
+      if (t.id === 'branchdirectory') return platform && !fullBranches;
+      return t.id === 'licences' ? record : !(t.id === 'subscription' && record);
+    });
   }
 
   get isOfficeServerBank(): boolean {
@@ -344,6 +359,7 @@ private readonly allBankTabs = [
     // loads below.
     this.visibleTabs = this.allBankTabs.filter(tab =>
       (!isPlatformScopedForTabs || !PLATFORM_GRANT_GATED_TAB_IDS.has(tab.id)) &&
+      (tab.id !== 'branchdirectory' || isPlatformScopedForTabs) &&
       this.authService.hasPermission(tab.resource, tab.action as 'read' | 'create' | 'update' | 'delete') &&
       (!restrictTabs || restrictTabs.includes(tab.id)) &&
       // Office servers run on a licence file: no subscription/billing tab.

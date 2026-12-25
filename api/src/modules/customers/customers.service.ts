@@ -192,19 +192,16 @@ export class CustomersService {
         }
       }
 
-      // 🛡️ 5. GLOBAL DUPLICATE CHECK (Enforces @Unique(['bankId', 'governmentId']))
-      const existing = await this.customerRepository.findOne({
-        where: {
-          governmentId: dto.governmentId.trim().toUpperCase(),
-          bankId: bank.id,
-        },
-      });
-      if (existing) {
-        throw new CodedConflictException(
-          'CUSTOMERS.DUPLICATE_GOVERNMENT_ID',
-          `Identity Conflict: Customer with this ID is already registered at ${bank.name}.`,
-          { name: bank.name },
-        );
+      // 🛡️ 5. DUPLICATE CHECK — the same ID or PAN anywhere in this bank,
+      // deleted customers included (their number is still held). Same rules
+      // the add-customer window checks step by step (onboardCheck below), so
+      // a direct call can never skip them. `field` lets the window go back to
+      // the right step and mark the box.
+      const clash = (await this.identityConflicts(bank.id, branch.id, {
+        governmentId: dto.governmentId, panNumber: dto.panNumber,
+      }))[0];
+      if (clash) {
+        throw new CodedConflictException(clash.code, clash.message, { ...clash.params, field: clash.field });
       }
 
       // 🛡️ 6. CUSTOM FIELDS: validate against this bank's registered definitions
@@ -374,6 +371,95 @@ export class CustomersService {
   /**
    * 🔍 FIND ONE: Search by UUID, Customer Number (CIF), or unique Government ID
    */
+  /**
+   * Repeats of an ID number or PAN in this bank (every branch, deleted
+   * customers included). Names the customer's CIF when they are at this
+   * branch, and only the branch otherwise.
+   */
+  private async identityConflicts(
+    bankId: string,
+    branchId: string,
+    input: { governmentId?: string | null; panNumber?: string | null; excludeId?: string },
+  ) {
+    const out: { field: string; code: string; message: string; params?: Record<string, string | number> }[] = [];
+    const norm = (v?: string | null) => (typeof v === 'string' ? v.replace(/\s+/g, '').toUpperCase() : '');
+    const find = async (column: 'governmentId' | 'panNumber', value: string) => {
+      const rows = await this.customerRepository.manager.query(
+        `SELECT c.id, c."customerNumber", c."branchId", c.deleted_at, b.name AS "branchName"
+           FROM customers c LEFT JOIN branches b ON b.id = c."branchId"
+          WHERE c."bankId" = $1 AND UPPER(REPLACE(c."${column}", ' ', '')) = $2
+            AND ($3::uuid IS NULL OR c.id <> $3::uuid)
+          ORDER BY c.deleted_at NULLS FIRST LIMIT 1`,
+        [bankId, value, input.excludeId ?? null],
+      );
+      return rows[0] as { id: string; customerNumber: string; branchId: string; deleted_at: Date | null; branchName: string } | undefined;
+    };
+    const describe = (field: string, what: 'ID' | 'PAN', hit: NonNullable<Awaited<ReturnType<typeof find>>>) => {
+      if (hit.deleted_at) {
+        out.push({ field, code: `CUSTOMERS.${what}_TAKEN_DELETED`, params: { customerNumber: hit.customerNumber },
+          message: `This ${what === 'ID' ? 'ID number' : 'PAN'} belongs to deleted customer ${hit.customerNumber}. Ask head office before adding them again.` });
+      } else if (hit.branchId === branchId) {
+        out.push({ field, code: `CUSTOMERS.${what}_TAKEN_HERE`, params: { customerNumber: hit.customerNumber },
+          message: `This ${what === 'ID' ? 'ID number' : 'PAN'} is already on customer ${hit.customerNumber} at this branch. Open that customer instead of adding a new one.` });
+      } else {
+        out.push({ field, code: `CUSTOMERS.${what}_TAKEN_OTHER_BRANCH`, params: { branch: hit.branchName ?? '' },
+          message: `This ${what === 'ID' ? 'ID number' : 'PAN'} is already on a customer at ${hit.branchName ?? 'another branch'}. One person is one customer in the bank.` });
+      }
+    };
+    const gid = norm(input.governmentId);
+    if (gid) { const hit = await find('governmentId', gid); if (hit) describe('governmentId', 'ID', hit); }
+    const pan = norm(input.panNumber);
+    if (pan) { const hit = await find('panNumber', pan); if (hit) describe('panNumber', 'PAN', hit); }
+    return out;
+  }
+
+  /**
+   * Checks the add-customer answers step by step, before anything is saved.
+   * ID number and PAN repeats block. A phone number other customers already
+   * use only comes back as a note: in villages a family often shares one.
+   */
+  async onboardCheck(
+    bankId: string,
+    branchId: string,
+    input: { governmentId?: string; panNumber?: string; phoneNumber?: string; excludeId?: string },
+  ) {
+    const conflicts = await this.identityConflicts(bankId, branchId, input);
+    const notes: { field: string; code: string; message: string; params?: Record<string, string | number> }[] = [];
+    // Compared on the last 10 digits: older records were saved without +91.
+    const digits = typeof input.phoneNumber === 'string' ? input.phoneNumber.replace(/\D/g, '') : '';
+    const phone = digits.length >= 10 ? digits.slice(-10) : '';
+    if (phone) {
+      const [row] = await this.customerRepository.manager.query(
+        `SELECT COUNT(*)::int AS n FROM customers
+          WHERE "bankId" = $1 AND deleted_at IS NULL
+            AND RIGHT(regexp_replace(COALESCE("phoneNumber", ''), '\\D', '', 'g'), 10) = $2
+            AND ($3::uuid IS NULL OR id <> $3::uuid)`,
+        [bankId, phone, input.excludeId ?? null],
+      );
+      if (row.n > 0) {
+        notes.push({ field: 'phoneNumber', code: 'CUSTOMERS.PHONE_SHARED', params: { count: row.n },
+          message: `${row.n} other customer(s) already use this phone number. That is fine for one family; check it is not the same person.` });
+      }
+    }
+    return { success: true, data: { ok: conflicts.length === 0, conflicts, notes } };
+  }
+
+  /** Counts for the customer list cards (one branch, or the whole bank). */
+  async listCounts(bankId: string, branchId?: string) {
+    const params: unknown[] = [bankId];
+    let where = '"bankId" = $1 AND deleted_at IS NULL';
+    if (branchId) { params.push(branchId); where += ' AND "branchId" = $2'; }
+    const [row] = await this.customerRepository.manager.query(
+      `SELECT COUNT(*)::int AS "all",
+              COUNT(*) FILTER (WHERE is_active)::int AS active,
+              COUNT(*) FILTER (WHERE NOT is_active)::int AS inactive,
+              COUNT(*) FILTER (WHERE "kycStatus" = 'PENDING')::int AS "kycPending",
+              COUNT(*) FILTER (WHERE "kycStatus" = 'REJECTED')::int AS "kycRejected",
+              COUNT(*) FILTER (WHERE is_blacklisted OR is_locked)::int AS blocked
+         FROM customers WHERE ${where}`, params);
+    return { success: true, data: row };
+  }
+
   /**
    * Delete a customer entered by mistake. Refused while anything still
    * hangs off the record (accounts, loans): those must be closed and
@@ -644,6 +730,13 @@ export class CustomersService {
         );
       }
 
+      // 🛡️ 2b. A changed PAN must not already be on another customer.
+      const newPan = dto.panNumber?.trim() ? dto.panNumber.trim().toUpperCase() : null;
+      if (newPan && newPan !== (customer.panNumber ?? '').toUpperCase()) {
+        const clash = (await this.identityConflicts(customer.bankId, customer.branchId, { panNumber: newPan, excludeId: customer.id }))[0];
+        if (clash) throw new CodedConflictException(clash.code, clash.message, { ...clash.params, field: clash.field });
+      }
+
       // 🛡️ 3. SANITIZATION & METADATA MERGING
       const updatedData = {
         ...dto,
@@ -744,6 +837,7 @@ export class CustomersService {
     // branchId param already is for a branch-scoped viewer elsewhere in the app.
     bankIdFilter?: string,
     kycStatus?: string,
+    flag?: string,
   ) {
     try {
       const query = this.customerRepository
@@ -802,6 +896,9 @@ export class CustomersService {
         query.andWhere('customer.isActive = :isActive', { isActive });
       if (kycStatus)
         query.andWhere('customer.kycStatus = :kycStatus', { kycStatus });
+      // "Blocked" card: blacklisted or locked.
+      if (flag === 'BLOCKED')
+        query.andWhere('(customer.isBlacklisted = true OR customer.isLocked = true)');
 
       // 🔍 3. FUZZY MATCH ENGINE
       if (search) {

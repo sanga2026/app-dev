@@ -19,6 +19,7 @@ import {
   UseGuards,
   Inject,
   forwardRef,
+  Headers,
 } from '@nestjs/common';
 import { CodedForbiddenException } from '../../common/utils/coded-exception.util';
 import { SkipPermissionCheck } from '../../common/decorators/skip-permission-check.decorator';
@@ -41,6 +42,8 @@ import { ApplyOfferDto, RemoveOfferDto } from '../banks/dto/branch-offer.dto';
 import { UpdateBankSubscriptionDto } from '../banks/dto/update-bank-subscription.dto';
 
 import { BranchStatusDto } from './dto/branch-status.dto';
+import { BranchOnboardCheckDto } from './dto/branch-onboard-check.dto';
+import { SystemMessageService } from '../system-messages/system-message.service';
 @ApiTags('Branch Management')
 @ApiBearerAuth()
 @UseGuards(JwtAuthGuard, PermissionsGuard)
@@ -54,6 +57,7 @@ export class BranchesController {
     private readonly billing: SubscriptionBillingService,
     @Inject(forwardRef(() => UsersService))
     private readonly usersService: UsersService,
+    private readonly systemMessages: SystemMessageService,
   ) {}
 
   /** Bank-tier responsibility for a branch's own lifecycle — subscription/
@@ -108,13 +112,64 @@ export class BranchesController {
     @CurrentUser() user: UserEntity,
     @Query('isActive', new ParseBoolPipe({ optional: true }))
     isActive?: boolean,
+    @Query('state') state?: string,
   ) {
     return await this.branchService.findAllByBank(bankId, user, {
       limit,
       offset,
       search,
       isActive,
+      state: ['ACTIVE', 'SUSPENDED', 'PENDING'].includes(String(state)) ? String(state) : undefined,
     });
+  }
+
+  /** Checks Onboard Branch answers (name, IFSC, MICR, manager email) before anything is created. */
+  @Post('onboard-check')
+  @RequirePermissions('branches', 'create')
+  @HttpCode(HttpStatus.OK)
+  async onboardCheck(
+    @Param('bankId', ParseUUIDPipe) bankId: string,
+    @Body() dto: BranchOnboardCheckDto,
+    @CurrentUser() user: UserEntity,
+    @Headers('x-language') xLang?: string,
+  ) {
+    this.assertBankTierOrPlatform(user, bankId, 'BRANCHES.ONBOARD_DENIED', 'Only head office can onboard branches.');
+    const res = await this.branchService.onboardCheck(bankId, dto);
+    const lang = this.systemMessages.resolveRequestLanguage(user, xLang);
+    res.data.conflicts = res.data.conflicts.map((c) => ({
+      ...c, message: this.systemMessages.translate(c.code, lang, c.params as Record<string, string | number>, c.message),
+    }));
+    return res;
+  }
+
+  /** Counts for the branch list cards. */
+  @Get('counts')
+  @RequirePermissions('branches', 'read')
+  async counts(@Param('bankId', ParseUUIDPipe) bankId: string, @CurrentUser() user: UserEntity) {
+    this.assertBankTierOrPlatform(user, bankId, 'BRANCHES.HEAD_OFFICE_ONLY', 'Only head office can see every branch.');
+    return this.branchService.listCounts(bankId);
+  }
+
+  /**
+   * Read-only directory for the platform's bank page (branch code, name,
+   * place, live or not, staff count). Read under 'banks' so it needs no
+   * support grant: it carries no customer or money data.
+   */
+  @Get('directory')
+  @RequirePermissions('banks', 'read')
+  async directory(
+    @Param('bankId', ParseUUIDPipe) bankId: string,
+    @CurrentUser() user: UserEntity,
+    @Query('limit', new DefaultValuePipe(20), ParseIntPipe) limit: number,
+    @Query('offset', new DefaultValuePipe(0), ParseIntPipe) offset: number,
+    @Query('search') search?: string,
+    @Query('state') state?: string,
+  ) {
+    if (!TenantScope.isPlatformUser(user)) {
+      throw new CodedForbiddenException('BANKS.PLATFORM_ONLY', 'Only platform staff can do this.');
+    }
+    const st = ['ACTIVE', 'SUSPENDED', 'PENDING'].includes(String(state)) ? String(state) : undefined;
+    return this.branchService.directory(bankId, { search: search?.slice(0, 100), state: st, limit, offset });
   }
 
   /** Every branch's plan and what it owes — for head office and the platform (plans per branch). */
@@ -610,6 +665,7 @@ export class BranchesGlobalController {
     @Query('offset', new DefaultValuePipe(0), ParseIntPipe) offset?: number,
     @Query('isActive', new ParseBoolPipe({ optional: true }))
     isActive?: boolean,
+    @Query('state') state?: string,
   ) {
     TenantScope.assertBankOrPlatformStaff(user, 'The cross-bank branches view');
     return await this.branchService.findAllGlobal(user, {
@@ -618,6 +674,7 @@ export class BranchesGlobalController {
       search,
       bankIdFilter: bankId,
       isActive,
+      state: ['ACTIVE', 'SUSPENDED', 'PENDING'].includes(String(state)) ? String(state) : undefined,
     });
   }
 }

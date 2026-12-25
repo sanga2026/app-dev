@@ -69,6 +69,18 @@ The seed (`42-standard-document-templates.seed.ts`) adds a form only if it is mi
 
 Kannada, Hindi and ₹ need Unicode fonts. Each text block picks a font by its script (`DOCUMENT_FONT_KANNADA_FILE`, `DOCUMENT_FONT_DEVANAGARI_FILE`, or one `DOCUMENT_FONT_FILE` for everything). Any character the chosen font lacks goes to the next font that has it, and finally to the built-in font, so nothing prints as a box. Dev on Windows uses Nirmala UI; the Docker image ships Noto Sans Kannada and Devanagari. See `deploy/DEPLOY.md` → *Printed forms*.
 
+## PDF preview window and file names (2026-12-25)
+- **Window:** every PDF opens in the shared preview (`shared/components/ui/pdf-preview`). **Download** and **Print** are in the top bar beside ✕; the Close / Save PDF / Print row under the PDF is gone. The browser viewer keeps its own bar (zoom, pages, search); its save icon still uses a random name, so **Download** is the one that keeps the proper name.
+- **Title:** made from the file name: "Trial balance · BR003 · 01 Apr 2026 – 25 Dec 2026". The file name shows under it.
+- **File names** (server, `pdfFileName` + `dateSpan` in `document-templates/table-pdf.ts`; forms in `document-context.service.ts`):
+  - statement / transactions: `statement-SB001011-2026-04-01-to-2026-12-25.pdf`, `transactions-BR003-…`;
+  - passbook: `passbook-SB001011.pdf` (runs from opening, no dates);
+  - ledger: `trial-balance-BR003-2026-04-01-to-2026-12-25.pdf`, `balance-sheet-BR003-as-on-2026-12-25.pdf`, `…-all-branches-…` for head office;
+  - as-of forms: `balance-confirmation-SB001011-as-on-2026-12-25.pdf`; customer forms: `customer-letter-CUS001019.pdf`; invoices: `invoice-<number>.pdf`;
+  - reports: `interest-summary-<branch|all-branches>-<dates>.pdf`, `npa-overdue-loans-<branch>-<date>.pdf`, `loan-interest-certificate-<loan>-<dates>.pdf`.
+- **CORS** now exposes `Content-Disposition`, so the web app reads the name on any setup.
+- **Checks:** API name test 10/10 (statement, passbook, account and branch transactions, trial balance, balance sheet, balance confirmation, customer letter, header exposed). Screen test 18/18 as Meena at Fort (trial balance, balance confirmation and a Forms-page sample: buttons in the top bar, none below, viewer bar kept, Download saves under the shown name; Kannada label). The Forms list and the designer's sample now open in the same shared window (`<form-name>-sample.pdf`).
+
 ## Change log
 
 - **2026-12-17 (night):** 12 standard ledger forms, one per Ledger tab (Balance Sheet, Profit & Loss, Trial Balance, Day Book, Cash & Bank, Chart of accounts, Schedule summary, Schedule of one head, Reconciliation, Voucher approvals, Closing register, Adjustment register); the words the system fills in follow the form's language (`page.language`, or the script of the form's text) with the Ledger field group and Ledger rows table; printed from the PDF button on each Ledger tab. See `docs/ledger-adjustments.md`.

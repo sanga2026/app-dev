@@ -1321,7 +1321,8 @@
       "PLATFORM": "Platform role",
       "MANAGER": "Manager level",
       "BRANCH": "Must belong to a branch"
-    }
+    },
+    "HEAD_OFFICE_NOTE": "Roles are made and changed by head office and shared by every branch. You can see them here and give them to your staff in Manage Users. To get a new or changed role, ask your bank admin."
   },
   "MASTER_DATA_MODULE": {
     "TOASTS": {
@@ -2086,18 +2087,18 @@
     "OPEN_BRANCHES": "Open branches"
   },
   "BANKS": {
-    "TITLE": "Tenant Banks Management",
-    "SUBTITLE": "Monitor platform tenants, subscription plans, and manage global access.",
+    "TITLE": "Banks",
+    "SUBTITLE": "Every bank on the platform: onboard new banks, see their branches and set-up, suspend or resume.",
     "BUTTON_ONBOARD": "Onboard New Bank",
     "SEARCH_PLACEHOLDER": "Search by name, IFSC...",
     "LOAD_MORE": "Load More Banks",
     "ALL_LOADED": "All records loaded",
-    "MODAL_TITLE": "Onboard New Tenant Bank",
-    "BUTTON_PROVISIONING": "Provisioning Tenant...",
-    "BUTTON_FINISH": "Initialize Bank",
+    "MODAL_TITLE": "Onboard a bank",
+    "BUTTON_PROVISIONING": "Creating the bank…",
+    "BUTTON_FINISH": "Create bank",
     "SUCCESS": {
       "TITLE": "Bank Provisioned",
-      "SUBTITLE": "The new tenant is ready in Draft — deploy it from the bank profile when you're ready to go live."
+      "SUBTITLE": "The bank is ready in Draft. Deploy it from the bank's page when it is ready to go live."
     },
     "TABLE": {
       "NAME": "Bank Name",
@@ -2107,10 +2108,12 @@
       "DEPLOY_STATUS": "Deploy",
       "DEPLOY_STATUS_ALL": "All",
       "CREATED": "Created At",
-      "ACTIONS": "Actions"
+      "ACTIONS": "Actions",
+      "BRANCHES": "Branches",
+      "BRANCHES_ACTIVE": "{{count}} active"
     },
     "EMPTY": {
-      "TITLE": "No Tenants Found",
+      "TITLE": "No banks found",
       "SUBTITLE": "You haven't onboarded any banks to the platform yet."
     },
     "STEPS": {
@@ -2183,7 +2186,7 @@
       "ADMIN_NAME": "Admin Name",
       "ADMIN_EMAIL": "Admin Email",
       "ADMIN_PHONE": "Admin Phone",
-      "DISCLAIMER": "By clicking Initialize Bank, you confirm that all details are accurate. This will create the tenant, its database partition and provision the first Bank Admin credentials.",
+      "DISCLAIMER": "By pressing the button below you confirm the details are correct. This creates the bank in Draft and its first Bank Admin login.",
       "PLAN_LINE": "{{plan}} · ₹{{amount}}/mo · {{cycle}}",
       "BRANCH_PLANS": "Billing: each branch chooses its own plan when it is onboarded. The bank itself pays nothing."
     },
@@ -2206,7 +2209,9 @@
       "ADDRESS_REQUIRED": "Address Line 1 is required",
       "STATE_REQUIRED": "Please select a state",
       "CITY_REQUIRED": "Please select a city",
-      "POSTAL_INVALID": "Postal code must be 6 digits (not starting with 0)"
+      "POSTAL_INVALID": "Postal code must be 6 digits (not starting with 0)",
+      "ALREADY_USED": "Some details are already used by another bank or user. See the fields marked in red.",
+      "NOTE_TITLE": "Please note"
     },
     "STATES": {
       "KA": "Karnataka",
@@ -2252,6 +2257,18 @@
       "RECORD_BODY": "This is our customer record for it: licences, contact details and history. Its branches, users and daily work are on the bank's own server, so they are not shown here and it is never deployed or billed on the cloud.",
       "WELCOME_SENT": "A sign-in link was emailed to {{email}}.",
       "TO_CLOUD_PLANS": "On our cloud, the bank pays nothing itself; each branch is billed on its own plan."
+    },
+    "FILTER_CAPTION": {
+      "STATUS": "Status",
+      "SETUP": "Deployed",
+      "HOSTING": "Runs on"
+    },
+    "COUNTS": {
+      "ALL": "All banks",
+      "ACTIVE": "Active",
+      "SUSPENDED": "Suspended",
+      "DRAFT": "Not deployed yet",
+      "ON_PREMISE": "Office server"
     }
   },
   "BILLING_OVERVIEW": {
@@ -2569,17 +2586,17 @@
   },
   "BANK_DETAIL": {
     "HEADER": {
-      "TENANT_ID": "Tenant ID",
+      "TENANT_ID": "Bank ID",
       "ONBOARDED_ON": "Onboarded",
       "EXPORT": "Download Registry",
       "IFSC_LABEL": "IFSC"
     },
     "TOASTS": {
       "SYNC_FAILED": "Sync Failed",
-      "LOAD_FAILED": "Tenant identity load failed.",
-      "UPDATED": "Tenant details updated.",
+      "LOAD_FAILED": "The bank's details could not be loaded.",
+      "UPDATED": "Bank details saved.",
       "TERMINATED": "Deleted",
-      "DELETED": "Draft tenant deleted.",
+      "DELETED": "Draft bank deleted.",
       "ACCESS_UPDATED": "Access updated.",
       "LOANS_LOAD_FAILED": "Failed to load loans.",
       "PRODUCT_CREATED": "Loan product successfully created.",
@@ -2788,7 +2805,9 @@
           "DUE_SOON": "Due in {{days}} days",
           "DUE_TODAY": "Due today",
           "OVERDUE": "Overdue by {{days}} days",
-          "RAISED": "Bill raised · due in {{days}} days"
+          "RAISED": "Bill raised · due in {{days}} days",
+          "DEPOSIT_DUE": "Deposit due",
+          "DEPOSIT_OVERDUE": "Deposit overdue"
         },
         "CYCLE": {
           "MONTHLY": "every month",
@@ -2819,7 +2838,10 @@
         "IS_DUE": "due {{date}}",
         "TITLE_BRANCH": "This branch's bill",
         "TITLE_BANK": "The bank's bill",
-        "NEXT_NO_GRACE": "Reminders reach the bank admin and branch managers in the app, by email and by SMS from {{reminder}}. Pay by {{due}}; if it is not paid by then, the service stops the next day until it is paid."
+        "NEXT_NO_GRACE": "Reminders reach the bank admin and branch managers in the app, by email and by SMS from {{reminder}}. Pay by {{due}}; if it is not paid by then, the service stops the next day until it is paid.",
+        "DEPOSIT_LINE": "Onboarding deposit not paid: {{owed}} of {{fee}} is still owed. Pay it by {{date}}. If it is still unpaid, the branch stops on {{stop}} until it is paid.",
+        "DEPOSIT_LINE_OVERDUE": "Onboarding deposit overdue: {{owed}} was due on {{date}}. The branch stops on {{stop}} until it is paid.",
+        "DEPOSIT_STOPPED": "This branch has stopped because its onboarding deposit of {{owed}} is unpaid (due {{date}}). Paying it starts the branch again."
       },
       "MSG_USED_NO_FREE": "{{used}} sent · charged from the first message"
     },
@@ -2907,7 +2929,17 @@
       "LABELS": {
         "IFSC": "IFSC",
         "CODE": "CODE"
-      }
+      },
+      "SUBTITLE": "Every branch of this bank, whether it is live, and who runs it.",
+      "COUNTS": {
+        "ALL": "All branches",
+        "ACTIVE": "Deployed",
+        "SUSPENDED": "Suspended",
+        "PENDING": "Not yet deployed"
+      },
+      "FILTER_STATE": "State",
+      "OPENED_ON": "Opened {{date}}",
+      "EMPTY_FILTERED": "No branches match these filters."
     },
     "PRODUCTS": {
       "TITLE": "Loan Products Directory",
@@ -3004,10 +3036,10 @@
     },
     "TXN": {
       "AUDIT_TITLE": "Platform Owner Audit Mode",
-      "AUDIT_MSG": "You are viewing live financial data for this tenant. All access is logged for regulatory compliance."
+      "AUDIT_MSG": "You are viewing this bank's live money data. Every look is recorded."
     },
     "BRANCH_MODAL": {
-      "TITLE": "Provision Bank Branch",
+      "TITLE": "Onboard a branch",
       "STEPS": {
         "IDENTITY": "Identity & Classification",
         "LOCATION": "Geographic Location",
@@ -3119,7 +3151,16 @@
       "BUTTON_CREATE": "Provision Role",
       "BUTTON_UPDATE": "Update Role"
     },
-    "BRANCH_ENTITY_LABEL": "Branch"
+    "BRANCH_ENTITY_LABEL": "Branch",
+    "BRANCH_DIRECTORY": {
+      "SUBTITLE": "This bank's branches and whether they are live. View only.",
+      "READ_ONLY": "View only",
+      "SEARCH": "Search name, code or town...",
+      "STAFF": "Staff",
+      "LIVE_SINCE": "Deployed on {{date}}",
+      "UNPAID": "Stopped for an unpaid bill",
+      "GRANT_NOTE": "A branch's customers, accounts and money stay private. To look inside, ask the bank for support access."
+    }
   },
   "SUPPORT_ACCESS": {
     "EMPTY": "No support-access grants have ever been opened.",
@@ -3788,7 +3829,8 @@
       "CHANGE_PLAN_BODY": "Choose this branch's own plan and billing cycle.",
       "PAYMENT_HISTORY_SUBTITLE": "Every payment and deposit recorded against this branch's own subscription.",
       "BILLING_NOT_ENABLED_TITLE": "Branch-level billing isn't enabled for this bank",
-      "BILLING_NOT_ENABLED_BODY": "This bank bills only at the bank level — this branch activates and operates without its own subscription. A platform admin can turn on per-branch billing from the bank's Subscription tab."
+      "BILLING_NOT_ENABLED_BODY": "This bank bills only at the bank level — this branch activates and operates without its own subscription. A platform admin can turn on per-branch billing from the bank's Subscription tab.",
+      "DEPOSIT_PENDING_DUE": "Deposit not yet paid: pay {{owed}} by {{date}}, or the branch stops after that."
     },
     "GENERAL": {
       "TITLE": "Branch Core Details",
@@ -10188,7 +10230,8 @@
     "SUBTITLE": "Check it, then print or save",
     "PRINT": "Print",
     "SAVE": "Save PDF",
-    "CLOSE": "Close"
+    "CLOSE": "Close",
+    "DOWNLOAD": "Download"
   },
   "PLAN": {
     "YOUR_PLAN": "Your plan",
@@ -10904,5 +10947,64 @@
       "isAdjustmentApprover": "Needs Ledger → Approve adjustments in the role",
       "isPigmyCollector": "Needs Accounts & Cash → Create in the role"
     }
+  },
+  "CUSTOMERS_LIST": {
+    "COUNTS": {
+      "ALL": "All customers",
+      "ACTIVE": "Active",
+      "KYC_PENDING": "KYC pending",
+      "INACTIVE": "Inactive",
+      "BLOCKED": "Blocked"
+    },
+    "FILTER_STATUS": "Status",
+    "FILTER_KYC": "KYC",
+    "JOINED": "Joined {{date}}",
+    "EMPTY_FILTERED": "No customers match these filters.",
+    "BLOCKED_ONLY": "Blocked only",
+    "NEXT_TO_GO_ON": "Press Next again to go on."
+  },
+  "ACCOUNTS_LIST": {
+    "COUNTS": {
+      "ALL": "All accounts",
+      "ACTIVE": "Active",
+      "MATURING": "Maturing in 30 days",
+      "DORMANT": "Dormant",
+      "RESTRICTED": "Frozen or blocked",
+      "NPA": "NPA",
+      "CLOSED": "Closed"
+    },
+    "FILTER_TYPE": "Account type",
+    "FILTER_STATUS": "Status",
+    "FLAG": {
+      "DORMANT": "Dormant or inoperative",
+      "RESTRICTED": "Frozen, blocked or under litigation",
+      "MATURING": "Maturing in 30 days"
+    },
+    "EMPTY_FILTERED": "No accounts match these filters. Clear the filters to see every account.",
+    "CHECKING": "Checking…"
+  },
+  "TXN_LIST": {
+    "CARDS": {
+      "ALL": "All entries",
+      "ENTRIES": "in this period",
+      "DEPOSITS": "Deposits",
+      "WITHDRAWALS": "Withdrawals",
+      "COUNT": "{{count}} entries",
+      "NET": "Net",
+      "NET_HINT": "Deposits minus withdrawals",
+      "REVERSED": "Reversed",
+      "REVERSED_HINT": "Mistakes and their reversals"
+    },
+    "TYPE_CREDIT": "Deposits (credit)",
+    "TYPE_DEBIT": "Withdrawals (debit)",
+    "FILTER_TYPE": "Type",
+    "FILTER_CHANNEL": "Channel",
+    "FILTER_ACCOUNT_TYPE": "Account type",
+    "FILTER_PERIOD": "Period",
+    "FLAG": {
+      "CLEAN": "Reversals left out",
+      "REVERSED": "Reversed entries only"
+    },
+    "EMPTY_FILTERED": "No transactions match these filters. Clear the filters or pick another period."
   }
 }

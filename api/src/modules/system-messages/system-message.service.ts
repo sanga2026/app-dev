@@ -102,7 +102,9 @@ export class SystemMessageService implements OnModuleInit {
     if (!body || typeof body !== 'object') return body;
     if (typeof body.messageCode === 'string') {
       const { messageCode, messageParams, ...rest } = body;
-      return { ...rest, message: this.translate(messageCode, lang, messageParams, body.message) };
+      // A refusal about one form field keeps its name, so the screen can mark that field.
+      const field = typeof messageParams?.field === 'string' ? { field: messageParams.field } : {};
+      return { ...rest, ...field, message: this.translate(messageCode, lang, messageParams, body.message) };
     }
     if (Array.isArray(body.message) && body.message.length > 0 && body.message[0]?.code) {
       return {

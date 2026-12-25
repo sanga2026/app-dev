@@ -11,13 +11,26 @@
     </div>
   </div>
 
+  <!-- Count cards — click one to filter the list. -->
+  <app-customer-count-cards [counts]="counts" [current]="cardState" (picked)="applyCard($event)"></app-customer-count-cards>
+
   <!-- Filters + search — compact search-select left, search flush right. -->
-  <div class="card p-4 flex flex-wrap items-center gap-2">
+  <div class="card p-4 flex flex-wrap items-end gap-2">
     <div class="w-40 shrink-0">
+      <p class="text-[11px] font-semibold text-slate-500 dark:text-slate-400 mb-1">{{ 'CUSTOMERS_LIST.FILTER_STATUS' | translate }}</p>
+      <app-search-select [options]="statusSelectOptions" [ngModel]="statusFilter"
+                          (ngModelChange)="setStatusFilter($event ?? '')"
+                          [placeholder]="'COMMON.FILTERS.ALL' | translate"></app-search-select>
+    </div>
+    <div class="w-40 shrink-0">
+      <p class="text-[11px] font-semibold text-slate-500 dark:text-slate-400 mb-1">{{ 'CUSTOMERS_LIST.FILTER_KYC' | translate }}</p>
       <app-search-select [options]="kycStatusSelectOptions" [ngModel]="kycStatus"
                           (ngModelChange)="setKycStatusFilter($event ?? '')"
                           [placeholder]="'COMMON.FILTERS.ALL_KYC_STATUS' | translate"></app-search-select>
     </div>
+    <span *ngIf="flag === 'BLOCKED'" class="badge badge-red shrink-0 mb-1.5" data-testid="customer-blocked-chip">
+      <i class="pi pi-ban text-[9px]"></i> {{ 'CUSTOMERS_LIST.BLOCKED_ONLY' | translate }}
+    </span>
     <button *ngIf="hasActiveFilters()" type="button" (click)="clearFilters()"
             class="flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-bold text-slate-500 dark:text-slate-400
                    hover:text-primary-600 dark:hover:text-primary-400 hover:bg-primary-50 dark:hover:bg-primary-900/20 transition-all shrink-0">
@@ -52,13 +65,14 @@
     </ng-template>
     
     <ng-template pTemplate="body" let-customer>
-      <tr class="border-b border-slate-100 dark:border-slate-800 hover:bg-slate-50 dark:hover:bg-slate-800/50 transition-colors cursor-pointer" (click)="navigateToCustomer(customer.id)">
+      <tr data-testid="customer-row" class="border-b border-slate-100 dark:border-slate-800 hover:bg-slate-50 dark:hover:bg-slate-800/50 transition-colors cursor-pointer" (click)="navigateToCustomer(customer.id)">
         <td class="py-3">
           <div class="font-medium text-slate-900 dark:text-white text-sm">
             {{ titleLabel(customer.title) }}{{ customer | localizedName }}
           </div>
           <div class="text-[10px] font-semibold text-blue-600 dark:text-blue-400 uppercase tracking-tight">
             {{ categoryLabel(customer.customerCategory) }}
+            <span *ngIf="customer.createdAt" class="normal-case tracking-normal font-normal text-slate-400 ml-1.5">{{ 'CUSTOMERS_LIST.JOINED' | translate: { date: (customer.createdAt | date:'d MMM y') } }}</span>
           </div>
         </td>
         <td class="py-3">
@@ -82,7 +96,7 @@
         </td>
         <td class="py-3">
           <div class="flex flex-wrap items-center gap-1">
-            <span class="badge" [class.badge-green]="customer.isActive" [class.badge-red]="!customer.isActive">
+            <span class="badge" data-testid="customer-state" [class.badge-green]="customer.isActive" [class.badge-red]="!customer.isActive">
               {{ (customer.isActive ? 'COMMON.ACTIVE' : 'COMMON.INACTIVE') | translate }}
             </span>
             <span *ngIf="customer.isBlacklisted" class="badge badge-red" [title]="'CUSTOMER_DETAIL.KYC_BANNER.BLACKLISTED' | translate">
@@ -103,12 +117,12 @@
     
     <ng-template pTemplate="emptymessage">
       <tr>
-        <td colspan="5" class="text-center py-16 text-slate-500 border-b border-slate-200 dark:border-slate-800">
+        <td colspan="6" class="text-center py-16 text-slate-500 border-b border-slate-200 dark:border-slate-800">
           <div class="h-14 w-14 mx-auto bg-slate-50 dark:bg-slate-800/50 rounded-full flex items-center justify-center mb-3">
             <i class="pi pi-users text-xl text-slate-400"></i>
           </div>
           <p class="detail-value mb-1">{{ 'BRANCH_DETAIL.CUSTOMERS.EMPTY_TITLE' | translate }}</p>
-          <p class="text-xs text-slate-500">{{ 'BRANCH_DETAIL.CUSTOMERS.EMPTY_DESC' | translate }}</p>
+          <p class="text-xs text-slate-500">{{ (hasActiveFilters() ? 'CUSTOMERS_LIST.EMPTY_FILTERED' : 'BRANCH_DETAIL.CUSTOMERS.EMPTY_DESC') | translate }}</p>
         </td>
       </tr>
     </ng-template>
@@ -129,6 +143,6 @@
     [(visible)]="showCreateModal" 
     [bankId]="bankId" 
     [branchId]="branchId"
-    (onCustomerCreated)="fetchCustomers()">
+    (onCustomerCreated)="onCreated()">
   </app-customer-onboard-modal>
 </ng-container>

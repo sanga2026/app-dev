@@ -93,11 +93,12 @@ export class RolesService {
   // 📝 1. CREATE ROLE
   async create(dto: CreateRoleDto, user: UserEntity) {
     const isPlatformOwner = TenantScope.isPlatformUser(user);
+    this.assertHeadOffice(user, 'RolesService.create');
 
     // Privilege-escalation check — high-value to log: this is someone trying
     // to grant a permission they don't personally hold.
     if (dto.permissions) {
-      this.validatePrivilegeEscalation(
+      await this.validatePrivilegeEscalation(
         user,
         dto.permissions,
         'RolesService.create',
@@ -269,10 +270,11 @@ export class RolesService {
     if (UserReach.isPlatformRole(source) && !isPlatform) {
       throw new CodedNotFoundException('ROLES.NOT_FOUND', 'Role not found.');
     }
+    this.assertHeadOffice(user, 'RolesService.copy');
     const permissions: Record<string, any> = JSON.parse(JSON.stringify(source.permissions ?? {}));
     const leftOut: string[] = [];
     if (!this.canGrantAnyPermission(user)) {
-      const mine: any = user.role?.permissions ?? {};
+      const mine: any = await this.grantableBy(user);
       for (const [res, acts] of Object.entries(permissions)) {
         if (res === 'navigation' || res === 'navigationOrder' || res === 'hierarchy') continue;
         if (!acts || typeof acts !== 'object') continue;
@@ -365,6 +367,7 @@ export class RolesService {
       'RolesService.update',
     );
     TenantScope.assertPlatformResourceGrant(user, role.bankId, 'roles');
+    this.assertHeadOffice(user, 'RolesService.update');
 
     // 🛡️ System Role Guard
     if (role.isSystemRole && !this.canManageSystemRoles(user)) {
@@ -382,7 +385,7 @@ export class RolesService {
 
     // Actively prevent privilege escalation during updates.
     if (dto.permissions) {
-      this.validatePrivilegeEscalation(user, dto.permissions, 'RolesService.update');
+      await this.validatePrivilegeEscalation(user, dto.permissions, 'RolesService.update');
     }
 
     const finalSlug = dto.slug ? dto.slug.toUpperCase().trim() : role.role;
@@ -540,6 +543,7 @@ export class RolesService {
       'RolesService.remove',
     );
     TenantScope.assertPlatformResourceGrant(user, role.bankId, 'roles');
+    this.assertHeadOffice(user, 'RolesService.remove');
 
     if (role.isSystemRole && !this.canManageSystemRoles(user)) {
       this.logSecurityEvent({
@@ -641,6 +645,73 @@ export class RolesService {
    * 05-system-roles.seed.ts) — same effective behavior as before, just
    * matrix-driven instead of identity-driven.
    */
+  /**
+   * Roles are made and changed by head office only, then every branch of
+   * the bank uses them. A branch user (any role with a branch) may view
+   * roles and give them to staff, never create, copy, change or delete one.
+   * Decided by where the person works, not by a role name.
+   */
+  private assertHeadOffice(user: UserEntity, operation: string) {
+    if (TenantScope.isPlatformUser(user) || !user.branchId) return;
+    this.logSecurityEvent({
+      message: `${user.email} (a branch user) tried to change roles; roles are managed by head office.`,
+      operation, requester: user, context: { branchId: user.branchId },
+    });
+    throw new CodedForbiddenException(
+      'ROLES.HEAD_OFFICE_ONLY',
+      'Roles are managed by head office. Ask your bank admin to create or change a role; every branch can then use it.',
+    );
+  }
+
+  /** Every permission the platform's standard bank roles carry, cached. */
+  private bankCatalogue: Promise<Record<string, Record<string, true>>> | null = null;
+  private async bankGrantable(): Promise<Record<string, Record<string, true>>> {
+    if (!this.bankCatalogue) {
+      this.bankCatalogue = (async () => {
+        const templates = await this.roleRepo.find({ where: { bankId: IsNull(), isSystemRole: true } });
+        const out: Record<string, Record<string, true>> = {};
+        for (const t of templates) {
+          if (UserReach.isPlatformRole(t)) continue;
+          for (const [res, acts] of Object.entries((t.permissions ?? {}) as Record<string, any>)) {
+            if (res === 'navigation' || res === 'navigationOrder' || res === 'hierarchy') continue;
+            if (!acts || typeof acts !== 'object') continue;
+            for (const [act, on] of Object.entries(acts as Record<string, unknown>)) {
+              if (on !== true) continue;
+              if (res === 'roles' && (act === 'grantAny' || act === 'manageSystem')) continue;
+              (out[res] ??= {})[act] = true;
+            }
+          }
+        }
+        return out;
+      })().catch((e) => { this.bankCatalogue = null; throw e; });
+    }
+    return this.bankCatalogue;
+  }
+
+  /**
+   * What this person may switch on in a role: their own permissions, and,
+   * for head office of a bank, anything the platform's standard bank roles
+   * carry (so the bank admin can build counter roles for the branches
+   * without holding counter work). Platform-only switches stay out.
+   */
+  /** Public view of grantableBy for the role editors (nothing for a branch user). */
+  async grantableFor(user: UserEntity): Promise<Record<string, any>> {
+    if (!TenantScope.isPlatformUser(user) && user.branchId) return {};
+    return this.grantableBy(user);
+  }
+
+  private async grantableBy(user: UserEntity): Promise<Record<string, any>> {
+    const mine: any = JSON.parse(JSON.stringify(user.role?.permissions ?? {}));
+    if (TenantScope.isPlatformUser(user) || user.branchId || !user.bankId) return mine;
+    const bank = await this.bankGrantable();
+    for (const [res, acts] of Object.entries(bank)) {
+      if (mine[res] === true) continue; // already everything on this resource
+      if (!mine[res] || typeof mine[res] !== 'object') mine[res] = {};
+      for (const act of Object.keys(acts)) mine[res][act] = true;
+    }
+    return mine;
+  }
+
   private canGrantAnyPermission(user: UserEntity): boolean {
     return user.role?.permissions?.roles?.grantAny === true;
   }
@@ -657,14 +728,14 @@ export class RolesService {
   /**
    * 🛡️ MAXIMUM PRIVILEGE BOUNDARY CHECK
    */
-  private validatePrivilegeEscalation(
+  private async validatePrivilegeEscalation(
     creator: UserEntity,
     requestedPermissions: any,
     operation: string,
   ) {
     if (this.canGrantAnyPermission(creator)) return;
 
-    const creatorPermissions = creator.role?.permissions || {};
+    const creatorPermissions: any = await this.grantableBy(creator);
     const requested = requestedPermissions || {};
 
     // Menu visibility, menu order and the level settings are not
@@ -794,6 +865,7 @@ export class RolesService {
       'a role belonging to another institution',
       'RolesService.updateStatus',
     );
+    this.assertHeadOffice(user, 'RolesService.updateStatus');
     if (role.isSystemRole && !this.canManageSystemRoles(user)) {
       this.logSecurityEvent({
         message: `${user.email} attempted to deactivate/activate system role '${role.role}' without manageSystem authority.`,

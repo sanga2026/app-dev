@@ -22,6 +22,7 @@ import {
   ParseEnumPipe,
   DefaultValuePipe,
   ParseIntPipe,
+  Headers,
   UseInterceptors,
   ClassSerializerInterceptor,
   Inject,
@@ -46,7 +47,7 @@ import { CurrentUser } from '../../common/decorators/current-user.decorator';
 import { TenantScope } from '../../common/utils/tenant-scope.util';
 import { codedMessage } from '../../common/utils/coded-message.util';
 import { UserEntity } from '../users/entities/user.entity';
-import { OnboardBankDto } from './dto/onboard-bank.dto';
+import { OnboardBankDto, OnboardCheckDto } from './dto/onboard-bank.dto';
 import { BankStatusDto, ChangeHostingDto, ResetAdminPasswordDto } from './dto/bank-lifecycle.dto';
 import { LifecycleReasonDto } from '../tenant-lifecycle/dto/lifecycle-reason.dto';
 import { TenantLifecycleService } from '../tenant-lifecycle/tenant-lifecycle.service';
@@ -56,6 +57,7 @@ import { BillingCycle } from './entities/bank-subscription.entity';
 import { RecordPaymentDto } from './dto/record-payment.dto';
 import { SetBillingReminderScheduleDto } from './dto/billing-reminder-schedule.dto';
 import { UsersService } from '../users/users.service';
+import { SystemMessageService } from '../system-messages/system-message.service';
 import { ApiTags, ApiOperation, ApiBearerAuth } from '@nestjs/swagger';
 import { Throttle } from '@nestjs/throttler';
 import { CreateUserDto } from '../users/dto/create-user.dto';
@@ -78,7 +80,13 @@ export class BanksController {
     private readonly usersService: UsersService,
     private readonly lifecycle: TenantLifecycleService,
     private readonly planLimits: PlanLimitsService,
+    private readonly systemMessages: SystemMessageService,
   ) {}
+
+  private assertPlatformStaff(user: UserEntity) {
+    if (!TenantScope.isPlatformUser(user))
+      throw new CodedForbiddenException('BANKS.PLATFORM_ONLY', 'Only platform staff can do this.');
+  }
 
   private assertPlatform(user: UserEntity) {
     if (!TenantScope.isPlatformUser(user)) {
@@ -103,6 +111,31 @@ export class BanksController {
       `[REGULATORY]: ${user.email} onboarding new Bank: ${dto.name}`,
     );
     return await this.bankService.onboardTenant(dto, user);
+  }
+
+  /** Duplicate checks for the onboarding window, run step by step. */
+  @Post('onboard-check')
+  @RequirePermissions('banks', 'create')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Check onboarding answers against existing banks and users' })
+  async onboardCheck(@Body() dto: OnboardCheckDto, @CurrentUser() user: UserEntity, @Headers('x-language') xLang?: string) {
+    this.assertPlatformStaff(user);
+    const res = await this.bankService.onboardCheck(dto);
+    const lang = this.systemMessages.resolveRequestLanguage(user, xLang);
+    const tr = <T extends { code: string; message: string; params?: Record<string, unknown> }>(c: T): T => ({
+      ...c, message: this.systemMessages.translate(c.code, lang, c.params as Record<string, string | number>, c.message),
+    });
+    res.data.conflicts = res.data.conflicts.map(tr);
+    res.data.warnings = res.data.warnings.map(tr);
+    return res;
+  }
+
+  /** Summary counts for the Banks page cards. */
+  @Get('counts')
+  @RequirePermissions('banks', 'read')
+  async counts(@CurrentUser() user: UserEntity) {
+    this.assertPlatformStaff(user);
+    return this.bankService.listCounts();
   }
 
   @Get()

@@ -1,0 +1,58 @@
+<div *ngIf="summary" class="grid grid-cols-2 lg:grid-cols-5 gap-3" data-testid="txn-summary">
+  <button type="button" (click)="picked.emit({ type: '', flag: '' })" data-key="all"
+          class="card p-4 text-left animate-fade-in-up hover:shadow-card-md hover:-translate-y-0.5 transition-all"
+          [class.ring-2]="isOn('', '')" [class.ring-primary-500]="isOn('', '')">
+    <div class="flex items-center justify-between gap-2">
+      <span class="text-[11px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">{{ 'TXN_LIST.CARDS.ALL' | translate }}</span>
+      <span class="w-8 h-8 rounded-xl flex items-center justify-center shrink-0 bg-primary-50 text-primary-600 dark:bg-primary-900/30 dark:text-primary-300"><i class="pi pi-receipt text-sm"></i></span>
+    </div>
+    <p class="mt-2 text-2xl font-bold text-slate-900 dark:text-white" data-testid="txn-card-value">{{ summary.all | number:'1.0-0':'en-IN' }}</p>
+    <p class="text-[11px] text-slate-400 mt-0.5">{{ 'TXN_LIST.CARDS.ENTRIES' | translate }}</p>
+  </button>
+
+  <button type="button" (click)="picked.emit({ type: 'CREDIT', flag: 'CLEAN' })" data-key="deposits"
+          class="card p-4 text-left animate-fade-in-up hover:shadow-card-md hover:-translate-y-0.5 transition-all"
+          [class.ring-2]="isOn('CREDIT', 'CLEAN')" [class.ring-emerald-500]="isOn('CREDIT', 'CLEAN')">
+    <div class="flex items-center justify-between gap-2">
+      <span class="text-[11px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">{{ 'TXN_LIST.CARDS.DEPOSITS' | translate }}</span>
+      <span class="w-8 h-8 rounded-xl flex items-center justify-center shrink-0 bg-emerald-50 text-emerald-600 dark:bg-emerald-900/30 dark:text-emerald-300"><i class="pi pi-arrow-down-left text-sm"></i></span>
+    </div>
+    <p class="mt-2 text-xl font-bold text-emerald-600 dark:text-emerald-400 tabular-nums truncate" data-testid="txn-card-amount">₹{{ summary.deposits.amount | number:'1.2-2':'en-IN' }}</p>
+    <p class="text-[11px] text-slate-400 mt-0.5">{{ 'TXN_LIST.CARDS.COUNT' | translate: { count: summary.deposits.count } }}</p>
+  </button>
+
+  <button type="button" (click)="picked.emit({ type: 'DEBIT', flag: 'CLEAN' })" data-key="withdrawals"
+          class="card p-4 text-left animate-fade-in-up hover:shadow-card-md hover:-translate-y-0.5 transition-all"
+          [class.ring-2]="isOn('DEBIT', 'CLEAN')" [class.ring-red-500]="isOn('DEBIT', 'CLEAN')">
+    <div class="flex items-center justify-between gap-2">
+      <span class="text-[11px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">{{ 'TXN_LIST.CARDS.WITHDRAWALS' | translate }}</span>
+      <span class="w-8 h-8 rounded-xl flex items-center justify-center shrink-0 bg-red-50 text-red-600 dark:bg-red-900/30 dark:text-red-300"><i class="pi pi-arrow-up-right text-sm"></i></span>
+    </div>
+    <p class="mt-2 text-xl font-bold text-red-600 dark:text-red-400 tabular-nums truncate" data-testid="txn-card-amount">₹{{ summary.withdrawals.amount | number:'1.2-2':'en-IN' }}</p>
+    <p class="text-[11px] text-slate-400 mt-0.5">{{ 'TXN_LIST.CARDS.COUNT' | translate: { count: summary.withdrawals.count } }}</p>
+  </button>
+
+  <!-- Net is a figure, not a filter. -->
+  <div class="card p-4 animate-fade-in-up" data-key="net">
+    <div class="flex items-center justify-between gap-2">
+      <span class="text-[11px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">{{ 'TXN_LIST.CARDS.NET' | translate }}</span>
+      <span class="w-8 h-8 rounded-xl flex items-center justify-center shrink-0 bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300"><i class="pi pi-equals text-sm"></i></span>
+    </div>
+    <p class="mt-2 text-xl font-bold tabular-nums truncate" data-testid="txn-card-amount"
+       [class.text-emerald-600]="summary.net >= 0" [class.text-red-600]="summary.net < 0">
+      {{ summary.net < 0 ? '−' : '' }}₹{{ (summary.net < 0 ? -summary.net : summary.net) | number:'1.2-2':'en-IN' }}
+    </p>
+    <p class="text-[11px] text-slate-400 mt-0.5">{{ 'TXN_LIST.CARDS.NET_HINT' | translate }}</p>
+  </div>
+
+  <button type="button" (click)="picked.emit({ type: '', flag: 'REVERSED' })" data-key="reversed"
+          class="card p-4 text-left animate-fade-in-up hover:shadow-card-md hover:-translate-y-0.5 transition-all"
+          [class.ring-2]="isOn('', 'REVERSED')" [class.ring-amber-500]="isOn('', 'REVERSED')">
+    <div class="flex items-center justify-between gap-2">
+      <span class="text-[11px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">{{ 'TXN_LIST.CARDS.REVERSED' | translate }}</span>
+      <span class="w-8 h-8 rounded-xl flex items-center justify-center shrink-0 bg-amber-50 text-amber-600 dark:bg-amber-900/30 dark:text-amber-300"><i class="pi pi-undo text-sm"></i></span>
+    </div>
+    <p class="mt-2 text-2xl font-bold text-slate-900 dark:text-white" data-testid="txn-card-value">{{ summary.reversed | number:'1.0-0':'en-IN' }}</p>
+    <p class="text-[11px] text-slate-400 mt-0.5">{{ 'TXN_LIST.CARDS.REVERSED_HINT' | translate }}</p>
+  </button>
+</div>

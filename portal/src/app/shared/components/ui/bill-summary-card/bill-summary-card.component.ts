@@ -19,4 +19,20 @@ export class BillSummaryCardComponent {
   @Input() showMessages = true;
   @Input() titleKey = 'BANK_DETAIL.SUBSCRIPTION.BILL.TITLE';
   readonly money = formatCurrencyExact;
+
+  /** Card tone: an unpaid onboarding deposit counts like a bill, so the
+   * card never says "Paid up" while it is owed. */
+  tone(ps: any): 'green' | 'blue' | 'amber' | 'red' {
+    if (ps.state === 'OVERDUE' || ps.deposit?.overdue) return 'red';
+    if (ps.state === 'DUE_SOON' || ps.state === 'DUE_TODAY' || ps.deposit) return 'amber';
+    return ps.outstanding > 0 ? 'blue' : 'green';
+  }
+
+  /** The badge text key; the bill's own state wins when it is overdue. */
+  stateKey(ps: any): string {
+    if (ps.state !== 'OVERDUE' && ps.deposit) {
+      return 'BANK_DETAIL.SUBSCRIPTION.BILL.STATE.' + (ps.deposit.overdue ? 'DEPOSIT_OVERDUE' : 'DEPOSIT_DUE');
+    }
+    return 'BANK_DETAIL.SUBSCRIPTION.BILL.STATE.' + (ps.state === 'UPCOMING' && ps.outstanding > 0 ? 'RAISED' : ps.state);
+  }
 }

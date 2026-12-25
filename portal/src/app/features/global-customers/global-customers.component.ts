@@ -21,6 +21,7 @@ import { ReferenceListService, DropdownOption } from '../../core/services/refere
 import { SearchSelectComponent, SearchSelectOption } from '../../shared/components/ui/search-select/search-select.component';
 import { LocalizedNamePipe } from '../../shared/pipes/localized-name.pipe';
 import { DROPDOWN_OPTIONS } from '../../shared/constants/dropdown-options.constant';
+import { CustomerCountCardsComponent, CustomerCardFilter, CustomerCounts } from '../../shared/components/customers/customer-count-cards/customer-count-cards.component';
 
 const KYC_STATUS_FILTERS: { value: string; label: string }[] = [
   { value: '', label: 'COMMON.FILTERS.ALL' },
@@ -40,7 +41,7 @@ const KYC_STATUS_FILTERS: { value: string; label: string }[] = [
 @Component({
   selector: 'app-global-customers',
   standalone: true,
-  imports: [LocalizedNamePipe, CommonModule, FormsModule, TranslateModule, RouterModule, InfiniteScrollDirective, LoadingSkeletonComponent, BankFilterComponent, BranchFilterComponent, RecordCountComponent, SearchSelectComponent],
+  imports: [LocalizedNamePipe, CommonModule, FormsModule, TranslateModule, RouterModule, InfiniteScrollDirective, LoadingSkeletonComponent, BankFilterComponent, BranchFilterComponent, RecordCountComponent, SearchSelectComponent, CustomerCountCardsComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './global-customers.component.html',
 })
@@ -100,6 +101,29 @@ export class GlobalCustomersComponent implements OnInit, OnDestroy {
 
   state = { data: [] as any[], limit: this.globalSettings.getDefaultPageSize(), offset: 0, hasMore: true, isLoading: false, searchQuery: '', total: 0 };
 
+  /** Card counts for head office (whole bank, or the picked branch). Not for the platform. */
+  counts: CustomerCounts | null = null;
+  flag = '';
+
+  private fetchCounts() {
+    if (this.isPlatformViewer) return;
+    let params = new HttpParams();
+    if (this.selectedBranchId) params = params.set('branchId', this.selectedBranchId);
+    this.http.get<any>('/customers/counts', { params }).pipe(takeUntil(this.destroy$))
+      .subscribe({ next: (r) => { this.counts = r?.data ?? null; this.cdr.markForCheck(); }, error: () => { this.counts = null; } });
+  }
+
+  get cardState() { return { status: this.statusFilter, kyc: this.kycStatus, flag: this.flag, search: this.state.searchQuery }; }
+
+  applyCard(f: CustomerCardFilter) {
+    this.state.searchQuery = '';
+    this.statusFilter = f.status;
+    this.kycStatus = f.kyc;
+    this.flag = f.flag;
+    this.persistFilters();
+    this.fetch(false);
+  }
+
   subtitleText(): string {
     if (this.isPlatformViewer) return this.translate.instant('GLOBAL_CUSTOMERS.SUBTITLE_PLATFORM');
     return this.translate.instant('GLOBAL_CUSTOMERS.SUBTITLE_BANK', { bank: this.myBankName || this.translate.instant('GLOBAL_CUSTOMERS.YOUR_BANK_FALLBACK') });
@@ -119,6 +143,7 @@ export class GlobalCustomersComponent implements OnInit, OnDestroy {
     if (qp['branchId']) this.selectedBranchId = qp['branchId'];
     if (qp['kycStatus']) this.kycStatus = qp['kycStatus'];
     if (qp['status']) this.statusFilter = qp['status'];
+    if (qp['flag']) this.flag = qp['flag'];
 
     this.searchSubject.pipe(takeUntil(this.destroy$), debounceTime(400), distinctUntilChanged()).subscribe((q) => {
       this.state.searchQuery = q;
@@ -127,13 +152,14 @@ export class GlobalCustomersComponent implements OnInit, OnDestroy {
     });
 
     this.fetch(false);
+    this.fetchCounts();
     this.referenceListSvc.options('CUSTOMER_CATEGORY').pipe(takeUntil(this.destroy$)).subscribe((opts) => { this.categoryOptions = opts; this.cdr.markForCheck(); });
 
     this.realtimeService.onResource('customers')
       .pipe(debounceTime(500), takeUntil(this.destroy$))
       .subscribe((event) => {
         const bankId = this.isPlatformViewer ? this.selectedBankId : this.myBankId;
-        if (!bankId || !event.bankId || event.bankId === bankId) this.fetch(false);
+        if (!bankId || !event.bankId || event.bankId === bankId) { this.fetch(false); this.fetchCounts(); }
       });
   }
   ngOnDestroy() { this.destroy$.next(); this.destroy$.complete(); }
@@ -145,6 +171,7 @@ export class GlobalCustomersComponent implements OnInit, OnDestroy {
       branchId: this.selectedBranchId,
       kycStatus: this.kycStatus,
       status: this.statusFilter,
+      flag: this.flag,
     });
   }
 
@@ -155,12 +182,12 @@ export class GlobalCustomersComponent implements OnInit, OnDestroy {
     this.persistFilters();
     this.fetch(false);
   }
-  onBranchFilterChange(branchId: string | null) { this.selectedBranchId = branchId; this.persistFilters(); this.fetch(false); }
+  onBranchFilterChange(branchId: string | null) { this.selectedBranchId = branchId; this.persistFilters(); this.fetch(false); this.fetchCounts(); }
   setKycStatusFilter(v: string) { this.kycStatus = v; this.persistFilters(); this.fetch(false); }
   setStatusFilter(v: string) { this.statusFilter = v; this.persistFilters(); this.fetch(false); }
 
   hasActiveFilters(): boolean {
-    return !!this.state.searchQuery || !!this.selectedBankId || !!this.selectedBranchId || !!this.kycStatus || !!this.statusFilter;
+    return !!this.state.searchQuery || !!this.selectedBankId || !!this.selectedBranchId || !!this.kycStatus || !!this.statusFilter || !!this.flag;
   }
 
   clearFilters() {
@@ -169,8 +196,10 @@ export class GlobalCustomersComponent implements OnInit, OnDestroy {
     this.selectedBranchId = null;
     this.kycStatus = '';
     this.statusFilter = '';
+    this.flag = '';
     this.persistFilters();
     this.fetch(false);
+    this.fetchCounts();
   }
 
   fetch(isLoadMore: boolean) {
@@ -191,6 +220,7 @@ export class GlobalCustomersComponent implements OnInit, OnDestroy {
     if (this.selectedBranchId) params = params.set('branchId', this.selectedBranchId);
     if (this.kycStatus) params = params.set('kycStatus', this.kycStatus);
     if (this.statusFilter) params = params.set('isActive', this.statusFilter);
+    if (this.flag) params = params.set('flag', this.flag);
 
     this.http.get<any>('/customers', { params })
       .pipe(takeUntil(this.destroy$), finalize(() => { this.state.isLoading = false; this.cdr.detectChanges(); }))

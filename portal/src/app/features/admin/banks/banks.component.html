@@ -19,19 +19,35 @@
     </div>
   </div>
 
+  <!-- Summary: whole platform; each card applies its filter. -->
+  <div *ngIf="counts" class="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-5 gap-3 stagger" data-testid="bank-counts">
+    <button *ngFor="let c of countCards" type="button" (click)="applyCountCard(c.key)" [attr.data-key]="c.key"
+            class="card p-4 text-left animate-fade-in-up hover:shadow-card-md hover:-translate-y-0.5 transition-all"
+            [class.ring-2]="isCountCardOn(c.key)" [class.ring-primary-500]="isCountCardOn(c.key)">
+      <div class="flex items-center justify-between">
+        <span class="text-[11px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">{{ c.label | translate }}</span>
+        <span class="w-8 h-8 rounded-xl flex items-center justify-center" [ngClass]="c.tone"><i class="pi text-sm" [ngClass]="c.icon"></i></span>
+      </div>
+      <p class="mt-2 text-2xl font-bold text-slate-900 dark:text-white" data-testid="bank-count-value">{{ counts[c.key] | number }}</p>
+    </button>
+  </div>
+
   <!-- Filters + search — compact search-selects left, search flush right. -->
-  <div class="card p-4 flex flex-wrap items-center gap-2 mb-4">
+  <div class="card p-4 flex flex-wrap items-end gap-2 mb-4">
     <div class="w-40 shrink-0">
+      <p class="text-[11px] font-semibold text-slate-500 dark:text-slate-400 mb-1">{{ 'BANKS.FILTER_CAPTION.STATUS' | translate }}</p>
       <app-search-select [options]="statusSelectOptions" [ngModel]="statusFilter"
                           (ngModelChange)="setStatusFilter($event ?? '')"
                           [placeholder]="'COMMON.FILTERS.ALL_STATUS' | translate"></app-search-select>
     </div>
     <div class="w-40 shrink-0">
+      <p class="text-[11px] font-semibold text-slate-500 dark:text-slate-400 mb-1">{{ 'BANKS.FILTER_CAPTION.SETUP' | translate }}</p>
       <app-search-select [options]="deploySelectOptions" [ngModel]="deployFilter"
                           (ngModelChange)="setDeployFilter($event ?? '')"
                           [placeholder]="'BANKS.TABLE.DEPLOY_STATUS_ALL' | translate"></app-search-select>
     </div>
     <div *ngIf="!onOfficeServer" class="w-40 shrink-0" data-testid="hosting-filter">
+      <p class="text-[11px] font-semibold text-slate-500 dark:text-slate-400 mb-1">{{ 'BANKS.FILTER_CAPTION.HOSTING' | translate }}</p>
       <app-search-select [options]="hostingSelectOptions" [ngModel]="hostingFilter"
                           (ngModelChange)="setHostingFilter($event ?? '')"
                           [placeholder]="'BANKS.HOSTING.ALL' | translate"></app-search-select>
@@ -74,7 +90,7 @@
         <tr>
           <th>{{ 'BANKS.TABLE.NAME' | translate }}</th>
           <th>{{ 'BANKS.TABLE.CODE' | translate }}</th>
-          <th>{{ 'BANKS.TABLE.PLAN' | translate }}</th>
+          <th>{{ 'BANKS.TABLE.BRANCHES' | translate }}</th>
           <th>{{ 'BANKS.TABLE.CREATED' | translate }}</th>
           <th>{{ 'BANKS.HOSTING.COLUMN' | translate }}</th>
           <th>{{ 'BANKS.TABLE.DEPLOY_STATUS' | translate }}</th>
@@ -104,16 +120,10 @@
             </span>
           </td>
 
-          <td>
-            <span
-              class="badge text-[10px]"
-              [ngClass]="{
-                'badge-gray': bank.subscription?.plan === 'SILVER',
-                'badge-amber': bank.subscription?.plan === 'GOLD',
-                'badge-purple': bank.subscription?.plan === 'PLATINUM'
-              }"
-            >
-              {{ bank.subscription?.plan || '—' }}
+          <td data-testid="bank-branches">
+            <span class="font-semibold text-slate-800 dark:text-slate-200">{{ bank.branchCount ?? 0 }}</span>
+            <span *ngIf="(bank.branchCount ?? 0) > (bank.activeBranchCount ?? 0)" class="text-[11px] text-slate-400 ml-1">
+              ({{ 'BANKS.TABLE.BRANCHES_ACTIVE' | translate:{ count: bank.activeBranchCount ?? 0 } }})
             </span>
           </td>
 
@@ -308,7 +318,7 @@
             <ng-container *ngIf="isFieldInvalid('identity','name')">
               <p class="text-xs text-red-500 mt-1 flex items-center gap-1">
                 <i class="pi pi-exclamation-circle text-[10px]"></i>
-                {{ 'BANKS.VALIDATION.NAME_REQUIRED' | translate }}
+                {{ takenMsg('identity','name') || ('BANKS.VALIDATION.NAME_REQUIRED' | translate) }}
               </p>
             </ng-container>
           </div>
@@ -324,7 +334,7 @@
               <p *ngIf="isFieldInvalid('identity','ifscPrefix')"
                  class="text-xs text-red-500 mt-1 flex items-center gap-1">
                 <i class="pi pi-exclamation-circle text-[10px]"></i>
-                {{ 'BANKS.VALIDATION.IFSC_INVALID' | translate }}
+                {{ takenMsg('identity','ifscPrefix') || ('BANKS.VALIDATION.IFSC_INVALID' | translate) }}
               </p>
             </div>
 
@@ -337,7 +347,7 @@
               <p *ngIf="isFieldInvalid('identity','taxIdentifier')"
                  class="text-xs text-red-500 mt-1 flex items-center gap-1">
                 <i class="pi pi-exclamation-circle text-[10px]"></i>
-                {{ 'BANKS.VALIDATION.TAX_INVALID' | translate }}
+                {{ takenMsg('identity','taxIdentifier') || ('BANKS.VALIDATION.TAX_INVALID' | translate) }}
               </p>
             </div>
           </div>
@@ -352,7 +362,7 @@
             <p *ngIf="isFieldInvalid('identity','registrationNumber')"
                class="text-xs text-red-500 mt-1 flex items-center gap-1">
               <i class="pi pi-exclamation-circle text-[10px]"></i>
-              {{ 'BANKS.VALIDATION.CIN_INVALID' | translate }}
+              {{ takenMsg('identity','registrationNumber') || ('BANKS.VALIDATION.CIN_INVALID' | translate) }}
             </p>
           </div>
 
@@ -368,7 +378,7 @@
               <p *ngIf="isFieldInvalid('identity','rbiLicenseNumber')"
                  class="text-xs text-red-500 mt-1 flex items-center gap-1">
                 <i class="pi pi-exclamation-circle text-[10px]"></i>
-                {{ 'BANKS.VALIDATION.RBI_LICENSE_INVALID' | translate }}
+                {{ takenMsg('identity','rbiLicenseNumber') || ('BANKS.VALIDATION.RBI_LICENSE_INVALID' | translate) }}
               </p>
             </div>
 
@@ -381,7 +391,7 @@
               <p *ngIf="isFieldInvalid('identity','panNumber')"
                  class="text-xs text-red-500 mt-1 flex items-center gap-1">
                 <i class="pi pi-exclamation-circle text-[10px]"></i>
-                {{ 'BANKS.VALIDATION.PAN_INVALID' | translate }}
+                {{ takenMsg('identity','panNumber') || ('BANKS.VALIDATION.PAN_INVALID' | translate) }}
               </p>
             </div>
           </div>
@@ -419,7 +429,7 @@
               <p *ngIf="isFieldInvalid('identity','swiftCode')"
                  class="text-xs text-red-500 mt-1 flex items-center gap-1">
                 <i class="pi pi-exclamation-circle text-[10px]"></i>
-                {{ 'BANKS.VALIDATION.SWIFT_INVALID' | translate }}
+                {{ takenMsg('identity','swiftCode') || ('BANKS.VALIDATION.SWIFT_INVALID' | translate) }}
               </p>
             </div>
 
@@ -478,7 +488,7 @@
             <p *ngIf="isFieldInvalid('contact','hqEmail')"
                class="text-xs text-red-500 mt-1 flex items-center gap-1">
               <i class="pi pi-exclamation-circle text-[10px]"></i>
-              {{ 'BANKS.VALIDATION.EMAIL_INVALID' | translate }}
+              {{ takenMsg('contact','hqEmail') || ('BANKS.VALIDATION.EMAIL_INVALID' | translate) }}
             </p>
           </div>
 
@@ -795,7 +805,7 @@
         </div>
 
         <app-button data-testid="wizard-next" *ngIf="currentStepIndex < 4" [label]="'COMMON.ACTIONS.NEXT' | translate"
-                    icon="pi-chevron-right" iconPos="right" (onClick)="nextStep()"></app-button>
+                    icon="pi-chevron-right" iconPos="right" [loading]="checkingStep" (onClick)="nextStep()"></app-button>
 
         <app-button data-testid="wizard-submit" *ngIf="currentStepIndex === 4"
                     [label]="(isSubmitting ? 'BANKS.BUTTON_PROVISIONING' : 'BANKS.BUTTON_FINISH') | translate"

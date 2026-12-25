@@ -194,7 +194,7 @@ export class DocumentContextService {
     } else if (info.subject === 'LEDGER') {
       branchId = TenantScope.resolveBranchScope(user, req.branchId || null);
       await this.putLedger(ctx, type, bankId, branchId, req, user);
-      fileKey += `-${String(ctx.values['ledger.asOn'] || ctx.values['ledger.to'] || ctx.values['ledger.financialYear'] || ymd(new Date()))}`;
+      // Branch and dates go on after the branch is known (below).
     } else if (info.subject === 'ACCOUNT') {
       if (!req.accountId) throw new CodedBadRequestException('DOCUMENTS.ACCOUNT_REQUIRED', 'Choose the account to print this for.');
       const account = await this.accounts.findOne({ where: { id: req.accountId, bankId }, relations: ['customer', 'branch'] });
@@ -208,6 +208,9 @@ export class DocumentContextService {
       }
       branchId = account.branchId;
       fileKey += `-${account.accountNumber}`;
+      // A statement names the dates it covers: "account-statement-SB001010-2026-04-01-to-2026-12-25".
+      const covers = info.period === 'AS_OF' ? (period.to ? `as-on-${period.to}` : '') : spanOf(period.from, period.to);
+      if (covers) fileKey += `-${covers}`;
       await this.putAccount(ctx, account);
       if (account.customer) { this.putCustomer(ctx, account.customer); await this.putCustomFields(ctx, account.customer); }
       if (isLoanAccountType(account.accountType)) await this.putLoan(ctx, account);
@@ -224,9 +227,20 @@ export class DocumentContextService {
       await this.putCustomerAccounts(ctx, customer);
     }
 
+    let branchCode = '';
     if (branchId) {
       const branch = await this.branches.findOne({ where: { id: branchId } });
-      if (branch) this.putBranch(ctx, branch);
+      if (branch) { this.putBranch(ctx, branch); branchCode = branch.branchCode || ''; }
+    }
+    if (info.subject === 'LEDGER') {
+      // "trial-balance-KTH-2026-04-01-to-2026-12-25": which branch, which dates.
+      const v = ctx.values;
+      const from = String(v['ledger.from'] || ''), to = String(v['ledger.to'] || '');
+      const asOn = String(v['ledger.asOn'] || '');
+      const covers = (from || to) ? spanOf(from, to || asOn)
+        : asOn ? `as-on-${asOn.slice(0, 10)}`
+        : String(v['ledger.financialYear'] || '') || ymd(new Date());
+      fileKey = fileKey.replace(/^ledger-/, '') + `-${branchCode || 'all-branches'}-${covers}`;
     }
     const now = new Date();
     Object.assign(ctx.values, {
@@ -236,7 +250,7 @@ export class DocumentContextService {
       'document.place': ctx.values['branch.city'] || bank.city || '',
       'document.reference': `DOC-${ymd(now).replace(/-/g, '')}-${Math.random().toString(36).slice(2, 7).toUpperCase()}`,
     });
-    return { ctx, title: info.label, fileName: `${fileKey}.pdf` };
+    return { ctx, title: info.label, fileName: `${safeFileName(fileKey)}.pdf` };
   }
 
   // ── Invoice to a bank ──────────────────────────────────────────────
@@ -722,4 +736,16 @@ export class DocumentContextService {
     });
     Object.assign(ctx.values, { 'totals.deposits': Number(deposits.toFixed(2)), 'totals.loans': Number(loans.toFixed(2)) });
   }
+}
+
+/** "2026-04-01" + "2026-12-25" → "2026-04-01-to-2026-12-25"; one date alone stays as it is. */
+function spanOf(from: string, to: string): string {
+  const f = (from || '').slice(0, 10), t = (to || '').slice(0, 10);
+  if (f && t) return f === t ? t : `${f}-to-${t}`;
+  return t || f;
+}
+
+/** Letters, digits, dot and dash only, so the name is the same on every computer. */
+function safeFileName(name: string): string {
+  return name.replace(/[^\w.-]+/g, '-').replace(/-{2,}/g, '-').replace(/^-|-$/g, '') || 'document';
 }

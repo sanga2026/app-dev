@@ -219,7 +219,22 @@ part payments are added together. Banks subscribed before deposits had an amount
 - Platform: plan editor section "Branches, users and one-time fees"; plan cards show the
   deposit and setup fee.
 
+## Unpaid deposit (2026-12-25)
+
+A branch that is already running but never paid its onboarding deposit (Kittur Hill went live on 30 Nov, before branch deposits existed) is billed like a bill. The user chose this over waiving it or stopping the branch at once.
+
+- **Pay-by date**: `branch_subscriptions."depositDueDate"` (date). Seed 69 sets it to the branch's next bill date for running branches that owe a deposit; the reminder job sets it the same way for any later case (for example a deposit marked unpaid again). It is never moved once set.
+- **Reminders**: `BillingReminderService.handleBranchDeposit` runs in the branch loop before the bill reminders. It uses the same stages (7 days, 1 day, on the day, every day after), its own de-duplication columns `depositReminderStage` / `depositReminderSentAt`, and the in-app alert `INAPP_DEPOSIT_REMINDER` (en/kn/hi). The recipients are the same as for bills: branch and head-office users with `billing:read`.
+- **Stop**: once the deposit is overdue by the grace days (`BILLING_GRACE_PERIOD_DAYS`, at least one day after the pay-by date), the branch is suspended with `suspendBranchForNonPayment(…, depositOwed)`. The lifecycle note names the deposit, and the alert is `INAPP_DEPOSIT_SUSPENDED`. On-premise is skipped, as for bills.
+- **Start again**: recording the rest of the deposit (`recordPayment`, INITIAL_DEPOSIT) marks it collected and restarts a stopped branch unless a bill is overdue too. `settle()` no longer restarts a branch while its deposit is overdue (`branchDepositOverdue`).
+- **Screens**: `GET …/subscription/payment-status` returns `deposit: { fee, paid, owed, dueDate, daysUntilDue, overdue, stopOn }` (null when nothing is owed or the branch has not started). The bill card shows **Deposit due** or **Deposit overdue** instead of *Paid up*, with a line giving the amount, pay-by date and stop date; the plan card's red line says *pay ₹X by <date>*. **Pay bill** already offered the deposit.
+- **Help**: the billing article has an "Unpaid deposit" section with the Kittur Hill example, in English, Kannada and Hindi.
+- **Checks**: API test m49 (20 checks) in QA Deploy Bank 8Y7Q only: nothing owed shows nothing; ₹500 owed with the right dates; a T-1 reminder in Kannada with no repeat; the branch stopped after the due date, with history and an alert naming the deposit; the branch manager refused recording cash; the platform's payment restarts the branch. Screen test s118 (7 checks, English and Kannada, screenshot looked at). Everything was put back.
+
 ## Change log
+
+- **2026-12-25**
+  - An unpaid onboarding deposit on a running branch is billed like a bill: pay-by date, reminders, automatic stop and restart on payment.
 
 - **2026-12-19**
   - Plans now carry features and a price per frequency.

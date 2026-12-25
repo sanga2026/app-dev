@@ -11,12 +11,15 @@
     </ng-container>
   </div>
 
+  <app-account-count-cards [counts]="counts" [current]="cardState" (picked)="applyCard($event)"></app-account-count-cards>
+
   <!-- Filters + search — compact search-selects left, search flush right. -->
-  <div class="card p-4 flex flex-wrap items-center gap-2">
+  <div class="card p-4 flex flex-wrap items-end gap-2">
     <!-- Account type — this branch's bank's actually-CONFIGURED products
          (account-products module), not a hardcoded enum list: two banks can
          offer completely different product line-ups. See loadTypeOptions(). -->
-    <div class="w-44 shrink-0">
+    <div class="w-44 shrink-0" data-testid="account-type-filter">
+      <p class="text-[11px] font-semibold text-slate-500 dark:text-slate-400 mb-1">{{ 'ACCOUNTS_LIST.FILTER_TYPE' | translate }}</p>
       <app-search-select [options]="typeSelectOptions" [ngModel]="activeFilter"
                           (ngModelChange)="setFilter($event ?? 'ALL')"
                           [placeholder]="'GLOBAL_LOANS.STATUS_ALL' | translate"></app-search-select>
@@ -24,7 +27,8 @@
 
     <!-- Account status — a fixed system enum every bank shares (unlike
          account type), so a static list is correct here. -->
-    <div class="w-40 shrink-0">
+    <div class="w-40 shrink-0" data-testid="account-status-filter">
+      <p class="text-[11px] font-semibold text-slate-500 dark:text-slate-400 mb-1">{{ 'ACCOUNTS_LIST.FILTER_STATUS' | translate }}</p>
       <app-search-select [options]="statusSelectOptions" [ngModel]="statusFilter"
                           (ngModelChange)="setStatusFilter($event ?? '')"
                           [placeholder]="'COMMON.FILTERS.ALL_STATUS' | translate"></app-search-select>
@@ -35,6 +39,11 @@
                    hover:text-primary-600 dark:hover:text-primary-400 hover:bg-primary-50 dark:hover:bg-primary-900/20 transition-all shrink-0">
       <i class="pi pi-filter-slash text-[10px]"></i> {{ 'COMMON.ACTIONS.CLEAR_FILTERS' | translate }}
     </button>
+    <span *ngIf="flag" data-testid="account-flag-chip"
+          class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-bold bg-primary-50 text-primary-700 dark:bg-primary-900/30 dark:text-primary-300 shrink-0">
+      {{ ('ACCOUNTS_LIST.FLAG.' + flag) | translate }}
+      <button type="button" (click)="applyCard({ status: '', flag: '' })" class="hover:text-primary-900"><i class="pi pi-times text-[9px]"></i></button>
+    </span>
 
     <div class="relative w-full sm:w-64 sm:ml-auto">
       <i class="pi pi-search absolute left-3.5 pointer-events-none z-10 top-1/2 -translate-y-1/2 text-slate-400 text-sm"></i>
@@ -49,7 +58,7 @@
 
   <div *ngIf="!isLoading && accounts.length === 0" class="card p-12 text-center">
     <i class="pi pi-wallet text-3xl text-slate-300 block mb-3"></i>
-    <p class="font-semibold text-slate-500">{{ 'GLOBAL_ACCOUNTING.EMPTY_ACCOUNTS' | translate }}</p>
+    <p class="font-semibold text-slate-500" data-testid="accounts-empty">{{ (hasActiveFilters() ? 'ACCOUNTS_LIST.EMPTY_FILTERED' : 'GLOBAL_ACCOUNTING.EMPTY_ACCOUNTS') | translate }}</p>
   </div>
 
   <div *ngIf="accounts.length > 0" class="card overflow-hidden">
@@ -76,7 +85,7 @@
         </tr>
       </thead>
       <tbody>
-        <tr *ngFor="let acc of accounts" [routerLink]="['/branch/accounts', acc.id]"
+        <tr *ngFor="let acc of accounts" [routerLink]="['/branch/accounts', acc.id]" data-testid="account-row"
             class="hover:bg-slate-50 dark:hover:bg-slate-800/50 transition-colors cursor-pointer">
           <td>
             <p class="text-sm font-mono font-bold text-slate-900 dark:text-white">{{ acc.accountNumber }}</p>

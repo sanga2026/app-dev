@@ -14,6 +14,10 @@ description: Conventions for the Banking OS NestJS API (api/) - modules, DTO har
 - Enum columns compare as `::text` in raw SQL. Check real column names in `information_schema` before raw SQL (some tables use snake_case).
 - Never change an enum column to varchar through `synchronize`; snapshot first or use raw `ALTER`.
 - **Data backfills belong in seeds, not migrations** (a migration `UPDATE` under FORCE RLS changes nothing).
+- **Seeds must never bring back master data an admin removed or renamed.** Starter lists (countries, states, products…) are inserted only when their table is empty, not "insert each one that is missing": that re-added 16 countries and a second Karnataka on every `npm run seed` (2026-12-25).
+- Match on what the record really holds: compare phone numbers on the last 10 digits (older rows have no +91), IDs and PAN with spaces removed and in capitals, and include soft-deleted rows when a unique key covers them.
+- Name every PDF after what is inside: `pdfFileName(what, account/customer number or branch code, dateSpan(from, to))` from `document-templates/table-pdf.ts` (e.g. `trial-balance-BR003-2026-04-01-to-2026-12-25.pdf`, `balance-confirmation-SB001011-as-on-2026-12-25.pdf`). Send it in `Content-Disposition`; CORS exposes that header so the web app keeps the name.
+- Keep a list's filters in one private helper (e.g. `applyTxnFilters`) shared by the list, its PDF export and its totals route, so cards, list and PDF can never disagree. A window's check route repeats the create rules without writing, and create keeps its own checks (it runs them again).
 
 ## DTOs
 - `class-validator` on every field: `@IsIn` for codes, `@MaxLength` ≤ column length, `@Max` on numbers, money as numbers with 2 decimals.
@@ -39,6 +43,7 @@ description: Conventions for the Banking OS NestJS API (api/) - modules, DTO har
 
 ## Billing
 - Plans are per branch. A plan change is `when: 'RENEWAL'` (default; stored in `pendingTerms`/`pendingFrom` and applied by `applyBranchPendingIfDue` before the next bill) or `'NOW'`. The cycle moves forward only when a bill is fully paid.
+- Anything a branch owes (bills **and** an unpaid onboarding deposit on a running branch) must have a pay-by date, reminders, the grace-day stop and a restart on payment. Never show *Paid up* while something is owed. Before restarting a stopped branch, check that nothing else is still overdue (`branchDepositOverdue`, `outstandingOverdue`). New in-app alerts go in `inapp-catalog.ts` and need `npm run seed` before they render.
 
 ## Deletes
 Before deleting a parent, count its children and refuse with a coded message that names them and the order to remove them. Prefer deactivate with a reason; hard deletes leave GL rollups stale.

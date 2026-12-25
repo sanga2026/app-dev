@@ -519,6 +519,28 @@ export const INAPP_ALERTS: InAppAlertInfo[] = [
     ),
   },
   {
+    key: 'INAPP_DEPOSIT_REMINDER', type: 'BILLING_REMINDER', audience: 'BANK', section: 'inapp_platform',
+    label: 'Onboarding deposit reminder', description: 'A running branch has not paid its onboarding deposit; it is due soon, today or overdue.',
+    from: 'The platform billing run', to: 'The branch managers and the bank admins', opens: 'Billing & Usage', requires: BANKS,
+    values: ['alert.name', 'alert.date', 'alert.amount'],
+    text: T(
+      ['Onboarding deposit due — {{alert.name}}', 'The onboarding deposit for {{alert.name}} is not paid. Amount to pay: {{alert.amount}}, by {{alert.date}}. If it is still unpaid after that, the branch stops until it is paid.'],
+      ['ಆರಂಭಿಕ ಠೇವಣಿ ಬಾಕಿ — {{alert.name}}', '{{alert.name}} ಆರಂಭಿಕ ಠೇವಣಿ ಪಾವತಿಯಾಗಿಲ್ಲ. ಪಾವತಿಸಬೇಕಾದ ಮೊತ್ತ: {{alert.amount}}, {{alert.date}} ರೊಳಗೆ. ಆಗಲೂ ಪಾವತಿಯಾಗದಿದ್ದರೆ, ಪಾವತಿಸುವವರೆಗೆ ಶಾಖೆ ನಿಲ್ಲುತ್ತದೆ.'],
+      ['शुरुआती जमा बाकी — {{alert.name}}', '{{alert.name}} की शुरुआती जमा नहीं भरी गई है। देय राशि: {{alert.amount}}, {{alert.date}} तक। उसके बाद भी न भरी गई तो भरने तक शाखा रुक जाएगी।'],
+    ),
+  },
+  {
+    key: 'INAPP_DEPOSIT_SUSPENDED', type: 'BILLING_REMINDER', audience: 'BANK', section: 'inapp_platform',
+    label: 'Branch stopped: deposit unpaid', description: 'A branch was stopped because its onboarding deposit is unpaid past its pay-by date.',
+    from: 'The platform billing run', to: 'The branch managers and the bank admins', opens: 'Billing & Usage', requires: BANKS,
+    values: ['alert.name', 'alert.amount'],
+    text: T(
+      ['{{alert.name}} stopped — deposit unpaid', '{{alert.name}} has stopped because its onboarding deposit is unpaid. Amount to pay: {{alert.amount}}. Paying it starts the branch again.'],
+      ['{{alert.name}} ನಿಂತಿದೆ — ಠೇವಣಿ ಬಾಕಿ', 'ಆರಂಭಿಕ ಠೇವಣಿ ಪಾವತಿಯಾಗದ ಕಾರಣ {{alert.name}} ನಿಂತಿದೆ. ಪಾವತಿಸಬೇಕಾದ ಮೊತ್ತ: {{alert.amount}}. ಪಾವತಿಸಿದರೆ ಶಾಖೆ ಮತ್ತೆ ಆರಂಭವಾಗುತ್ತದೆ.'],
+      ['{{alert.name}} रुकी — जमा बाकी', 'शुरुआती जमा न भरने के कारण {{alert.name}} रुक गई है। देय राशि: {{alert.amount}}। भरते ही शाखा फिर शुरू हो जाएगी।'],
+    ),
+  },
+  {
     key: 'INAPP_PLAN_SWITCH_PLANNED', type: 'BILLING_REMINDER', audience: 'BANK', section: 'inapp_platform',
     label: 'Plan change planned', description: 'The bank, or the platform for it, planned a move to another plan at the end of the current period.',
     from: 'The bank admin or the platform team', to: 'Bank admins', opens: 'Billing & Usage', requires: BANKS,

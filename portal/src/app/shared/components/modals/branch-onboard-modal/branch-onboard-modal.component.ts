@@ -238,6 +238,8 @@ export class BranchOnboardModalComponent implements OnInit, OnDestroy, OnChanges
   // ── Forms ────────────────────────────────────────────────────────────────
   public branchForm!: FormGroup;
   public isSubmitting      = false;
+  /** Next is checking this step's answers against existing branches and users. */
+  public checkingStep      = false;
   public stepDirection: 'forward' | 'backward' = 'forward';
 
   // ── Dropdowns ────────────────────────────────────────────────────────────
@@ -531,6 +533,50 @@ export class BranchOnboardModalComponent implements OnInit, OnDestroy, OnChanges
       scrollToFirstInvalidField(this.scrollHost || document.body);
       return;
     }
+    const check = this.stepCheck(this.currentStep);
+    if (check) {
+      this.runOnboardCheck(check);
+      return;
+    }
+    this.advanceStep();
+  }
+
+  /** What step 1 (Identity) and step 3 (Manager) check before going on. */
+  private stepCheck(step: number): Record<string, string> | null {
+    const v = this.branchForm.getRawValue();
+    if (step === 0) return { name: (v.name ?? '').trim(), ifsc: (v.ifsc ?? '').trim(), micrCode: (v.micrCode ?? '').trim() };
+    if (step === 2) return { managerEmail: (v.managerUser?.email ?? '').trim() };
+    return null;
+  }
+
+  private runOnboardCheck(body: Record<string, string>) {
+    if (this.checkingStep) return;
+    this.checkingStep = true;
+    this.cdr.detectChanges();
+    this.http.post<any>(`/banks/${this.bankId}/branches/onboard-check`, body)
+      .pipe(takeUntil(this.destroy$), finalize(() => { this.checkingStep = false; this.cdr.detectChanges(); }))
+      .subscribe({
+        next: (res) => {
+          const conflicts: { field: string; message: string }[] = res?.data?.conflicts ?? [];
+          if (!conflicts.length) { this.advanceStep(); return; }
+          conflicts.forEach((c) => this.markTaken(c.field, c.message));
+          this.cdr.detectChanges();
+          scrollToFirstInvalidField(this.scrollHost || document.body);
+        },
+        // The check is a help, not a gate: the final Create runs it again.
+        error: () => this.advanceStep(),
+      });
+  }
+
+  /** Marks a field as already used; typing in it clears the mark (validators re-run). */
+  private markTaken(field: string, message: string) {
+    const ctrl = this.branchForm.get(field);
+    if (!ctrl) return;
+    ctrl.setErrors({ ...(ctrl.errors ?? {}), taken: message });
+    ctrl.markAsTouched();
+  }
+
+  private advanceStep() {
     if (this.currentStep < this.steps.length - 1) {
       this.stepDirection = 'forward';
       this.currentStep++;
@@ -720,6 +766,16 @@ export class BranchOnboardModalComponent implements OnInit, OnDestroy, OnChanges
         error: (err) => {
           const m = Array.isArray(err.error?.message) ? err.error.message[0] : err.error?.message;
           const detail = m || this.translate.instant('BRANCH_ONBOARD_MODAL.TOASTS.FAILED');
+          // A clash found only at Create: go back to that field and mark it.
+          const field: string | undefined = err.error?.field;
+          const fieldStep = field ? (['name', 'ifsc', 'micrCode'].includes(field) ? 0 : field.startsWith('managerUser.') ? 2 : -1) : -1;
+          if (field && fieldStep >= 0 && m) {
+            this.stepDirection = 'backward';
+            this.currentStep = fieldStep;
+            this.apiError = null;
+            setTimeout(() => { this.markTaken(field, m); this.cdr.detectChanges(); scrollToFirstInvalidField(this.scrollHost || document.body); });
+            return;
+          }
           this.msg.add({ severity: 'error', summary: this.translate.instant('COMMON.ERROR'), detail });
           this.apiError = detail;
           scrollContainerToTop(this.scrollHost);
@@ -747,6 +803,7 @@ export class BranchOnboardModalComponent implements OnInit, OnDestroy, OnChanges
   public errorMsg(path: string, labelKey: string): string {
     const ctrl = this.branchForm.get(path);
     if (!ctrl?.errors) return '';
+    if (typeof ctrl.errors['taken'] === 'string') return ctrl.errors['taken'];
     if (ctrl.errors['pattern'] && !ctrl.errors['required']) {
       if (path.includes('ifsc'))       return this.translate.instant('BANK_DETAIL.BRANCH_MODAL.IDENTITY.IFSC_ERROR');
       if (path.includes('micr'))       return this.translate.instant('BANK_DETAIL.BRANCH_MODAL.IDENTITY.MICR_ERROR');

@@ -2,10 +2,10 @@
      earlier bills, and when reminders / suspension would happen. -->
 <div *ngIf="status as ps" class="card p-5 border-l-4" data-testid="bill-summary"
      [ngClass]="{
-       'border-l-emerald-500': ps.state === 'UPCOMING' && !(ps.outstanding > 0),
-       'border-l-sky-500': ps.state === 'UPCOMING' && ps.outstanding > 0,
-       'border-l-amber-500': ps.state === 'DUE_SOON' || ps.state === 'DUE_TODAY',
-       'border-l-red-500': ps.state === 'OVERDUE'
+       'border-l-emerald-500': tone(ps) === 'green',
+       'border-l-sky-500': tone(ps) === 'blue',
+       'border-l-amber-500': tone(ps) === 'amber',
+       'border-l-red-500': tone(ps) === 'red'
      }">
   <div class="flex flex-col lg:flex-row lg:items-start justify-between gap-4">
     <div class="min-w-0">
@@ -13,12 +13,12 @@
         <p class="text-sm font-bold text-slate-800 dark:text-slate-100">{{ titleKey | translate }}</p>
         <span class="badge text-[10px]" data-testid="bill-state"
               [ngClass]="{
-                'badge-green': ps.state === 'UPCOMING' && !(ps.outstanding > 0),
-                'badge-blue': ps.state === 'UPCOMING' && ps.outstanding > 0,
-                'badge-amber': ps.state === 'DUE_SOON' || ps.state === 'DUE_TODAY',
-                'badge-red': ps.state === 'OVERDUE'
+                'badge-green': tone(ps) === 'green',
+                'badge-blue': tone(ps) === 'blue',
+                'badge-amber': tone(ps) === 'amber',
+                'badge-red': tone(ps) === 'red'
               }">
-          {{ ('BANK_DETAIL.SUBSCRIPTION.BILL.STATE.' + (ps.state === 'UPCOMING' && ps.outstanding > 0 ? 'RAISED' : ps.state)) | translate: { days: ps.daysUntilDue < 0 ? -ps.daysUntilDue : ps.daysUntilDue } }}
+          {{ stateKey(ps) | translate: { days: ps.daysUntilDue < 0 ? -ps.daysUntilDue : ps.daysUntilDue } }}
         </span>
       </div>
       <p class="text-[12px] text-slate-500 dark:text-slate-400 mt-1" data-testid="bill-cycle">
@@ -51,6 +51,17 @@
         <p class="text-[10px] text-slate-400" *ngIf="!(ps.credit > 0)">{{ (ps.outstanding > 0 ? (ps.state === 'OVERDUE' ? 'BANK_DETAIL.SUBSCRIPTION.BILL.UNPAID_HINT' : 'BANK_DETAIL.SUBSCRIPTION.BILL.UNPAID_NOT_DUE') : 'BANK_DETAIL.SUBSCRIPTION.BILL.ALL_PAID') | translate }}</p>
       </div>
     </div>
+  </div>
+
+  <!-- Onboarding deposit still owed by a running branch: billed like a bill. -->
+  <div *ngIf="ps.deposit as dp" data-testid="bill-deposit"
+       class="mt-3 rounded-xl px-4 py-3 flex items-start gap-3 text-[12px]"
+       [ngClass]="dp.overdue || ps.suspended ? 'bg-red-50 text-red-800 dark:bg-red-900/15 dark:text-red-200' : 'bg-amber-50 text-amber-800 dark:bg-amber-900/15 dark:text-amber-200'">
+    <i class="pi mt-0.5" [ngClass]="ps.suspended ? 'pi-ban' : 'pi-exclamation-triangle'"></i>
+    <p class="leading-relaxed">
+      {{ (ps.suspended ? 'BANK_DETAIL.SUBSCRIPTION.BILL.DEPOSIT_STOPPED' : (dp.overdue ? 'BANK_DETAIL.SUBSCRIPTION.BILL.DEPOSIT_LINE_OVERDUE' : 'BANK_DETAIL.SUBSCRIPTION.BILL.DEPOSIT_LINE'))
+          | translate: { owed: money(dp.owed), fee: money(dp.fee), date: (dp.dueDate | date:'d MMM yyyy'), stop: (dp.stopOn | date:'d MMM yyyy') } }}
+    </p>
   </div>
 
   <!-- What makes up this period's amount -->

@@ -19,11 +19,13 @@ import { ReportDownloadMenuComponent } from '../../../shared/components/ui/repor
 import { SearchSelectComponent, SearchSelectOption } from '../../../shared/components/ui/search-select/search-select.component';
 import { ModalShellComponent } from '../../../shared/components/ui/modal-shell/modal-shell.component';
 import { CopyButtonComponent } from '../../../shared/components/ui/copy-button/copy-button.component';
+import { TransactionSummaryCardsComponent, TxnCardFilter, TxnSummary } from '../../../shared/components/accounts/transaction-summary-cards/transaction-summary-cards.component';
+import { accountTypeLabel } from '../../../shared/constants/account-type-options.constant';
 
 @Component({
   selector: 'app-branch-transactions',
   standalone: true,
-  imports: [ModalShellComponent, CopyButtonComponent, CommonModule, FormsModule, TranslateModule, InfiniteScrollDirective, LoadingSkeletonComponent, DateRangeFilterComponent, RecordCountComponent, ReportDownloadMenuComponent, SearchSelectComponent],
+  imports: [ModalShellComponent, CopyButtonComponent, CommonModule, FormsModule, TranslateModule, InfiniteScrollDirective, LoadingSkeletonComponent, DateRangeFilterComponent, RecordCountComponent, ReportDownloadMenuComponent, SearchSelectComponent, TransactionSummaryCardsComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './branch-transactions.component.html',
 })
@@ -74,8 +76,28 @@ export class BranchTransactionsComponent implements OnInit, OnDestroy {
   get typeSelectOptions(): SearchSelectOption[] {
     return this.typeFilters.map((f) => ({
       value: f,
-      label: this.translate.instant(f === 'ALL' ? 'GLOBAL_LOANS.STATUS_ALL' : (f === 'CREDIT' ? 'BRANCH_TRANSACTIONS.CREDITS' : 'BRANCH_TRANSACTIONS.DEBITS')),
+      label: this.translate.instant(f === 'ALL' ? 'COMMON.FILTERS.ALL' : (f === 'CREDIT' ? 'TXN_LIST.TYPE_CREDIT' : 'TXN_LIST.TYPE_DEBIT')),
     }));
+  }
+
+  /** Card filter: CLEAN (no reversal pairs) or REVERSED. */
+  flag = '';
+  channel = '';
+  accountType = '';
+  summary: TxnSummary | null = null;
+  accountTypes: string[] = [];
+  readonly channels = ['BRANCH', 'UPI', 'NEFT', 'RTGS', 'IMPS', 'ONLINE', 'MOBILE', 'ATM', 'SYSTEM'];
+
+  get channelSelectOptions(): SearchSelectOption[] {
+    return [{ value: '', label: this.translate.instant('COMMON.FILTERS.ALL') },
+            ...this.channels.map((c) => ({ value: c, label: this.channelLabel(c) }))];
+  }
+  get accountTypeSelectOptions(): SearchSelectOption[] {
+    return [{ value: '', label: this.translate.instant('COMMON.FILTERS.ALL') },
+            ...this.accountTypes.map((t) => ({ value: t, label: accountTypeLabel(t, this.translate) }))];
+  }
+  get cardState(): TxnCardFilter & { search?: string } {
+    return { type: this.activeFilter === 'ALL' ? '' : this.activeFilter, flag: this.flag };
   }
   dateFrom: string | null = null;
   dateTo: string | null = null;
@@ -92,14 +114,17 @@ export class BranchTransactionsComponent implements OnInit, OnDestroy {
     if (qp['type']) this.activeFilter = qp['type'];
     if (qp['dateFrom']) this.dateFrom = qp['dateFrom'];
     if (qp['dateTo']) this.dateTo = qp['dateTo'];
+    if (qp['flag']) this.flag = qp['flag'];
+    if (qp['channel']) this.channel = qp['channel'];
+    if (qp['accountType']) this.accountType = qp['accountType'];
 
     this.fetch();
+    this.fetchSummary();
+    this.loadAccountTypes();
 
-    // Live: a transaction posted anywhere at this branch (e.g. from the
-    // Account Detail page, or another teller) appears here immediately.
     this.realtimeService.onResource('transactions')
       .pipe(debounceTime(500), takeUntil(this.destroy$))
-      .subscribe(() => this.fetch());
+      .subscribe(() => { this.fetch(); this.fetchSummary(); });
   }
   ngOnDestroy() { this.destroy$.next(); this.destroy$.complete(); }
 
@@ -109,25 +134,65 @@ export class BranchTransactionsComponent implements OnInit, OnDestroy {
       type: this.activeFilter === 'ALL' ? null : this.activeFilter,
       dateFrom: this.dateFrom,
       dateTo: this.dateTo,
+      flag: this.flag,
+      channel: this.channel,
+      accountType: this.accountType,
     });
   }
 
-  setFilter(f: string) { this.activeFilter = f; this.persistFilters(); this.fetch(); }
+  setFilter(f: string) { this.activeFilter = f; this.flag = ''; this.persistFilters(); this.fetch(); }
+  setChannel(c: string) { if (c === this.channel) return; this.channel = c; this.persistFilters(); this.fetch(); this.fetchSummary(); }
+  setAccountType(t: string) { if (t === this.accountType) return; this.accountType = t; this.persistFilters(); this.fetch(); this.fetchSummary(); }
+
+  /** A card was clicked: it sets Type and the reversal flag. */
+  applyCard(f: TxnCardFilter) {
+    this.activeFilter = f.type || 'ALL'; this.flag = f.flag;
+    this.persistFilters(); this.fetch();
+  }
+
+  /** Account types this bank actually offers, for the filter. */
+  private loadAccountTypes() {
+    if (!this.bankId) return;
+    this.http.get<any>(`/banks/${this.bankId}/account-products`).pipe(takeUntil(this.destroy$)).subscribe({
+      next: (r) => {
+        const products: any[] = r.data ?? r ?? [];
+        this.accountTypes = [...new Set(products.map((p) => p.accountType).filter(Boolean))].sort() as string[];
+        this.cdr.detectChanges();
+      },
+      error: () => {},
+    });
+  }
+
+  /** Totals for the period and filters, apart from Type and the card. */
+  fetchSummary() {
+    if (!this.bankId || !this.branchId) return;
+    let params = new HttpParams();
+    if (this.searchQuery) params = params.set('search', this.searchQuery);
+    if (this.dateFrom) params = params.set('dateFrom', this.dateFrom + 'T00:00:00');
+    if (this.dateTo)   params = params.set('dateTo', toExclusiveDateTo(this.dateTo));
+    if (this.channel) params = params.set('channel', this.channel);
+    if (this.accountType) params = params.set('accountType', this.accountType);
+    this.http.get<any>(`/banks/${this.bankId}/branches/${this.branchId}/transactions/summary`, { params })
+      .pipe(takeUntil(this.destroy$))
+      .subscribe({ next: (r) => { this.summary = r.data ?? null; this.cdr.detectChanges(); }, error: () => {} });
+  }
 
   onDateRangeChange(range: DateRange) {
     this.dateFrom = range.dateFrom;
     this.dateTo = range.dateTo;
     this.persistFilters();
     this.fetch();
+    this.fetchSummary();
   }
 
   onSearch() {
     clearTimeout(this.searchTimer);
-    this.searchTimer = setTimeout(() => { this.persistFilters(); this.fetch(); }, 300);
+    this.searchTimer = setTimeout(() => { this.persistFilters(); this.fetch(); this.fetchSummary(); }, 300);
   }
 
   hasActiveFilters(): boolean {
-    return !!this.searchQuery || this.activeFilter !== 'ALL' || !!this.dateFrom || !!this.dateTo;
+    return !!this.searchQuery || this.activeFilter !== 'ALL' || !!this.dateFrom || !!this.dateTo
+      || !!this.flag || !!this.channel || !!this.accountType;
   }
 
   clearFilters() {
@@ -135,8 +200,12 @@ export class BranchTransactionsComponent implements OnInit, OnDestroy {
     this.activeFilter = 'ALL';
     this.dateFrom = null;
     this.dateTo = null;
+    this.flag = '';
+    this.channel = '';
+    this.accountType = '';
     this.persistFilters();
     this.fetch();
+    this.fetchSummary();
   }
 
   get exportUrl(): string {
@@ -151,6 +220,9 @@ export class BranchTransactionsComponent implements OnInit, OnDestroy {
     if (this.activeFilter !== 'ALL') params = params.set('type', this.activeFilter);
     if (this.dateFrom) params = params.set('dateFrom', this.dateFrom + 'T00:00:00');
     if (this.dateTo)   params = params.set('dateTo', toExclusiveDateTo(this.dateTo));
+    if (this.flag) params = params.set('flag', this.flag);
+    if (this.channel) params = params.set('channel', this.channel);
+    if (this.accountType) params = params.set('accountType', this.accountType);
     return params;
   };
 
@@ -162,6 +234,9 @@ export class BranchTransactionsComponent implements OnInit, OnDestroy {
     if (this.activeFilter !== 'ALL') params = params.set('type', this.activeFilter);
     if (this.dateFrom) params = params.set('dateFrom', this.dateFrom + 'T00:00:00');
     if (this.dateTo)   params = params.set('dateTo', toExclusiveDateTo(this.dateTo));
+    if (this.flag) params = params.set('flag', this.flag);
+    if (this.channel) params = params.set('channel', this.channel);
+    if (this.accountType) params = params.set('accountType', this.accountType);
 
     this.http.get<any>(`/banks/${this.bankId}/branches/${this.branchId}/transactions`, { params })
       .pipe(takeUntil(this.destroy$), finalize(() => { this.isLoading = false; this.cdr.detectChanges(); }))

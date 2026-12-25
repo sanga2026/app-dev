@@ -18,7 +18,7 @@ import {
 } from './entities/billing-reminder-run.entity';
 import { BankEntity } from './entities/bank.entity';
 import { BankSubscriptionService } from './bank-subscription.service';
-import { SubscriptionBillingService } from './subscription-billing.service';
+import { SubscriptionBillingService, localDay } from './subscription-billing.service';
 import { BranchSubscriptionEntity } from '../branches/entities/branch-subscription.entity';
 import { BranchEntity } from '../branches/entities/branch.entity';
 import { UserEntity } from '../users/entities/user.entity';
@@ -425,16 +425,89 @@ export class BillingReminderService implements OnModuleInit {
 
   /** Same for a branch's own subscription (BranchBillingMode
    * .BANK_AND_BRANCH only). */
-  private async suspendBranchForNonPayment(branch: BranchEntity, bankId: string, now: Date, outbox: OutboundNotice[]): Promise<void> {
+  /** Reminders and the automatic stop for a live branch whose onboarding
+   * deposit is unpaid. Returns how many people were reminded. */
+  private async handleBranchDeposit(
+    sub: BranchSubscriptionEntity, now: Date, leadDays: number, graceDays: number, outbox: OutboundNotice[],
+  ): Promise<number> {
+    const fee = sub.onboardingFee == null ? 0 : Number(sub.onboardingFee);
+    if (!(fee > 0) || sub.initialDepositCollectedAt || !sub.branch) return 0;
+    // Only a branch already running owes it this way; a new branch cannot
+    // start before paying (the deploy checklist).
+    if (!sub.branch.isActive && !sub.branch.suspendedForNonPaymentAt) return 0;
+    const [paid] = await this.dataSource.query(
+      `SELECT COALESCE(SUM(amount), 0)::float AS s FROM subscription_payments
+        WHERE "branchId" = $1 AND "paymentType" = 'INITIAL_DEPOSIT' AND deleted_at IS NULL`, [sub.branchId]);
+    const owed = Math.round(Math.max(0, fee - Number(paid?.s ?? 0)) * 100) / 100;
+    if (owed <= 0.004) return 0;
+
+    if (!sub.depositDueDate) {
+      const d = localDay(new Date(sub.nextBillingDate));
+      sub.depositDueDate = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+      await this.branchSubscriptionRepo.update(sub.id, { depositDueDate: sub.depositDueDate });
+    }
+    const due = localDay(sub.depositDueDate);
+    const stage = this.determineStage(due, now, leadDays);
+    if (!stage) return 0;
+
+    if (stage === 'OVERDUE' && sub.branch.isActive && -this.calendarDayDiff(due, now) >= graceDays) {
+      await this.suspendBranchForNonPayment(sub.branch, sub.bankId, now, outbox, owed);
+    }
+    const sentToday = sub.depositReminderSentAt && this.isSameCalendarDay(sub.depositReminderSentAt, now);
+    if (stage !== 'OVERDUE' && sub.depositReminderStage === stage) return 0;
+    if (stage === 'OVERDUE' && sentToday) return 0;
+
+    const managers = await this.userRepo
+      .createQueryBuilder('user')
+      .leftJoinAndSelect('user.role', 'role')
+      .where('user.isActive = true')
+      .andWhere(
+        `((user.branchId = :branchId OR (user.bankId = :bankId AND user.branchId IS NULL))
+          AND (role.permissions->'billing'->>'read') = 'true')`,
+        { branchId: sub.branchId, bankId: sub.bankId },
+      )
+      .getMany();
+    sub.depositReminderStage = stage;
+    sub.depositReminderSentAt = now;
+    await this.branchSubscriptionRepo.update(sub.id, { depositReminderStage: stage, depositReminderSentAt: now });
+    if (managers.length === 0) return 0;
+
+    const name = sub.branch.name;
+    const dueText = due.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' });
+    const amount = this.rupees(owed);
+    const title = stage === 'OVERDUE' ? 'Branch onboarding deposit overdue' : 'Branch onboarding deposit due';
+    const message = stage === 'OVERDUE'
+      ? `${name}'s onboarding deposit of ${amount} was due on ${dueText} and is not paid. The branch stops ${graceDays > 0 ? `${graceDays} day(s) after the due date` : 'once the due date has passed'} until it is paid.`
+      : `${name}'s onboarding deposit of ${amount} is not paid yet. Please pay it by ${dueText}; after that the branch stops until it is paid.`;
+    const link = `/banks/${sub.bankId}/branches/${sub.branchId}?tab=subscription`;
+    for (const m of managers) {
+      await this.notificationsService.notify(m.id, {
+        type: 'BILLING_REMINDER', title, message, link,
+        alert: 'INAPP_DEPOSIT_REMINDER', values: { 'alert.name': name, 'alert.date': alertDate(due), 'alert.amount': alertMoney(owed) },
+      });
+    }
+    this.queueNotices(outbox, managers, title, message, link,
+      this.smsVars(stage, name, owed, due),
+      this.billMessage(stage, name, 'onboarding deposit', owed, due, leadDays), sub.branchId);
+    return managers.length;
+  }
+
+  private async suspendBranchForNonPayment(
+    branch: BranchEntity, bankId: string, now: Date, outbox: OutboundNotice[],
+    depositOwed = 0,
+  ): Promise<void> {
     if ((process.env.DEPLOYMENT_MODE ?? '').trim().toLowerCase() === 'on-premise') return; // licence file instead
-    const owedBranch = await this.billing.outstanding(bankId, branch.id);
+    const forDeposit = depositOwed > 0;
+    const owedBranch = Math.round(((await this.billing.outstanding(bankId, branch.id)) + depositOwed) * 100) / 100;
     branch.isActive = false;
     branch.suspendedForNonPaymentAt = now;
     await this.branchRepo.save(branch);
     await this.lifecycle.record({
       bankId, branchId: branch.id, action: 'BRANCH_SUSPENDED', reasonCode: 'NON_PAYMENT',
-      note: 'Suspended automatically: payment overdue beyond the grace period.', actor: null,
-      details: { automatic: true, owed: owedBranch },
+      note: forDeposit
+        ? 'Suspended automatically: onboarding deposit unpaid beyond its pay-by date and the grace period.'
+        : 'Suspended automatically: payment overdue beyond the grace period.', actor: null,
+      details: { automatic: true, owed: owedBranch, ...(forDeposit ? { depositOwed } : {}) },
     });
 
     this.systemLoggingWarn(
@@ -455,13 +528,13 @@ export class BillingReminderService implements OnModuleInit {
         { branchId: branch.id, bankId },
       )
       .getMany();
-    const title = 'Branch suspended — payment overdue';
-    const message = `'${branch.name}' has been automatically suspended because its subscription payment is overdue.${owedBranch > 0 ? ` Amount outstanding: ${this.rupees(owedBranch)}.` : ''} Contact the platform team to arrange payment and reactivate.`;
+    const title = forDeposit ? 'Branch stopped — onboarding deposit unpaid' : 'Branch suspended — payment overdue';
+    const message = `'${branch.name}' has been automatically suspended because its ${forDeposit ? 'onboarding deposit' : 'subscription payment'} is overdue.${owedBranch > 0 ? ` Amount outstanding: ${this.rupees(owedBranch)}.` : ''} Contact the platform team to arrange payment and reactivate.`;
     const link = `/banks/${bankId}/branches/${branch.id}?tab=subscription`;
     for (const manager of managers) {
       await this.notificationsService.notify(manager.id, {
         type: 'BILLING_REMINDER', title, message, link,
-        alert: 'INAPP_SERVICE_SUSPENDED', values: { 'alert.name': branch.name, 'alert.amount': alertMoney(owedBranch) },
+        alert: forDeposit ? 'INAPP_DEPOSIT_SUSPENDED' : 'INAPP_SERVICE_SUSPENDED', values: { 'alert.name': branch.name, 'alert.amount': alertMoney(owedBranch) },
       });
     }
     this.queueNotices(outbox, managers, title, message, link, [branch.name, 'suspended', this.rupees(owedBranch, true), now.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })],
@@ -952,6 +1025,13 @@ export class BillingReminderService implements OnModuleInit {
               undefined,
             ), sub.bankId);
           }
+
+          // An unpaid onboarding deposit on a live branch is treated like a
+          // bill: pay-by date, reminders, and the same stop after the grace
+          // days (docs/plans.md, "Unpaid deposit").
+          const depositSent = await runAsPlatform(this.dataSource,
+            () => this.handleBranchDeposit(sub, now, leadDays, gracePeriodDays, outbox), sub.bankId);
+          if (depositSent > 0) { remindersSent++; byBank.get(sub.bankId)!.remindersSent++; }
 
           const stage = this.determineStage(sub.nextBillingDate, now, leadDays);
           if (!stage) continue;

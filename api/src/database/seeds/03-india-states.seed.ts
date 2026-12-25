@@ -79,6 +79,12 @@ export async function seedIndiaStates() {
     { countryCode: 'IN', name: 'Puducherry', code: 'IN-PY', isActive: true },
   ];
 
+  // First install only: never bring back states the admin removed, nor add a
+  // second "Karnataka" when the kept one was given a different code.
+  if ((await repo.count({ where: { countryCode: 'IN' } })) > 0) {
+    console.log('✅ India states: list already set up, left as it is');
+    return;
+  }
   for (const state of states) {
     const exists = await repo.findOne({
       where: { code: state.code!, countryCode: 'IN' },

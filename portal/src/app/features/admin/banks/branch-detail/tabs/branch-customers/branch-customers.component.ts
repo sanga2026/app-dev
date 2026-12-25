@@ -26,6 +26,7 @@ import { MasterDataService } from '../../../../../../shared/services/master-data
 import { SearchSelectComponent, SearchSelectOption } from '../../../../../../shared/components/ui/search-select/search-select.component';
 import { LocalizedNamePipe } from '../../../../../../shared/pipes/localized-name.pipe';
 import { DROPDOWN_OPTIONS } from '../../../../../../shared/constants/dropdown-options.constant';
+import { CustomerCountCardsComponent, CustomerCardFilter, CustomerCounts } from '../../../../../../shared/components/customers/customer-count-cards/customer-count-cards.component';
 
 interface TabState {
   data: any[]; limit: number; offset: number; hasMore: boolean; isLoading: boolean; searchQuery: string; total: number;
@@ -34,7 +35,7 @@ interface TabState {
 @Component({
   selector: 'app-branch-customers',
   standalone: true,
-  imports: [LocalizedNamePipe, CommonModule, FormsModule, TableModule, TooltipModule, ToastModule, ButtonComponent,TranslateModule, CustomerOnboardModalComponent,HasPermissionDirective, InfiniteScrollDirective, RecordCountComponent, SearchSelectComponent
+  imports: [LocalizedNamePipe, CommonModule, FormsModule, TableModule, TooltipModule, ToastModule, ButtonComponent,TranslateModule, CustomerOnboardModalComponent,HasPermissionDirective, InfiniteScrollDirective, RecordCountComponent, SearchSelectComponent, CustomerCountCardsComponent
   ],
   templateUrl: './branch-customers.component.html',
   changeDetection: ChangeDetectionStrategy.OnPush
@@ -89,6 +90,48 @@ export class BranchCustomersComponent implements OnInit, OnDestroy {
     return this.kycStatusFilters.map((f) => ({ value: f.value, label: this.translate.instant(f.label) }));
   }
 
+  /** Active / inactive — a separate axis from KYC. */
+  public statusFilter = '';
+  get statusSelectOptions(): SearchSelectOption[] {
+    return [
+      { value: '', label: this.translate.instant('COMMON.FILTERS.ALL') },
+      { value: 'true', label: this.translate.instant('COMMON.ACTIVE') },
+      { value: 'false', label: this.translate.instant('COMMON.INACTIVE') },
+    ];
+  }
+
+  /** Card counts for this branch; "Blocked" = blacklisted or locked. */
+  public counts: CustomerCounts | null = null;
+  public flag = '';
+
+  public fetchCounts() {
+    if (!this.bankId || !this.branchId) return;
+    this.http.get<any>(`/banks/${this.bankId}/branches/${this.branchId}/customers/counts`).pipe(takeUntil(this.destroy$))
+      .subscribe({ next: (r) => { this.counts = r?.data ?? null; this.cdr.markForCheck(); }, error: () => { this.counts = null; } });
+  }
+
+  get cardState() { return { status: this.statusFilter, kyc: this.kycStatus, flag: this.flag, search: this.customerState.searchQuery }; }
+
+  public applyCard(f: CustomerCardFilter) {
+    this.customerState.searchQuery = '';
+    this.statusFilter = f.status;
+    this.kycStatus = f.kyc;
+    this.flag = f.flag;
+    this.persistFilters();
+    this.fetchCustomers(false);
+  }
+
+  public setStatusFilter(v: string) {
+    this.statusFilter = v;
+    this.persistFilters();
+    this.fetchCustomers(false);
+  }
+
+  public onCreated() {
+    this.fetchCustomers(false);
+    this.fetchCounts();
+  }
+
   ngOnInit() {
     // Restore filters from the URL — survives a detail-page-and-back trip
     // (BackButtonComponent's Location.back() lands on this exact URL) and a
@@ -96,9 +139,12 @@ export class BranchCustomersComponent implements OnInit, OnDestroy {
     const qp = readListFilters(this.route);
     if (qp['search']) this.customerState.searchQuery = qp['search'];
     if (qp['kycStatus']) this.kycStatus = qp['kycStatus'];
+    if (qp['status']) this.statusFilter = qp['status'];
+    if (qp['flag']) this.flag = qp['flag'];
 
     this.setupSearchDebouncer();
     this.fetchCustomers();
+    this.fetchCounts();
     this.referenceListSvc.options('CUSTOMER_CATEGORY').pipe(takeUntil(this.destroy$)).subscribe((opts) => { this.categoryOptions = opts; this.cdr.markForCheck(); });
     this.masterDataSvc.getDocumentTypes(false).pipe(takeUntil(this.destroy$)).subscribe((docs) => { this.documentTypes = docs; this.cdr.markForCheck(); });
   }
@@ -118,7 +164,7 @@ export class BranchCustomersComponent implements OnInit, OnDestroy {
   }
 
   private persistFilters() {
-    writeListFilters(this.router, this.route, { search: this.customerState.searchQuery, kycStatus: this.kycStatus });
+    writeListFilters(this.router, this.route, { search: this.customerState.searchQuery, kycStatus: this.kycStatus, status: this.statusFilter, flag: this.flag });
   }
 
   public onSearch(event: Event) {
@@ -132,12 +178,14 @@ export class BranchCustomersComponent implements OnInit, OnDestroy {
   }
 
   public hasActiveFilters(): boolean {
-    return !!this.customerState.searchQuery || !!this.kycStatus;
+    return !!this.customerState.searchQuery || !!this.kycStatus || !!this.statusFilter || !!this.flag;
   }
 
   public clearFilters() {
     this.customerState.searchQuery = '';
     this.kycStatus = '';
+    this.statusFilter = '';
+    this.flag = '';
     this.persistFilters();
     this.fetchCustomers(false);
   }
@@ -158,6 +206,8 @@ export class BranchCustomersComponent implements OnInit, OnDestroy {
     let params = new HttpParams().set('limit', this.customerState.limit.toString()).set('offset', this.customerState.offset.toString());
     if (this.customerState.searchQuery) params = params.set('search', this.customerState.searchQuery);
     if (this.kycStatus) params = params.set('kycStatus', this.kycStatus);
+    if (this.statusFilter) params = params.set('isActive', this.statusFilter);
+    if (this.flag) params = params.set('flag', this.flag);
 
     this.http.get<any>(`/banks/${this.bankId}/branches/${this.branchId}/customers`, { params })
       .pipe(takeUntil(this.destroy$), finalize(() => { this.customerState.isLoading = false; this.cdr.detectChanges(); }))

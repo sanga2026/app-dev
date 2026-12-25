@@ -14,14 +14,37 @@
     </div>
   </div>
 
-  <!-- Filters + search — compact search-select left, search flush right. -->
-  <div class="card p-4 flex flex-wrap items-center gap-2 animate-fade-in-up">
-    <div class="w-40 shrink-0">
+  <app-transaction-summary-cards [summary]="summary" [current]="cardState" (picked)="applyCard($event)"></app-transaction-summary-cards>
+
+  <!-- Filters + search — compact search-selects left, search flush right. -->
+  <div class="card p-4 flex flex-wrap items-end gap-2 animate-fade-in-up">
+    <div class="w-52 shrink-0" data-testid="txn-type-filter">
+      <p class="text-[11px] font-semibold text-slate-500 dark:text-slate-400 mb-1">{{ 'TXN_LIST.FILTER_TYPE' | translate }}</p>
       <app-search-select [options]="typeSelectOptions" [ngModel]="activeFilter"
                           (ngModelChange)="setFilter($event ?? 'ALL')"
                           [placeholder]="'GLOBAL_LOANS.STATUS_ALL' | translate"></app-search-select>
     </div>
-    <app-date-range-filter [dateFrom]="dateFrom" [dateTo]="dateTo" (rangeChange)="onDateRangeChange($event)"></app-date-range-filter>
+    <div class="w-40 shrink-0" data-testid="txn-channel-filter">
+      <p class="text-[11px] font-semibold text-slate-500 dark:text-slate-400 mb-1">{{ 'TXN_LIST.FILTER_CHANNEL' | translate }}</p>
+      <app-search-select [options]="channelSelectOptions" [ngModel]="channel"
+                          (ngModelChange)="setChannel($event ?? '')"
+                          [placeholder]="'COMMON.FILTERS.ALL' | translate"></app-search-select>
+    </div>
+    <div *ngIf="accountTypes.length > 0" class="w-44 shrink-0" data-testid="txn-account-type-filter">
+      <p class="text-[11px] font-semibold text-slate-500 dark:text-slate-400 mb-1">{{ 'TXN_LIST.FILTER_ACCOUNT_TYPE' | translate }}</p>
+      <app-search-select [options]="accountTypeSelectOptions" [ngModel]="accountType"
+                          (ngModelChange)="setAccountType($event ?? '')"
+                          [placeholder]="'COMMON.FILTERS.ALL' | translate"></app-search-select>
+    </div>
+    <div class="shrink-0">
+      <p class="text-[11px] font-semibold text-slate-500 dark:text-slate-400 mb-1">{{ 'TXN_LIST.FILTER_PERIOD' | translate }}</p>
+      <app-date-range-filter [dateFrom]="dateFrom" [dateTo]="dateTo" (rangeChange)="onDateRangeChange($event)"></app-date-range-filter>
+    </div>
+    <span *ngIf="flag" data-testid="txn-flag-chip"
+          class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-bold bg-primary-50 text-primary-700 dark:bg-primary-900/30 dark:text-primary-300 shrink-0">
+      {{ ('TXN_LIST.FLAG.' + flag) | translate }}
+      <button type="button" (click)="applyCard({ type: cardState.type, flag: '' })" class="hover:text-primary-900"><i class="pi pi-times text-[9px]"></i></button>
+    </span>
     <button *ngIf="hasActiveFilters()" type="button" (click)="clearFilters()"
             class="flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold text-slate-500 dark:text-slate-400
                    hover:text-primary-600 dark:hover:text-primary-400 hover:bg-primary-50 dark:hover:bg-primary-900/20 transition-all shrink-0">
@@ -44,7 +67,7 @@
 
   <div *ngIf="!isLoading && transactions.length === 0" class="card p-12 text-center">
     <i class="pi pi-receipt text-3xl text-slate-300 block mb-3"></i>
-    <p class="font-semibold text-slate-500">{{ 'GLOBAL_ACCOUNTING.EMPTY_TRANSACTIONS' | translate }}</p>
+    <p class="font-semibold text-slate-500" data-testid="txn-empty">{{ (hasActiveFilters() ? 'TXN_LIST.EMPTY_FILTERED' : 'GLOBAL_ACCOUNTING.EMPTY_TRANSACTIONS') | translate }}</p>
   </div>
 
   <div *ngIf="transactions.length > 0" class="card overflow-hidden animate-fade-in-up">

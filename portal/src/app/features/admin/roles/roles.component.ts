@@ -195,7 +195,7 @@ export class RolesComponent implements OnInit, OnDestroy {
   }
 
   canToggle(role: any): boolean {
-    return this.authService.hasPermission('roles', 'update')
+    return this.authService.canManageRoles('update')
       && (!role.isSystemRole || this.authService.hasPermission('roles', 'manageSystem'));
   }
 

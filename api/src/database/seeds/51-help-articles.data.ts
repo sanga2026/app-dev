@@ -64,29 +64,180 @@ Search this Help page, or raise a **Support Ticket** from the menu.`,
 Inside a text box or a drop-down the arrow keys work as usual.`,
   },
   {
-    slug: 'add-customer', category: 'CUSTOMERS', sortOrder: 10, tags: 'customer member kyc new cif documents',
-    title: { en: 'Adding a customer and KYC', kn: 'ಗ್ರಾಹಕರನ್ನು ಸೇರಿಸುವುದು ಮತ್ತು KYC', hi: 'ग्राहक जोड़ना और KYC' },
-    summary: { en: 'Create a customer, upload their documents and get KYC verified.', kn: 'ಗ್ರಾಹಕರನ್ನು ರಚಿಸಿ, ದಾಖಲೆಗಳನ್ನು ಅಪ್‌ಲೋಡ್ ಮಾಡಿ ಮತ್ತು KYC ಪರಿಶೀಲಿಸಿ.', hi: 'ग्राहक बनाएँ, दस्तावेज़ अपलोड करें और KYC सत्यापित कराएँ।' },
-    body: `1. **Customers → New Customer.** Fill in the name, date of birth, phone and address. The address lists (District, Taluk, Village) follow each other; a list with only one choice fills itself.
-2. Add the identity documents (Aadhaar, PAN, voter ID…) and upload clear photos or scans.
-3. **Save.** The customer gets a CIF number and KYC shows *Pending*.
-4. A **KYC officer** (or whoever your bank allows) opens the customer and verifies or rejects the KYC with a note. The maker is told in the bell.
+    slug: 'add-customer', category: 'CUSTOMERS', sortOrder: 10, tags: 'customer kyc new cif documents duplicate id pan phone cards filter blocked',
+    title: { en: 'Customers and KYC', kn: 'ಗ್ರಾಹಕರು ಮತ್ತು KYC', hi: 'ग्राहक और KYC' },
+    summary: { en: 'The customer list and its cards, adding a customer, the ID, PAN and phone checks, and KYC.', kn: 'ಗ್ರಾಹಕರ ಪಟ್ಟಿ ಮತ್ತು ಕಾರ್ಡ್‌ಗಳು, ಗ್ರಾಹಕರನ್ನು ಸೇರಿಸುವುದು, ಗುರುತು, PAN ಮತ್ತು ಫೋನ್ ಪರಿಶೀಲನೆ, ಮತ್ತು KYC.', hi: 'ग्राहक सूची और उसके कार्ड, ग्राहक जोड़ना, पहचान, पैन और फ़ोन की जाँच, और KYC।' },
+    body: `## What it is
+**Customers** is the list of everyone who banks with your branch. Each person is one customer in the whole bank, with one CIF number, and every account and loan hangs off that record.
 
-Accounts and loans can only be opened for a customer whose KYC is verified (unless your bank set otherwise).
+## Who does it
+Branch staff whose role allows adding customers. A **KYC officer** (anyone on the branch's KYC approver list) verifies the documents. Head office sees the customers of every branch on its own **Customers** page.
 
-**No internet?** The form still saves on this computer and is created when the line returns — see *Working without internet*.`,
+## The list
+- The cards at the top count **All customers**, **Active**, **KYC pending**, **Inactive** and **Blocked** (blacklisted or locked). Press a card to show only those customers; press **All customers** to see everyone again.
+- The **Status** and **KYC** filters do the same by hand; the search box finds a name, phone number, CIF or ID number. Each row shows the date the customer joined.
+
+## Adding a customer
+1. Press **New Customer**. The window **Onboard New Customer** opens.
+2. **Personal Details**: name, date of birth, gender and so on. Press **Next**.
+3. **Contact & Address**: phone and address. A list with only one choice (Country, State, District, Taluk) fills itself. Press **Next**.
+4. **Identity & KYC**: the document type and **Document Number**, and the **PAN Number** if they have one. Press **Next**.
+5. **Review** everything and press **Save Customer**. The customer gets a CIF number. KYC shows *Pending* until a KYC officer verifies it (or *Verified* straight away if the branch has no KYC approver).
+
+## Checks while you type
+- **Next** on Identity & KYC checks the **Document Number** and **PAN Number** against every customer of the bank, at every branch, including deleted ones. If one is already used, a red message under the box says where, and the window stays on that step:
+  - at this branch, it names the customer's CIF, so you can open that customer instead;
+  - at another branch, it names only the branch: one person is one customer in the bank;
+  - on a deleted customer, ask head office before adding them again.
+- **Next** on Contact & Address checks the **Phone Number**. If other customers already use it, an amber note says how many. That is often fine (one family shares a phone). Check it is not the same person, then press **Next** again to go on.
+- The same checks run again when you save, so nothing is ever created twice.
+
+## Example
+Basavva comes to the Mudalgi branch to open a savings account. The clerk types her Aadhaar number on Identity & KYC and presses Next. The window says the number is already on customer CUS-003-000041 at this branch: Basavva joined last year. The clerk closes the window, searches CUS-003-000041 and opens the new account under her existing record.
+
+**No internet?** The window still saves the customer on this computer; it is created, and checked, when the line returns. See *Working without internet*.`,
+    bodyI18n: {
+      kn: `## ಇದು ಏನು
+**ಗ್ರಾಹಕರು** ನಿಮ್ಮ ಶಾಖೆಯಲ್ಲಿ ವ್ಯವಹರಿಸುವ ಎಲ್ಲರ ಪಟ್ಟಿ. ಒಬ್ಬ ವ್ಯಕ್ತಿ ಇಡೀ ಬ್ಯಾಂಕಿನಲ್ಲಿ ಒಬ್ಬನೇ ಗ್ರಾಹಕ, ಒಂದೇ CIF ಸಂಖ್ಯೆ; ಎಲ್ಲಾ ಖಾತೆ ಮತ್ತು ಸಾಲಗಳು ಆ ದಾಖಲೆಗೆ ಸೇರುತ್ತವೆ.
+
+## ಯಾರು ಮಾಡುತ್ತಾರೆ
+ಗ್ರಾಹಕರನ್ನು ಸೇರಿಸಲು ಪಾತ್ರ ಅನುಮತಿಸಿರುವ ಶಾಖೆಯ ಸಿಬ್ಬಂದಿ. **KYC ಅಧಿಕಾರಿ** (ಶಾಖೆಯ KYC ಅನುಮೋದಕರ ಪಟ್ಟಿಯಲ್ಲಿರುವವರು) ದಾಖಲೆಗಳನ್ನು ಪರಿಶೀಲಿಸುತ್ತಾರೆ. ಮುಖ್ಯ ಕಚೇರಿ ತನ್ನ **ಗ್ರಾಹಕರು** ಪುಟದಲ್ಲಿ ಎಲ್ಲಾ ಶಾಖೆಗಳ ಗ್ರಾಹಕರನ್ನು ನೋಡುತ್ತದೆ.
+
+## ಪಟ್ಟಿ
+- ಮೇಲಿನ ಕಾರ್ಡ್‌ಗಳು **ಎಲ್ಲಾ ಗ್ರಾಹಕರು**, **ಸಕ್ರಿಯ**, **KYC ಬಾಕಿ**, **ನಿಷ್ಕ್ರಿಯ** ಮತ್ತು **ತಡೆಹಿಡಿದ** (ಕಪ್ಪುಪಟ್ಟಿ ಅಥವಾ ಲಾಕ್) ಗ್ರಾಹಕರನ್ನು ಎಣಿಸುತ್ತವೆ. ಕಾರ್ಡ್ ಒತ್ತಿದರೆ ಆ ಗ್ರಾಹಕರು ಮಾತ್ರ ಕಾಣುತ್ತಾರೆ; ಮತ್ತೆ ಎಲ್ಲರನ್ನೂ ನೋಡಲು **ಎಲ್ಲಾ ಗ್ರಾಹಕರು** ಒತ್ತಿ.
+- **ಸ್ಥಿತಿ** ಮತ್ತು **KYC** ಫಿಲ್ಟರ್‌ಗಳು ಇದನ್ನೇ ಕೈಯಾರೆ ಮಾಡುತ್ತವೆ; ಹುಡುಕಾಟ ಪೆಟ್ಟಿಗೆ ಹೆಸರು, ಫೋನ್, CIF ಅಥವಾ ಗುರುತಿನ ಸಂಖ್ಯೆಯಿಂದ ಹುಡುಕುತ್ತದೆ. ಪ್ರತಿ ಸಾಲಿನಲ್ಲಿ ಗ್ರಾಹಕರು ಸೇರಿದ ದಿನಾಂಕ ಇರುತ್ತದೆ.
+
+## ಗ್ರಾಹಕರನ್ನು ಸೇರಿಸುವುದು
+1. **ಹೊಸ ಗ್ರಾಹಕ** ಒತ್ತಿ. **ಹೊಸ ಗ್ರಾಹಕರನ್ನು ಸೇರಿಸಿ** ಕಿಟಕಿ ತೆರೆಯುತ್ತದೆ.
+2. **ವೈಯಕ್ತಿಕ ವಿವರಗಳು**: ಹೆಸರು, ಹುಟ್ಟಿದ ದಿನಾಂಕ, ಲಿಂಗ ಇತ್ಯಾದಿ. **ಮುಂದೆ** ಒತ್ತಿ.
+3. **ಸಂಪರ್ಕ ಮತ್ತು ವಿಳಾಸ**: ಫೋನ್ ಮತ್ತು ವಿಳಾಸ. ಒಂದೇ ಆಯ್ಕೆ ಇರುವ ಪಟ್ಟಿ (ದೇಶ, ರಾಜ್ಯ, ಜಿಲ್ಲೆ, ತಾಲೂಕು) ತಾನಾಗಿ ತುಂಬುತ್ತದೆ. **ಮುಂದೆ** ಒತ್ತಿ.
+4. **ಗುರುತು ಮತ್ತು KYC**: ದಾಖಲೆಯ ಪ್ರಕಾರ ಮತ್ತು **ದಾಖಲೆ ಸಂಖ್ಯೆ**, ಇದ್ದರೆ **PAN ಸಂಖ್ಯೆ**. **ಮುಂದೆ** ಒತ್ತಿ.
+5. **ಪರಿಶೀಲನೆ**ಯಲ್ಲಿ ಎಲ್ಲವನ್ನೂ ನೋಡಿ **ಗ್ರಾಹಕರನ್ನು ಉಳಿಸಿ** ಒತ್ತಿ. ಗ್ರಾಹಕರಿಗೆ CIF ಸಂಖ್ಯೆ ಸಿಗುತ್ತದೆ. KYC ಅಧಿಕಾರಿ ಪರಿಶೀಲಿಸುವವರೆಗೆ KYC *ಬಾಕಿ* ಎಂದು ಇರುತ್ತದೆ (ಶಾಖೆಗೆ KYC ಅನುಮೋದಕರು ಇಲ್ಲದಿದ್ದರೆ ಕೂಡಲೇ *ಪರಿಶೀಲಿಸಲಾಗಿದೆ*).
+
+## ನಮೂದಿಸುವಾಗಲೇ ಪರಿಶೀಲನೆ
+- ಗುರುತು ಮತ್ತು KYC ಹಂತದಲ್ಲಿ **ಮುಂದೆ** ಒತ್ತಿದಾಗ **ದಾಖಲೆ ಸಂಖ್ಯೆ** ಮತ್ತು **PAN ಸಂಖ್ಯೆ**ಯನ್ನು ಬ್ಯಾಂಕಿನ ಎಲ್ಲಾ ಶಾಖೆಗಳ ಎಲ್ಲಾ ಗ್ರಾಹಕರೊಂದಿಗೆ (ಅಳಿಸಿದವರೂ ಸೇರಿ) ಹೋಲಿಸಲಾಗುತ್ತದೆ. ಈಗಾಗಲೇ ಬಳಸಿದ್ದರೆ ಪೆಟ್ಟಿಗೆಯ ಕೆಳಗೆ ಕೆಂಪು ಸಂದೇಶ ಎಲ್ಲಿ ಎಂದು ಹೇಳುತ್ತದೆ ಮತ್ತು ಕಿಟಕಿ ಅದೇ ಹಂತದಲ್ಲಿ ಉಳಿಯುತ್ತದೆ:
+  - ಈ ಶಾಖೆಯಲ್ಲಿ ಇದ್ದರೆ ಆ ಗ್ರಾಹಕರ CIF ತೋರಿಸುತ್ತದೆ, ಆ ಗ್ರಾಹಕರನ್ನೇ ತೆರೆಯಿರಿ;
+  - ಇನ್ನೊಂದು ಶಾಖೆಯಲ್ಲಿ ಇದ್ದರೆ ಶಾಖೆಯ ಹೆಸರು ಮಾತ್ರ: ಬ್ಯಾಂಕಿನಲ್ಲಿ ಒಬ್ಬ ವ್ಯಕ್ತಿ ಒಬ್ಬನೇ ಗ್ರಾಹಕ;
+  - ಅಳಿಸಿದ ಗ್ರಾಹಕರದಾದರೆ ಮತ್ತೆ ಸೇರಿಸುವ ಮೊದಲು ಮುಖ್ಯ ಕಚೇರಿಯನ್ನು ಕೇಳಿ.
+- ಸಂಪರ್ಕ ಮತ್ತು ವಿಳಾಸ ಹಂತದಲ್ಲಿ **ಮುಂದೆ** ಒತ್ತಿದಾಗ **ಫೋನ್ ಸಂಖ್ಯೆ** ಪರಿಶೀಲಿಸಲಾಗುತ್ತದೆ. ಇತರ ಗ್ರಾಹಕರು ಅದನ್ನು ಬಳಸುತ್ತಿದ್ದರೆ ಎಷ್ಟು ಜನ ಎಂದು ಹಳದಿ ಸೂಚನೆ ಹೇಳುತ್ತದೆ. ಒಂದೇ ಕುಟುಂಬವಾದರೆ ಸರಿ. ಅದೇ ವ್ಯಕ್ತಿ ಅಲ್ಲವೆಂದು ನೋಡಿ, ಮುಂದುವರಿಯಲು ಮತ್ತೆ **ಮುಂದೆ** ಒತ್ತಿ.
+- ಉಳಿಸುವಾಗ ಇದೇ ಪರಿಶೀಲನೆ ಮತ್ತೆ ನಡೆಯುತ್ತದೆ; ಯಾವುದೂ ಎರಡು ಬಾರಿ ರಚನೆಯಾಗುವುದಿಲ್ಲ.
+
+## ಉದಾಹರಣೆ
+ಬಸವ್ವ ಉಳಿತಾಯ ಖಾತೆ ತೆರೆಯಲು ಮೂಡಲಗಿ ಶಾಖೆಗೆ ಬರುತ್ತಾರೆ. ಗುಮಾಸ್ತರು ಗುರುತು ಮತ್ತು KYC ಹಂತದಲ್ಲಿ ಅವರ ಆಧಾರ್ ಸಂಖ್ಯೆ ನಮೂದಿಸಿ ಮುಂದೆ ಒತ್ತುತ್ತಾರೆ. ಈ ಸಂಖ್ಯೆ ಈ ಶಾಖೆಯ ಗ್ರಾಹಕ CUS-003-000041 ಅವರಿಗೆ ಈಗಾಗಲೇ ಇದೆ ಎಂದು ಕಿಟಕಿ ಹೇಳುತ್ತದೆ: ಬಸವ್ವ ಕಳೆದ ವರ್ಷವೇ ಸೇರಿದ್ದರು. ಗುಮಾಸ್ತರು ಕಿಟಕಿ ಮುಚ್ಚಿ CUS-003-000041 ಹುಡುಕಿ ಅದೇ ದಾಖಲೆಯಡಿ ಹೊಸ ಖಾತೆ ತೆರೆಯುತ್ತಾರೆ.
+
+**ಇಂಟರ್ನೆಟ್ ಇಲ್ಲವೇ?** ಕಿಟಕಿ ಗ್ರಾಹಕರನ್ನು ಈ ಕಂಪ್ಯೂಟರ್‌ನಲ್ಲಿ ಉಳಿಸುತ್ತದೆ; ಸಂಪರ್ಕ ಮರಳಿದಾಗ ಪರಿಶೀಲಿಸಿ ರಚಿಸಲಾಗುತ್ತದೆ. *ಇಂಟರ್ನೆಟ್ ಇಲ್ಲದೆ ಕೆಲಸ* ನೋಡಿ.`,
+      hi: `## यह क्या है
+**ग्राहक** आपकी शाखा में लेन-देन करने वाले सभी लोगों की सूची है। एक व्यक्ति पूरे बैंक में एक ही ग्राहक होता है, एक ही CIF नंबर के साथ; सारे खाते और ऋण उसी रिकॉर्ड से जुड़ते हैं।
+
+## कौन करता है
+वे शाखा कर्मचारी जिनकी भूमिका ग्राहक जोड़ने की अनुमति देती है। **KYC अधिकारी** (शाखा की KYC अनुमोदक सूची में शामिल व्यक्ति) दस्तावेज़ सत्यापित करता है। मुख्य कार्यालय अपने **ग्राहक** पेज पर सभी शाखाओं के ग्राहक देखता है।
+
+## सूची
+- ऊपर के कार्ड **सभी ग्राहक**, **सक्रिय**, **KYC लंबित**, **निष्क्रिय** और **रोके गए** (काली सूची या लॉक) गिनते हैं। कार्ड दबाने पर केवल वही ग्राहक दिखते हैं; फिर से सबको देखने के लिए **सभी ग्राहक** दबाएँ।
+- **स्थिति** और **KYC** फ़िल्टर यही काम हाथ से करते हैं; खोज बॉक्स नाम, फ़ोन, CIF या पहचान संख्या से ढूँढता है। हर पंक्ति में ग्राहक के जुड़ने की तारीख दिखती है।
+
+## ग्राहक जोड़ना
+1. **नया ग्राहक** दबाएँ। **नया ग्राहक जोड़ें** खिड़की खुलती है।
+2. **व्यक्तिगत विवरण**: नाम, जन्म तिथि, लिंग आदि। **अगला** दबाएँ।
+3. **संपर्क और पता**: फ़ोन और पता। जिस सूची में एक ही विकल्प हो (देश, राज्य, ज़िला, तालुका) वह अपने आप भर जाती है। **अगला** दबाएँ।
+4. **पहचान और KYC**: दस्तावेज़ का प्रकार और **दस्तावेज़ संख्या**, और हो तो **पैन नंबर**। **अगला** दबाएँ।
+5. **समीक्षा** में सब देखकर **ग्राहक सहेजें** दबाएँ। ग्राहक को CIF नंबर मिलता है। KYC अधिकारी के सत्यापन तक KYC *लंबित* रहता है (शाखा में KYC अनुमोदक न हो तो तुरंत *सत्यापित*)।
+
+## भरते समय जाँच
+- पहचान और KYC पर **अगला** दबाने पर **दस्तावेज़ संख्या** और **पैन नंबर** की तुलना बैंक की हर शाखा के हर ग्राहक से (हटाए गए ग्राहक भी) होती है। पहले से इस्तेमाल हो तो बॉक्स के नीचे लाल संदेश बताता है कहाँ, और खिड़की उसी चरण पर रहती है:
+  - इसी शाखा में हो तो उस ग्राहक का CIF दिखता है, उसी ग्राहक को खोलें;
+  - दूसरी शाखा में हो तो केवल शाखा का नाम: बैंक में एक व्यक्ति एक ही ग्राहक होता है;
+  - हटाए गए ग्राहक का हो तो दोबारा जोड़ने से पहले मुख्य कार्यालय से पूछें।
+- संपर्क और पता पर **अगला** दबाने पर **फ़ोन नंबर** जाँचा जाता है। दूसरे ग्राहक उसे इस्तेमाल करते हों तो पीला संदेश बताता है कितने। एक ही परिवार हो तो ठीक है। जाँचें कि वही व्यक्ति तो नहीं, फिर आगे बढ़ने के लिए दोबारा **अगला** दबाएँ।
+- सहेजते समय यही जाँच फिर होती है, इसलिए कुछ भी दो बार नहीं बनता।
+
+## उदाहरण
+बसव्वा बचत खाता खोलने मूडलगी शाखा आती हैं। क्लर्क पहचान और KYC पर उनका आधार नंबर भरकर अगला दबाता है। खिड़की बताती है कि यह नंबर इसी शाखा के ग्राहक CUS-003-000041 पर पहले से है: बसव्वा पिछले साल ही जुड़ी थीं। क्लर्क खिड़की बंद करके CUS-003-000041 खोजता है और उसी रिकॉर्ड पर नया खाता खोलता है।
+
+**इंटरनेट नहीं है?** खिड़की ग्राहक को इसी कंप्यूटर पर सहेज लेती है; लाइन लौटने पर जाँच कर उसे बनाया जाता है। *इंटरनेट के बिना काम* देखें।`,
+    },
   },
   {
-    slug: 'open-account', category: 'ACCOUNTS', sortOrder: 10, tags: 'account open savings fd rd pigmy nominee',
-    title: { en: 'Opening an account', kn: 'ಖಾತೆ ತೆರೆಯುವುದು', hi: 'खाता खोलना' },
-    summary: { en: 'Savings, fixed, recurring and pigmy accounts: products, nominees and the opening deposit.', kn: 'ಉಳಿತಾಯ, ನಿಶ್ಚಿತ, ಆವರ್ತ ಮತ್ತು ಪಿಗ್ಮಿ ಖಾತೆಗಳು: ಉತ್ಪನ್ನ, ನಾಮಿನಿ, ಆರಂಭಿಕ ಠೇವಣಿ.', hi: 'बचत, सावधि, आवर्ती और पिग्मी खाते: उत्पाद, नामिती और शुरुआती जमा।' },
-    body: `1. Open the customer and press **Open Account**, or use **Accounts → Open Account**.
-2. Pick the **product**. Its rate, minimum balance and interest rules come with it and are shown before you save.
-3. Add a **nominee** if the product needs one.
-4. Enter the **opening deposit** (at least the product's minimum).
-5. Save. The account number is given straight away and the deposit appears in the account's transactions and in the Day Book.
+    slug: 'open-account', category: 'ACCOUNTS', sortOrder: 10, tags: 'account open savings fd rd pigmy nominee cards dormant frozen maturing closed kyc duplicate',
+    title: { en: 'Accounts and opening an account', kn: 'ಖಾತೆಗಳು ಮತ್ತು ಖಾತೆ ತೆರೆಯುವುದು', hi: 'खाते और खाता खोलना' },
+    summary: { en: 'The account list and its cards, opening an account, and the checks that run as you pick the customer and product.', kn: 'ಖಾತೆಗಳ ಪಟ್ಟಿ ಮತ್ತು ಕಾರ್ಡ್‌ಗಳು, ಖಾತೆ ತೆರೆಯುವುದು, ಮತ್ತು ಗ್ರಾಹಕ ಹಾಗೂ ಉತ್ಪನ್ನ ಆರಿಸುವಾಗ ನಡೆಯುವ ಪರಿಶೀಲನೆಗಳು.', hi: 'खातों की सूची और उसके कार्ड, खाता खोलना, और ग्राहक व उत्पाद चुनते समय होने वाली जाँच।' },
+    body: `## What it is
+**Accounts** lists every account at your branch: savings, current, fixed and recurring deposits, pigmy, shares and loans. Each account belongs to one customer and gets its number from the branch's number range.
 
-Fixed and recurring deposits show their maturity date and amount before you save.`,
+## Who does it
+Branch staff whose role allows opening accounts. Head office sees the accounts of every branch on its **Accounting** page, tab **Accounts**.
+
+## The list
+- The cards at the top count **All accounts**, **Active**, **Maturing in 30 days** (deposits that end within a month), **Dormant**, **Frozen or blocked**, **NPA** and **Closed**. Press a card to show only those accounts; press **All accounts** to see everything again.
+- The cards follow the **Account type** filter, so picking Fixed Deposit counts only fixed deposits.
+- **Status** filters by hand; the search box finds an account number or customer name.
+
+## Opening an account
+1. Press **Open Account** (or open the customer and press it there).
+2. Search for the customer and pick them.
+3. Pick the **Account Product**. Its rate, minimum balance and interest rules come with it.
+4. Add a **nominee** if the product needs one, and enter the **Opening Deposit Amount**.
+5. Press **Open Account**. The account number is given straight away and the deposit appears in the account's transactions and in the Day Book.
+
+## Checks while you pick
+- As soon as you pick the customer, a red message says if no account can be opened for them: KYC not verified, blacklisted, record locked, or customer inactive. Fix that on the customer's page first.
+- When you pick the product, a red message says if the customer already has an active account under it (it names that account), or if the product is only for senior citizens or NRI customers. An amber note shows the product's minimum opening deposit.
+- While a red message shows, **Open Account** stays off. The same checks run again when you save.
+
+## Example
+Basavva already has savings account SB001011 at the Mudalgi branch. She asks for a second "Standard Savings" account. When the clerk picks the product, the window says she already has SB001011 under it, so the clerk opens a recurring deposit for her instead.`,
+    bodyI18n: {
+      kn: `## ಇದು ಏನು
+**ಖಾತೆಗಳು** ನಿಮ್ಮ ಶಾಖೆಯ ಎಲ್ಲಾ ಖಾತೆಗಳ ಪಟ್ಟಿ: ಉಳಿತಾಯ, ಚಾಲ್ತಿ, ನಿಶ್ಚಿತ ಮತ್ತು ಆವರ್ತ ಠೇವಣಿ, ಪಿಗ್ಮಿ, ಷೇರು ಮತ್ತು ಸಾಲ. ಪ್ರತಿ ಖಾತೆ ಒಬ್ಬ ಗ್ರಾಹಕರದು, ಅದರ ಸಂಖ್ಯೆ ಶಾಖೆಯ ಸಂಖ್ಯಾ ಶ್ರೇಣಿಯಿಂದ ಬರುತ್ತದೆ.
+
+## ಯಾರು ಮಾಡುತ್ತಾರೆ
+ಖಾತೆ ತೆರೆಯಲು ಪಾತ್ರ ಅನುಮತಿಸಿರುವ ಶಾಖೆಯ ಸಿಬ್ಬಂದಿ. ಮುಖ್ಯ ಕಚೇರಿ ಎಲ್ಲಾ ಶಾಖೆಗಳ ಖಾತೆಗಳನ್ನು **ಲೆಕ್ಕಪತ್ರ** ಪುಟದ **ಖಾತೆಗಳು** ಟ್ಯಾಬ್‌ನಲ್ಲಿ ನೋಡುತ್ತದೆ.
+
+## ಪಟ್ಟಿ
+- ಮೇಲಿನ ಕಾರ್ಡ್‌ಗಳು **ಎಲ್ಲಾ ಖಾತೆಗಳು**, **ಸಕ್ರಿಯ**, **30 ದಿನಗಳಲ್ಲಿ ಮುಕ್ತಾಯ** (ಒಂದು ತಿಂಗಳೊಳಗೆ ಮುಗಿಯುವ ಠೇವಣಿಗಳು), **ನಿಷ್ಕ್ರಿಯ (ಡಾರ್ಮೆಂಟ್)**, **ಸ್ಥಗಿತ ಅಥವಾ ನಿರ್ಬಂಧಿತ**, **NPA** ಮತ್ತು **ಮುಚ್ಚಲಾಗಿದೆ** ಎಣಿಸುತ್ತವೆ. ಕಾರ್ಡ್ ಒತ್ತಿದರೆ ಆ ಖಾತೆಗಳು ಮಾತ್ರ; **ಎಲ್ಲಾ ಖಾತೆಗಳು** ಒತ್ತಿದರೆ ಎಲ್ಲವೂ ಮತ್ತೆ ಕಾಣುತ್ತವೆ.
+- ಕಾರ್ಡ್‌ಗಳು **ಖಾತೆ ಪ್ರಕಾರ** ಫಿಲ್ಟರ್ ಅನುಸರಿಸುತ್ತವೆ; ನಿಶ್ಚಿತ ಠೇವಣಿ ಆರಿಸಿದರೆ ಅವುಗಳನ್ನು ಮಾತ್ರ ಎಣಿಸುತ್ತವೆ.
+- **ಸ್ಥಿತಿ** ಫಿಲ್ಟರ್ ಕೈಯಿಂದ ಆರಿಸಲು; ಹುಡುಕಾಟ ಪೆಟ್ಟಿಗೆ ಖಾತೆ ಸಂಖ್ಯೆ ಅಥವಾ ಗ್ರಾಹಕರ ಹೆಸರನ್ನು ಹುಡುಕುತ್ತದೆ.
+
+## ಖಾತೆ ತೆರೆಯುವುದು
+1. **ಖಾತೆ ತೆರೆಯಿರಿ** ಒತ್ತಿ (ಅಥವಾ ಗ್ರಾಹಕರ ಪುಟದಲ್ಲಿ ಒತ್ತಿ).
+2. ಗ್ರಾಹಕರನ್ನು ಹುಡುಕಿ ಆರಿಸಿ.
+3. **ಖಾತೆ ಉತ್ಪನ್ನ** ಆರಿಸಿ. ಅದರ ಬಡ್ಡಿ ದರ, ಕನಿಷ್ಠ ಬಾಕಿ ಮತ್ತು ಬಡ್ಡಿ ನಿಯಮಗಳು ಜೊತೆಗೇ ಬರುತ್ತವೆ.
+4. ಉತ್ಪನ್ನಕ್ಕೆ ಬೇಕಿದ್ದರೆ **ನಾಮಿನಿ** ಸೇರಿಸಿ, **ಆರಂಭಿಕ ಠೇವಣಿ ಮೊತ್ತ** ನಮೂದಿಸಿ.
+5. **ಖಾತೆ ತೆರೆಯಿರಿ** ಒತ್ತಿ. ಖಾತೆ ಸಂಖ್ಯೆ ಕೂಡಲೇ ಸಿಗುತ್ತದೆ; ಠೇವಣಿ ಖಾತೆಯ ವಹಿವಾಟುಗಳಲ್ಲಿ ಮತ್ತು ದಿನಚರಿ ಪುಸ್ತಕದಲ್ಲಿ ಕಾಣುತ್ತದೆ.
+
+## ಆರಿಸುವಾಗ ಪರಿಶೀಲನೆಗಳು
+- ಗ್ರಾಹಕರನ್ನು ಆರಿಸಿದ ಕೂಡಲೇ, ಅವರಿಗೆ ಖಾತೆ ತೆರೆಯಲು ಆಗದಿದ್ದರೆ ಕೆಂಪು ಸಂದೇಶ ಕಾರಣ ಹೇಳುತ್ತದೆ: KYC ಪರಿಶೀಲನೆ ಆಗಿಲ್ಲ, ಕಪ್ಪುಪಟ್ಟಿ, ದಾಖಲೆ ಲಾಕ್, ಅಥವಾ ಗ್ರಾಹಕರು ನಿಷ್ಕ್ರಿಯ. ಮೊದಲು ಗ್ರಾಹಕರ ಪುಟದಲ್ಲಿ ಅದನ್ನು ಸರಿಪಡಿಸಿ.
+- ಉತ್ಪನ್ನ ಆರಿಸಿದಾಗ, ಗ್ರಾಹಕರಿಗೆ ಅದೇ ಉತ್ಪನ್ನದ ಸಕ್ರಿಯ ಖಾತೆ ಈಗಾಗಲೇ ಇದ್ದರೆ (ಆ ಖಾತೆಯ ಸಂಖ್ಯೆಯೊಂದಿಗೆ), ಅಥವಾ ಉತ್ಪನ್ನ ಹಿರಿಯ ನಾಗರಿಕರು ಅಥವಾ NRI ಗ್ರಾಹಕರಿಗೆ ಮಾತ್ರವಾದರೆ ಕೆಂಪು ಸಂದೇಶ ಬರುತ್ತದೆ. ಹಳದಿ ಸೂಚನೆ ಉತ್ಪನ್ನದ ಕನಿಷ್ಠ ಆರಂಭಿಕ ಠೇವಣಿಯನ್ನು ತೋರಿಸುತ್ತದೆ.
+- ಕೆಂಪು ಸಂದೇಶ ಇರುವಾಗ **ಖಾತೆ ತೆರೆಯಿರಿ** ಬಟನ್ ನಿಷ್ಕ್ರಿಯವಾಗಿರುತ್ತದೆ. ಉಳಿಸುವಾಗ ಇದೇ ಪರಿಶೀಲನೆಗಳು ಮತ್ತೆ ನಡೆಯುತ್ತವೆ.
+
+## ಉದಾಹರಣೆ
+ಬಸವ್ವ ಅವರಿಗೆ ಮೂಡಲಗಿ ಶಾಖೆಯಲ್ಲಿ ಈಗಾಗಲೇ SB001011 ಉಳಿತಾಯ ಖಾತೆ ಇದೆ. ಅವರು ಇನ್ನೊಂದು "Standard Savings" ಖಾತೆ ಕೇಳುತ್ತಾರೆ. ಗುಮಾಸ್ತರು ಉತ್ಪನ್ನ ಆರಿಸಿದಾಗ, ಅವರಿಗೆ ಅದರಡಿ SB001011 ಈಗಾಗಲೇ ಇದೆ ಎಂದು ವಿಂಡೋ ಹೇಳುತ್ತದೆ; ಆದ್ದರಿಂದ ಗುಮಾಸ್ತರು ಬದಲಿಗೆ ಆವರ್ತ ಠೇವಣಿ ತೆರೆಯುತ್ತಾರೆ.`,
+      hi: `## यह क्या है
+**खाते** आपकी शाखा के सभी खातों की सूची है: बचत, चालू, सावधि और आवर्ती जमा, पिग्मी, शेयर और ऋण। हर खाता एक ग्राहक का होता है, और उसका नंबर शाखा की नंबर श्रृंखला से आता है।
+
+## कौन करता है
+शाखा के वे कर्मचारी जिनकी भूमिका खाता खोलने की अनुमति देती है। मुख्य कार्यालय सभी शाखाओं के खाते **लेखा** पेज के **खाते** टैब में देखता है।
+
+## सूची
+- ऊपर के कार्ड **सभी खाते**, **सक्रिय**, **30 दिनों में परिपक्व** (एक महीने में समाप्त होने वाली जमा), **निष्क्रिय (डॉर्मेंट)**, **फ़्रीज़ या ब्लॉक**, **NPA** और **बंद** गिनते हैं। कार्ड दबाएँ तो केवल वे खाते दिखते हैं; **सभी खाते** दबाएँ तो सब फिर दिखते हैं।
+- कार्ड **खाते का प्रकार** फ़िल्टर के अनुसार गिनते हैं; सावधि जमा चुनें तो केवल वही गिने जाते हैं।
+- **स्थिति** से हाथ से छाँटें; खोज बॉक्स खाता नंबर या ग्राहक का नाम ढूँढता है।
+
+## खाता खोलना
+1. **खाता खोलें** दबाएँ (या ग्राहक के पेज पर दबाएँ)।
+2. ग्राहक खोजकर चुनें।
+3. **खाता उत्पाद** चुनें। उसकी ब्याज दर, न्यूनतम शेष और ब्याज के नियम साथ आते हैं।
+4. उत्पाद को चाहिए तो **नामिती** जोड़ें, और **शुरुआती जमा राशि** भरें।
+5. **खाता खोलें** दबाएँ। खाता नंबर तुरंत मिलता है, और जमा खाते के लेनदेन और रोज़नामचे में दिखती है।
+
+## चुनते समय जाँच
+- ग्राहक चुनते ही, अगर उनका खाता नहीं खुल सकता तो लाल संदेश कारण बताता है: KYC सत्यापित नहीं, काली सूची, रिकॉर्ड लॉक, या ग्राहक निष्क्रिय। पहले ग्राहक के पेज पर उसे ठीक करें।
+- उत्पाद चुनने पर, अगर ग्राहक के पास उसी उत्पाद का सक्रिय खाता पहले से है (उस खाते का नंबर बताया जाता है), या उत्पाद केवल वरिष्ठ नागरिकों या NRI ग्राहकों के लिए है, तो लाल संदेश आता है। पीला नोट उत्पाद की न्यूनतम शुरुआती जमा दिखाता है।
+- लाल संदेश रहते **खाता खोलें** बटन बंद रहता है। सहेजते समय यही जाँच फिर होती है।
+
+## उदाहरण
+बसव्वा का मूडलगी शाखा में पहले से SB001011 बचत खाता है। वे दूसरा "Standard Savings" खाता माँगती हैं। क्लर्क उत्पाद चुनता है तो विंडो बताती है कि उनके पास इसके तहत SB001011 पहले से है, इसलिए क्लर्क उनकी जगह आवर्ती जमा खोलता है।`,
+    },
   },
   {
     slug: 'deposits-withdrawals', category: 'ACCOUNTS', sortOrder: 20, tags: 'credit debit deposit withdrawal cash receipt transfer',
@@ -313,12 +464,12 @@ A **role** is a list of permissions (View, Create, Edit, Delete, Approve… for 
 ## The Roles page
 **Roles** shows a card for each role with **Standard** (from the platform) or **Custom** (made by your bank), the number of users, *Permissions on* and its level (*Manager level*, *Must belong to a branch*). Filter by All / Standard / Custom.
 
-Open a role to see its permissions in sections (Customers, Accounts & Cash, Loans, Ledger, Bank & Branches…). Use the search box, a section chip, or **Switched on only** to read a role quickly. A switch with a lock is one you cannot give, because you do not have it yourself.
+Open a role to see its permissions in sections (Customers, Accounts & Cash, Loans, Ledger, Bank & Branches…). Use the search box, a section chip, or **Switched on only** to read a role quickly. A switch with a lock is one you cannot give.
 
-## Making your own role
-Standard roles cannot be changed. Press **Copy** on a role, give it a name and adjust the copy. The copy gets only the permissions you yourself have; anything left out is listed, so you know what is missing.
-- Branch managers can copy roles for their branch staff.
-- Head office (bank admin) can copy any role, change custom roles, switch them on or off, and delete a custom role that no one uses. A role in use cannot be deleted — give its users another role first.
+## Who makes roles
+**Roles belong to the whole bank.** Head office (the bank admin) makes and changes them once, and every branch uses the same roles. Branches can view roles and give them to their staff in **Manage Users**, but cannot create, copy, change or delete a role; to get a new one, ask head office.
+
+Standard roles cannot be changed. Head office presses **Copy** on a role, gives it a name and adjusts the copy. It can switch on any permission a bank role can have, including counter work such as deposits and withdrawals, even if the bank admin does not do that work. Platform-only switches are never shown. Head office can also switch custom roles on or off and delete one that no one uses. A role in use cannot be deleted; give its users another role first.
 
 ## Who can change whom
 - Branch users change only users of their own branch; head office users can be viewed but not changed.
@@ -334,7 +485,7 @@ Standard roles cannot be changed. Press **Copy** on a role, give it a name and a
 Duties are ticks that make a person eligible for a job: **Loan Approver**, **KYC Approver**, **Voucher Approver**, **Ledger Adjustment Approver**, **Pigmy collector** and **Manager (Reports-To)**. A tick works only if the role allows that work, for example *Loan Approver* needs *Loans → Approve* in the role. A duty the role does not allow is locked and says what the role needs. If someone's role is changed later and no longer allows a tick, their page shows it in amber; switch it off or give a role that allows it.
 
 ## Example
-Meena, a branch manager, wants a cashier who cannot open loans. She opens **Roles**, presses **Copy** on *Branch Staff*, names it *Cashier*, switches off *Loans → Create* and saves. She gives the new role to Ravi in **Manage Users**. Ravi's Home page and menu now show only what *Cashier* allows.`,
+Meena, the manager at Fort, wants a cashier who cannot open loans. She asks head office. The bank admin opens **Roles**, presses **Copy** on *Branch Staff*, names it *Cashier*, switches off *Loans → Create* and saves. *Cashier* now appears at every branch. Meena gives it to Ravi in **Manage Users**, and the Mudalgi branch manager can give it to their cashier too.`,
     bodyI18n: {
       kn: `## ಪಾತ್ರ ಎಂದರೇನು
 **ಪಾತ್ರ** ಎಂದರೆ ಅನುಮತಿಗಳ ಪಟ್ಟಿ (ಪ್ರತಿ ವಿಭಾಗಕ್ಕೆ ನೋಡು, ರಚಿಸು, ಸಂಪಾದಿಸು, ಅಳಿಸು, ಅನುಮೋದಿಸು…) ಮತ್ತು ಅದು ತೋರಿಸುವ ಮೆನು ಐಟಂಗಳು. **ಒಬ್ಬರು ಏನು ನೋಡಬಹುದು ಮತ್ತು ಮಾಡಬಹುದು ಎಂಬುದು ಅವರ ಪಾತ್ರದಲ್ಲಿ ಆನ್ ಇರುವ ಅನುಮತಿಗಳಿಂದ ಮಾತ್ರ ನಿರ್ಧಾರವಾಗುತ್ತದೆ** — ಪಾತ್ರದ ಹೆಸರಿನಿಂದ ಅಲ್ಲ. ಮುಖಪುಟಕ್ಕೂ ಇದೇ ನಿಯಮ: ಹಣದ ಅಂಕಿಗಳು ಮತ್ತು ಚಾರ್ಟ್‌ಗಳಿಗೆ *ಡ್ಯಾಶ್‌ಬೋರ್ಡ್ → ಹಣಕಾಸು*, ಫಾಲೋ-ಅಪ್ ಪಟ್ಟಿಗೆ *ಡ್ಯಾಶ್‌ಬೋರ್ಡ್ → ಫಾಲೋ-ಅಪ್*, ಬಿಲ್ಲಿಂಗ್ ಪುಟಕ್ಕೆ *ಬಿಲ್ಲಿಂಗ್* ಅನುಮತಿಗಳು (ಬಿಲ್ ನೋಡು, ಬಿಲ್ ಪಾವತಿಸು, ಯೋಜನೆ ಬದಲಿಸು) ಬೇಕು.
@@ -344,10 +495,10 @@ Meena, a branch manager, wants a cashier who cannot open loans. She opens **Role
 
 ಪಾತ್ರವನ್ನು ತೆರೆದರೆ ಅನುಮತಿಗಳು ವಿಭಾಗಗಳಲ್ಲಿ ಕಾಣುತ್ತವೆ (ಗ್ರಾಹಕರು, ಖಾತೆಗಳು ಮತ್ತು ನಗದು, ಸಾಲಗಳು, ಲೆಡ್ಜರ್, ಬ್ಯಾಂಕ್ ಮತ್ತು ಶಾಖೆಗಳು…). ಹುಡುಕಾಟ ಪೆಟ್ಟಿಗೆ, ವಿಭಾಗದ ಚಿಪ್ ಅಥವಾ **ಆನ್ ಆಗಿರುವುದು ಮಾತ್ರ** ಬಳಸಿ ಬೇಗ ಓದಿ. ಬೀಗದ ಗುರುತಿರುವ ಸ್ವಿಚ್ ನಿಮಗೇ ಇಲ್ಲದ ಕಾರಣ ನೀವು ಅದನ್ನು ಕೊಡಲಾಗುವುದಿಲ್ಲ.
 
-## ನಿಮ್ಮ ಸ್ವಂತ ಪಾತ್ರ ಮಾಡುವುದು
-ಪ್ರಮಾಣಿತ ಪಾತ್ರಗಳನ್ನು ಬದಲಾಯಿಸಲಾಗುವುದಿಲ್ಲ. ಪಾತ್ರದ ಮೇಲೆ **ನಕಲಿಸಿ** ಒತ್ತಿ, ಹೆಸರು ಕೊಟ್ಟು ನಕಲನ್ನು ಹೊಂದಿಸಿ. ನಕಲಿಗೆ ನಿಮಗೆ ಇರುವ ಅನುಮತಿಗಳು ಮಾತ್ರ ಬರುತ್ತವೆ; ಬಿಟ್ಟುಹೋದವುಗಳ ಪಟ್ಟಿ ತೋರಿಸಲಾಗುತ್ತದೆ.
-- ಶಾಖಾ ವ್ಯವಸ್ಥಾಪಕರು ತಮ್ಮ ಶಾಖೆಯ ಸಿಬ್ಬಂದಿಗಾಗಿ ಪಾತ್ರಗಳನ್ನು ನಕಲಿಸಬಹುದು.
-- ಮುಖ್ಯ ಕಚೇರಿ (ಬ್ಯಾಂಕ್ ಅಡ್ಮಿನ್) ಯಾವುದೇ ಪಾತ್ರವನ್ನು ನಕಲಿಸಬಹುದು, ಸ್ವಂತ ಪಾತ್ರಗಳನ್ನು ಬದಲಿಸಬಹುದು, ಆನ್/ಆಫ್ ಮಾಡಬಹುದು ಮತ್ತು ಯಾರೂ ಬಳಸದ ಸ್ವಂತ ಪಾತ್ರವನ್ನು ಅಳಿಸಬಹುದು. ಬಳಕೆಯಲ್ಲಿರುವ ಪಾತ್ರವನ್ನು ಅಳಿಸಲಾಗದು — ಮೊದಲು ಅದರ ಬಳಕೆದಾರರಿಗೆ ಬೇರೆ ಪಾತ್ರ ಕೊಡಿ.
+## ಪಾತ್ರಗಳನ್ನು ಯಾರು ಮಾಡುತ್ತಾರೆ
+**ಪಾತ್ರಗಳು ಇಡೀ ಬ್ಯಾಂಕಿಗೆ ಸೇರಿದವು.** ಮುಖ್ಯ ಕಚೇರಿ (ಬ್ಯಾಂಕ್ ಅಡ್ಮಿನ್) ಅವುಗಳನ್ನು ಒಮ್ಮೆ ಮಾಡಿ ಬದಲಿಸುತ್ತದೆ; ಎಲ್ಲಾ ಶಾಖೆಗಳೂ ಅದೇ ಪಾತ್ರಗಳನ್ನು ಬಳಸುತ್ತವೆ. ಶಾಖೆಗಳು ಪಾತ್ರಗಳನ್ನು ನೋಡಬಹುದು ಮತ್ತು **ಬಳಕೆದಾರರನ್ನು ನಿರ್ವಹಿಸಿ** ಯಲ್ಲಿ ತಮ್ಮ ಸಿಬ್ಬಂದಿಗೆ ನೀಡಬಹುದು, ಆದರೆ ಪಾತ್ರವನ್ನು ರಚಿಸಲು, ನಕಲಿಸಲು, ಬದಲಿಸಲು ಅಥವಾ ಅಳಿಸಲು ಆಗದು; ಹೊಸ ಪಾತ್ರಕ್ಕಾಗಿ ಮುಖ್ಯ ಕಚೇರಿಯನ್ನು ಕೇಳಿ.
+
+ಪ್ರಮಾಣಿತ ಪಾತ್ರಗಳನ್ನು ಬದಲಾಯಿಸಲಾಗುವುದಿಲ್ಲ. ಮುಖ್ಯ ಕಚೇರಿ ಪಾತ್ರದ ಮೇಲೆ **ನಕಲಿಸಿ** ಒತ್ತಿ, ಹೆಸರು ಕೊಟ್ಟು ನಕಲನ್ನು ಹೊಂದಿಸುತ್ತದೆ. ಬ್ಯಾಂಕ್ ಪಾತ್ರಕ್ಕೆ ಇರಬಹುದಾದ ಯಾವುದೇ ಅನುಮತಿಯನ್ನು ಆನ್ ಮಾಡಬಹುದು, ಠೇವಣಿ ಮತ್ತು ಹಿಂಪಡೆಯುವಿಕೆಯಂತಹ ಕೌಂಟರ್ ಕೆಲಸವನ್ನೂ ಸೇರಿಸಿ, ಬ್ಯಾಂಕ್ ಅಡ್ಮಿನ್ ಆ ಕೆಲಸ ಮಾಡದಿದ್ದರೂ. ಪ್ಲಾಟ್‌ಫಾರ್ಮ್‌ಗೆ ಮಾತ್ರ ಇರುವ ಸ್ವಿಚ್‌ಗಳು ಕಾಣುವುದಿಲ್ಲ. ಸ್ವಂತ ಪಾತ್ರಗಳನ್ನು ಆನ್/ಆಫ್ ಮಾಡಬಹುದು ಮತ್ತು ಯಾರೂ ಬಳಸದ ಪಾತ್ರವನ್ನು ಅಳಿಸಬಹುದು. ಬಳಕೆಯಲ್ಲಿರುವ ಪಾತ್ರವನ್ನು ಅಳಿಸಲಾಗದು — ಮೊದಲು ಅದರ ಬಳಕೆದಾರರಿಗೆ ಬೇರೆ ಪಾತ್ರ ಕೊಡಿ.
 
 ## ಯಾರು ಯಾರನ್ನು ಬದಲಾಯಿಸಬಹುದು
 - ಶಾಖೆಯ ಬಳಕೆದಾರರು ತಮ್ಮ ಶಾಖೆಯ ಬಳಕೆದಾರರನ್ನು ಮಾತ್ರ ಬದಲಿಸಬಹುದು; ಮುಖ್ಯ ಕಚೇರಿಯ ಬಳಕೆದಾರರನ್ನು ನೋಡಬಹುದು, ಬದಲಿಸಲಾಗದು.
@@ -363,7 +514,7 @@ Meena, a branch manager, wants a cashier who cannot open loans. She opens **Role
 ಕರ್ತವ್ಯಗಳು ವ್ಯಕ್ತಿಯನ್ನು ಒಂದು ಕೆಲಸಕ್ಕೆ ಅರ್ಹರನ್ನಾಗಿಸುವ ಗುರುತುಗಳು: **ಸಾಲ ಅನುಮೋದಕ**, **ಕೆವೈಸಿ ಅನುಮೋದಕ**, **ವೋಚರ್ ಅನುಮೋದಕರು**, **ಲೆಡ್ಜರ್ ಹೊಂದಾಣಿಕೆ ಅನುಮೋದಕರು**, **ಪಿಗ್ಮಿ ಸಂಗ್ರಹಕಾರ** ಮತ್ತು **ವ್ಯವಸ್ಥಾಪಕ (ವರದಿ-ಮಾಡುವಿಕೆ)**. ಪಾತ್ರ ಆ ಕೆಲಸವನ್ನು ಅನುಮತಿಸಿದರೆ ಮಾತ್ರ ಗುರುತು ಕೆಲಸ ಮಾಡುತ್ತದೆ; ಉದಾಹರಣೆಗೆ *ಸಾಲ ಅನುಮೋದಕ* ಕ್ಕೆ ಪಾತ್ರದಲ್ಲಿ *ಸಾಲಗಳು → ಅನುಮೋದಿಸು* ಬೇಕು. ಪಾತ್ರ ಅನುಮತಿಸದ ಕರ್ತವ್ಯ ಬೀಗ ಹಾಕಿರುತ್ತದೆ ಮತ್ತು ಪಾತ್ರಕ್ಕೆ ಏನು ಬೇಕು ಎಂದು ಹೇಳುತ್ತದೆ. ನಂತರ ಪಾತ್ರ ಬದಲಾಗಿ ಗುರುತನ್ನು ಅನುಮತಿಸದಿದ್ದರೆ, ಅವರ ಪುಟದಲ್ಲಿ ಅದು ಕಿತ್ತಳೆ ಬಣ್ಣದಲ್ಲಿ ಕಾಣುತ್ತದೆ; ಅದನ್ನು ಆಫ್ ಮಾಡಿ ಅಥವಾ ಅನುಮತಿಸುವ ಪಾತ್ರ ಕೊಡಿ.
 
 ## ಉದಾಹರಣೆ
-ಶಾಖಾ ವ್ಯವಸ್ಥಾಪಕಿ ಮೀನಾ ಸಾಲ ತೆರೆಯಲಾಗದ ಕ್ಯಾಷಿಯರ್ ಪಾತ್ರ ಬಯಸುತ್ತಾರೆ. **ಪಾತ್ರಗಳು** ತೆರೆದು *ಶಾಖಾ ಸಿಬ್ಬಂದಿ* ಮೇಲೆ **ನಕಲಿಸಿ** ಒತ್ತಿ, *ಕ್ಯಾಷಿಯರ್* ಎಂದು ಹೆಸರಿಸಿ, *ಸಾಲಗಳು → ರಚಿಸು* ಆಫ್ ಮಾಡಿ ಉಳಿಸುತ್ತಾರೆ. **ಬಳಕೆದಾರರನ್ನು ನಿರ್ವಹಿಸಿ** ಯಲ್ಲಿ ರವಿಗೆ ಹೊಸ ಪಾತ್ರ ಕೊಡುತ್ತಾರೆ. ಈಗ ರವಿಯ ಮುಖಪುಟ ಮತ್ತು ಮೆನುವಿನಲ್ಲಿ *ಕ್ಯಾಷಿಯರ್* ಅನುಮತಿಸುವುದು ಮಾತ್ರ ಕಾಣುತ್ತದೆ.`,
+ಫೋರ್ಟ್ ಶಾಖೆಯ ವ್ಯವಸ್ಥಾಪಕಿ ಮೀನಾ ಸಾಲ ತೆರೆಯಲಾಗದ ಕ್ಯಾಷಿಯರ್ ಪಾತ್ರ ಬಯಸುತ್ತಾರೆ ಮತ್ತು ಮುಖ್ಯ ಕಚೇರಿಯನ್ನು ಕೇಳುತ್ತಾರೆ. ಬ್ಯಾಂಕ್ ಅಡ್ಮಿನ್ **ಪಾತ್ರಗಳು** ತೆರೆದು *ಶಾಖಾ ಸಿಬ್ಬಂದಿ* ಮೇಲೆ **ನಕಲಿಸಿ** ಒತ್ತಿ, *ಕ್ಯಾಷಿಯರ್* ಎಂದು ಹೆಸರಿಸಿ, *ಸಾಲಗಳು → ರಚಿಸು* ಆಫ್ ಮಾಡಿ ಉಳಿಸುತ್ತಾರೆ. ಈಗ *ಕ್ಯಾಷಿಯರ್* ಎಲ್ಲಾ ಶಾಖೆಗಳಲ್ಲಿ ಕಾಣುತ್ತದೆ. ಮೀನಾ **ಬಳಕೆದಾರರನ್ನು ನಿರ್ವಹಿಸಿ** ಯಲ್ಲಿ ರವಿಗೆ ಅದನ್ನು ಕೊಡುತ್ತಾರೆ; ಮೂಡಲಗಿ ಶಾಖೆಯ ವ್ಯವಸ್ಥಾಪಕರೂ ತಮ್ಮ ಕ್ಯಾಷಿಯರ್‌ಗೆ ಕೊಡಬಹುದು.`,
       hi: `## भूमिका क्या है
 **भूमिका** अनुमतियों की सूची है (हर क्षेत्र के लिए देखना, बनाना, संपादित करना, हटाना, स्वीकृत करना…) और वे मेनू आइटम जो वह दिखाती है। **कोई व्यक्ति क्या देख और कर सकता है, यह केवल उसकी भूमिका में चालू अनुमतियों से तय होता है** — भूमिका के नाम से नहीं। होम पेज पर भी यही नियम है: पैसों के आँकड़ों और चार्ट के लिए *डैशबोर्ड → वित्त*, फ़ॉलो-अप सूची के लिए *डैशबोर्ड → फ़ॉलो-अप*, और बिलिंग पेज के लिए *बिलिंग* अनुमतियाँ (बिल देखें, बिल चुकाएँ, प्लान बदलें) चाहिए।
 
@@ -372,10 +523,10 @@ Meena, a branch manager, wants a cashier who cannot open loans. She opens **Role
 
 भूमिका खोलने पर अनुमतियाँ खंडों में दिखती हैं (ग्राहक, खाते और नकद, ऋण, लेजर, बैंक और शाखाएँ…)। जल्दी पढ़ने के लिए खोज बॉक्स, खंड चिप या **केवल चालू** का उपयोग करें। ताले वाला स्विच आप नहीं दे सकते, क्योंकि वह आपके पास खुद नहीं है।
 
-## अपनी भूमिका बनाना
-मानक भूमिकाएँ बदली नहीं जा सकतीं। किसी भूमिका पर **कॉपी करें** दबाएँ, नाम दें और कॉपी में बदलाव करें। कॉपी को केवल वही अनुमतियाँ मिलती हैं जो आपके पास हैं; छूटी हुई अनुमतियों की सूची दिखाई जाती है।
-- शाखा प्रबंधक अपनी शाखा के स्टाफ़ के लिए भूमिकाएँ कॉपी कर सकते हैं।
-- मुख्य कार्यालय (बैंक एडमिन) कोई भी भूमिका कॉपी कर सकता है, कस्टम भूमिकाएँ बदल सकता है, चालू/बंद कर सकता है और ऐसी कस्टम भूमिका हटा सकता है जिसे कोई उपयोग नहीं करता। उपयोग में चल रही भूमिका हटाई नहीं जा सकती — पहले उसके उपयोगकर्ताओं को दूसरी भूमिका दें।
+## भूमिकाएँ कौन बनाता है
+**भूमिकाएँ पूरे बैंक की होती हैं।** मुख्य कार्यालय (बैंक एडमिन) इन्हें एक बार बनाता और बदलता है, और हर शाखा वही भूमिकाएँ उपयोग करती है। शाखाएँ भूमिकाएँ देख सकती हैं और **उपयोगकर्ता प्रबंधन** में अपने स्टाफ़ को दे सकती हैं, पर भूमिका बना, कॉपी कर, बदल या हटा नहीं सकतीं; नई भूमिका के लिए मुख्य कार्यालय से कहें।
+
+मानक भूमिकाएँ बदली नहीं जा सकतीं। मुख्य कार्यालय किसी भूमिका पर **कॉपी करें** दबाकर नाम देता है और कॉपी में बदलाव करता है। वह बैंक भूमिका में हो सकने वाली कोई भी अनुमति चालू कर सकता है, जमा और निकासी जैसे काउंटर के काम भी, भले ही बैंक एडमिन खुद वह काम न करता हो। केवल प्लेटफ़ॉर्म वाले स्विच कभी नहीं दिखते। वह कस्टम भूमिकाएँ चालू/बंद कर सकता है और ऐसी भूमिका हटा सकता है जिसे कोई उपयोग नहीं करता। उपयोग में चल रही भूमिका हटाई नहीं जा सकती — पहले उसके उपयोगकर्ताओं को दूसरी भूमिका दें।
 
 ## कौन किसे बदल सकता है
 - शाखा के उपयोगकर्ता केवल अपनी शाखा के उपयोगकर्ताओं को बदल सकते हैं; मुख्य कार्यालय के उपयोगकर्ता केवल देखे जा सकते हैं।
@@ -391,7 +542,7 @@ Meena, a branch manager, wants a cashier who cannot open loans. She opens **Role
 कर्तव्य ऐसे निशान हैं जो व्यक्ति को किसी काम के योग्य बनाते हैं: **ऋण मंज़ूरकर्ता**, **KYC मंज़ूरकर्ता**, **वाउचर अनुमोदक**, **लेजर समायोजन अनुमोदक**, **पिग्मी संग्राहक** और **प्रबंधक (रिपोर्ट लेने वाला)**। निशान तभी काम करता है जब भूमिका वह काम करने दे; जैसे *ऋण मंज़ूरकर्ता* के लिए भूमिका में *ऋण → स्वीकृत करें* चाहिए। जो कर्तव्य भूमिका नहीं देती वह बंद रहता है और बताता है कि भूमिका में क्या चाहिए। बाद में भूमिका बदलने पर निशान की अनुमति न रहे तो उनके पेज पर वह नारंगी रंग में दिखता है; उसे बंद करें या ऐसी भूमिका दें जो अनुमति दे।
 
 ## उदाहरण
-शाखा प्रबंधक मीना ऐसा कैशियर चाहती हैं जो ऋण न खोल सके। वे **भूमिकाएँ** खोलकर *शाखा स्टाफ़* पर **कॉपी करें** दबाती हैं, नाम *कैशियर* रखती हैं, *ऋण → बनाएँ* बंद करके सहेजती हैं। **उपयोगकर्ता प्रबंधन** में रवि को नई भूमिका देती हैं। अब रवि के होम पेज और मेनू में केवल वही दिखता है जो *कैशियर* अनुमति देता है।`,
+फ़ोर्ट शाखा की प्रबंधक मीना ऐसा कैशियर चाहती हैं जो ऋण न खोल सके, और मुख्य कार्यालय से कहती हैं। बैंक एडमिन **भूमिकाएँ** खोलकर *शाखा स्टाफ़* पर **कॉपी करें** दबाते हैं, नाम *कैशियर* रखते हैं, *ऋण → बनाएँ* बंद करके सहेजते हैं। अब *कैशियर* हर शाखा में दिखती है। मीना **उपयोगकर्ता प्रबंधन** में रवि को यह भूमिका देती हैं, और मूडलगी शाखा के प्रबंधक भी अपने कैशियर को दे सकते हैं।`,
     },
   },
   {
@@ -442,6 +593,15 @@ An offer's discount is taken off each bill as its own line, starting with the ne
 - Reminders come 7 days and 1 day before the pay-by date, on the day, and every day while it is unpaid.
 - If a bill is still unpaid the day after its pay-by date, the branch is stopped until it is paid. Paying opens it again straight away.
 - To spend less on messages, switch off the ones you do not need in **Communication**.
+
+## Unpaid deposit
+A branch that is already running but has not paid its onboarding deposit is treated like an unpaid bill:
+- **Your bill** shows **Deposit due** (not *Paid up*), how much is still owed, the pay-by date and the day the branch stops.
+- The pay-by date is the branch's next bill date. Reminders come 7 days and 1 day before it, on the day, and every day after.
+- If it is still unpaid after the pay-by date (and any grace days the platform allows), the branch stops until it is paid. Paying it starts the branch again straight away, as long as no bill is overdue.
+- Pay it with **Pay bill**, or pay the platform team; they record it.
+
+**Example:** Kittur Hill went live without paying its ₹5,000 deposit. Its next bill date is 5 Jan 2027, so the card says *Deposit due* and *pay ₹5,000 by 5 Jan 2027*. If nothing is paid, the branch stops on 6 Jan 2027; once the ₹5,000 is paid it opens again.
 
 ## How to pay
 Press **Pay bill** (the bar at the top also shows it when a bill is due). **Pay bill** shows only when something is owed; otherwise the page says *No dues — all bills are paid*. Bills and payments are listed 10 to a page. Pay online by UPI, card, net banking or wallet when your bank has online payment, or pay the platform team in cash or by transfer; they record it. Each payment has an invoice to preview and save.
@@ -531,13 +691,62 @@ Nothing extra is installed on the computer. To remove it, right-click the icon �
 - The account page shows what has built up since the last time interest was added.`,
   },
   {
-    slug: 'transactions-list', category: 'ACCOUNTS', sortOrder: 50, tags: 'transactions list filter channel reverse search',
-    title: { en: 'Finding transactions', kn: 'ವಹಿವಾಟುಗಳನ್ನು ಹುಡುಕುವುದು', hi: 'लेन-देन खोजना' },
-    summary: { en: 'Every credit and debit at your branch, with filters and a PDF.', kn: 'ನಿಮ್ಮ ಶಾಖೆಯ ಎಲ್ಲಾ ಜಮಾ ಮತ್ತು ಖರ್ಚು, ಫಿಲ್ಟರ್‌ಗಳು ಮತ್ತು PDF ನೊಂದಿಗೆ.', hi: 'आपकी शाखा का हर क्रेडिट और डेबिट, फ़िल्टर और PDF के साथ।' },
-    body: `- **Transactions** lists every entry at your branch, newest first. More load as you scroll.
-- Filter by date, type, channel or account, or search by account number or name. Click a row to open that transaction.
+    slug: 'transactions-list', category: 'ACCOUNTS', sortOrder: 50, tags: 'transactions list filter channel reverse search deposits withdrawals net totals period',
+    title: { en: 'Transactions: totals and filters', kn: 'ವಹಿವಾಟುಗಳು: ಮೊತ್ತಗಳು ಮತ್ತು ಫಿಲ್ಟರ್‌ಗಳು', hi: 'लेनदेन: कुल और फ़िल्टर' },
+    summary: { en: 'Every deposit and withdrawal at your branch, the totals for any period, filters and a PDF.', kn: 'ನಿಮ್ಮ ಶಾಖೆಯ ಎಲ್ಲಾ ಠೇವಣಿ ಮತ್ತು ಹಿಂಪಡೆಯುವಿಕೆ, ಯಾವುದೇ ಅವಧಿಯ ಮೊತ್ತಗಳು, ಫಿಲ್ಟರ್‌ಗಳು ಮತ್ತು PDF.', hi: 'आपकी शाखा की हर जमा और निकासी, किसी भी अवधि का कुल, फ़िल्टर और PDF।' },
+    body: `## What it is
+**Transactions** lists every entry posted at your branch, newest first; more load as you scroll. Click a row to see that transaction and open its account or customer.
+
+## Who sees it
+Branch staff whose role allows viewing accounts. Head office sees every branch on the **Accounting** page, tab **Transactions**.
+
+## The cards
+- **All entries**, **Deposits**, **Withdrawals**, **Net** (deposits minus withdrawals) and **Reversed** are worked out for the filters you have set: the **Period**, **Channel**, **Account type** and the search.
+- A mistake that was reversed is left out of Deposits and Withdrawals, so it is not counted twice; both entries show under **Reversed**.
+- Press **Deposits**, **Withdrawals** or **Reversed** to list only those entries; press **All entries** to see everything again.
+
+## Filters
+- **Type** (deposits or withdrawals), **Channel** (branch counter, UPI, NEFT, system postings and so on), **Account type** and **Period**.
 - **Preview** turns the filtered list into a PDF to print or save.
-- Bank staff see all branches in **Accounting**.`,
+
+## Example
+At the end of December the Mudalgi branch manager sets the Period to 1–31 December and Channel to Branch. The cards show ₹2,45,000 deposited and ₹38,500 withdrawn at the counter, net ₹2,06,500, with 3 reversed entries to check.`,
+    bodyI18n: {
+      kn: `## ಇದು ಏನು
+**ವಹಿವಾಟುಗಳು** ನಿಮ್ಮ ಶಾಖೆಯಲ್ಲಿ ದಾಖಲಾದ ಎಲ್ಲಾ ನಮೂದುಗಳನ್ನು, ಹೊಸದು ಮೊದಲು, ತೋರಿಸುತ್ತದೆ; ಕೆಳಗೆ ಸರಿಸಿದಂತೆ ಇನ್ನಷ್ಟು ಬರುತ್ತವೆ. ಸಾಲು ಒತ್ತಿದರೆ ಆ ವಹಿವಾಟು ಕಾಣುತ್ತದೆ; ಅಲ್ಲಿಂದ ಖಾತೆ ಅಥವಾ ಗ್ರಾಹಕರನ್ನು ತೆರೆಯಬಹುದು.
+
+## ಯಾರು ನೋಡುತ್ತಾರೆ
+ಖಾತೆಗಳನ್ನು ನೋಡಲು ಪಾತ್ರ ಅನುಮತಿಸಿರುವ ಶಾಖೆಯ ಸಿಬ್ಬಂದಿ. ಮುಖ್ಯ ಕಚೇರಿ ಎಲ್ಲಾ ಶಾಖೆಗಳನ್ನು **ಲೆಕ್ಕಪತ್ರ** ಪುಟದ **ವಹಿವಾಟುಗಳು** ಟ್ಯಾಬ್‌ನಲ್ಲಿ ನೋಡುತ್ತದೆ.
+
+## ಕಾರ್ಡ್‌ಗಳು
+- **ಎಲ್ಲಾ ನಮೂದುಗಳು**, **ಠೇವಣಿಗಳು**, **ಹಿಂಪಡೆಯುವಿಕೆಗಳು**, **ನಿವ್ವಳ** (ಠೇವಣಿಗಳು ಕಳೆ ಹಿಂಪಡೆಯುವಿಕೆಗಳು) ಮತ್ತು **ಹಿಂತಿರುಗಿಸಲಾದವು** ನೀವು ಆರಿಸಿದ ಫಿಲ್ಟರ್‌ಗಳಿಗೆ ಲೆಕ್ಕವಾಗುತ್ತವೆ: **ಅವಧಿ**, **ಮಾರ್ಗ**, **ಖಾತೆ ಪ್ರಕಾರ** ಮತ್ತು ಹುಡುಕಾಟ.
+- ಹಿಂತಿರುಗಿಸಲಾದ ತಪ್ಪನ್ನು ಠೇವಣಿ ಮತ್ತು ಹಿಂಪಡೆಯುವಿಕೆಗಳಲ್ಲಿ ಎಣಿಸುವುದಿಲ್ಲ, ಆದ್ದರಿಂದ ಎರಡು ಬಾರಿ ಲೆಕ್ಕವಾಗದು; ಎರಡೂ ನಮೂದುಗಳು **ಹಿಂತಿರುಗಿಸಲಾದವು** ಅಡಿ ಕಾಣುತ್ತವೆ.
+- **ಠೇವಣಿಗಳು**, **ಹಿಂಪಡೆಯುವಿಕೆಗಳು** ಅಥವಾ **ಹಿಂತಿರುಗಿಸಲಾದವು** ಒತ್ತಿದರೆ ಅವು ಮಾತ್ರ; **ಎಲ್ಲಾ ನಮೂದುಗಳು** ಒತ್ತಿದರೆ ಎಲ್ಲವೂ ಮತ್ತೆ ಕಾಣುತ್ತವೆ.
+
+## ಫಿಲ್ಟರ್‌ಗಳು
+- **ಪ್ರಕಾರ** (ಠೇವಣಿ ಅಥವಾ ಹಿಂಪಡೆಯುವಿಕೆ), **ಮಾರ್ಗ** (ಶಾಖೆ ಕೌಂಟರ್, UPI, NEFT, ವ್ಯವಸ್ಥೆಯ ನಮೂದುಗಳು ಇತ್ಯಾದಿ), **ಖಾತೆ ಪ್ರಕಾರ** ಮತ್ತು **ಅವಧಿ**.
+- **ಮುನ್ನೋಟ** ಫಿಲ್ಟರ್ ಮಾಡಿದ ಪಟ್ಟಿಯನ್ನು ಮುದ್ರಿಸಲು ಅಥವಾ ಉಳಿಸಲು PDF ಮಾಡುತ್ತದೆ.
+
+## ಉದಾಹರಣೆ
+ಡಿಸೆಂಬರ್ ಕೊನೆಯಲ್ಲಿ ಮೂಡಲಗಿ ಶಾಖಾ ವ್ಯವಸ್ಥಾಪಕರು ಅವಧಿಯನ್ನು ಡಿಸೆಂಬರ್ 1–31 ಮತ್ತು ಮಾರ್ಗವನ್ನು ಶಾಖೆ ಎಂದು ಆರಿಸುತ್ತಾರೆ. ಕೌಂಟರ್‌ನಲ್ಲಿ ₹2,45,000 ಠೇವಣಿ, ₹38,500 ಹಿಂಪಡೆಯುವಿಕೆ, ನಿವ್ವಳ ₹2,06,500, ಮತ್ತು ಪರಿಶೀಲಿಸಲು 3 ಹಿಂತಿರುಗಿಸಲಾದ ನಮೂದುಗಳು ಕಾರ್ಡ್‌ಗಳಲ್ಲಿ ಕಾಣುತ್ತವೆ.`,
+      hi: `## यह क्या है
+**लेनदेन** आपकी शाखा में दर्ज हर प्रविष्टि दिखाता है, नई पहले; नीचे स्क्रॉल करने पर और आती हैं। किसी पंक्ति पर क्लिक करें तो वह लेनदेन दिखता है, और वहाँ से खाता या ग्राहक खोल सकते हैं।
+
+## कौन देखता है
+शाखा के वे कर्मचारी जिनकी भूमिका खाते देखने की अनुमति देती है। मुख्य कार्यालय सभी शाखाएँ **लेखा** पेज के **लेनदेन** टैब में देखता है।
+
+## कार्ड
+- **सभी प्रविष्टियाँ**, **जमा**, **निकासी**, **शुद्ध** (जमा घटा निकासी) और **उलटी गई** आपके चुने फ़िल्टर के लिए निकाले जाते हैं: **अवधि**, **माध्यम**, **खाते का प्रकार** और खोज।
+- उलटी गई गलती जमा और निकासी में नहीं गिनी जाती, ताकि वह दो बार न गिने; दोनों प्रविष्टियाँ **उलटी गई** में दिखती हैं।
+- **जमा**, **निकासी** या **उलटी गई** दबाएँ तो केवल वे प्रविष्टियाँ; **सभी प्रविष्टियाँ** दबाएँ तो सब फिर दिखती हैं।
+
+## फ़िल्टर
+- **प्रकार** (जमा या निकासी), **माध्यम** (शाखा काउंटर, UPI, NEFT, सिस्टम प्रविष्टियाँ आदि), **खाते का प्रकार** और **अवधि**।
+- **पूर्वावलोकन** छाँटी गई सूची को छापने या सहेजने के लिए PDF बनाता है।
+
+## उदाहरण
+दिसंबर के अंत में मूडलगी शाखा प्रबंधक अवधि 1–31 दिसंबर और माध्यम शाखा चुनते हैं। कार्ड काउंटर पर ₹2,45,000 जमा और ₹38,500 निकासी, शुद्ध ₹2,06,500, और जाँचने के लिए 3 उलटी गई प्रविष्टियाँ दिखाते हैं।`,
+    },
   },
   {
     slug: 'loan-approvals-tasks', category: 'LOANS', sortOrder: 15, tags: 'my tasks approve reject pending kyc loan voucher',
@@ -682,12 +891,27 @@ The **Books check** card compares the Investments heads in the ledger with this 
   },
   {
     slug: 'pdf-preview', category: 'REPORTS', sortOrder: 5, tags: 'pdf preview print save download',
-    title: { en: 'Previewing, printing and saving PDFs', kn: 'PDF ಮುನ್ನೋಟ, ಮುದ್ರಣ ಮತ್ತು ಉಳಿಸುವುದು', hi: 'PDF पूर्वावलोकन, प्रिंट और सहेजना' },
-    summary: { en: 'Every report and form opens in a preview first; then print it or save it.', kn: 'ಪ್ರತಿ ವರದಿ ಮತ್ತು ನಮೂನೆ ಮೊದಲು ಮುನ್ನೋಟದಲ್ಲಿ ತೆರೆಯುತ್ತದೆ; ನಂತರ ಮುದ್ರಿಸಿ ಅಥವಾ ಉಳಿಸಿ.', hi: 'हर रिपोर्ट और फ़ॉर्म पहले पूर्वावलोकन में खुलता है; फिर प्रिंट करें या सहेजें।' },
-    body: `- Pressing **Preview** (statements, passbook, ledger reports, certificates…) opens the PDF in a window.
-- Check it: zoom, search and move between pages there.
-- **Print** sends it to the printer; **Save PDF** keeps a copy on the computer.
-- Close the window if you only needed to look.`,
+    title: { en: 'Previewing, downloading and printing PDFs', kn: 'PDF ಮುನ್ನೋಟ, ಡೌನ್‌ಲೋಡ್ ಮತ್ತು ಮುದ್ರಣ', hi: 'PDF पूर्वावलोकन, डाउनलोड और प्रिंट' },
+    summary: { en: 'Every report and form opens in a preview first; then download it under a clear name or print it.', kn: 'ಪ್ರತಿ ವರದಿ ಮತ್ತು ನಮೂನೆ ಮೊದಲು ಮುನ್ನೋಟದಲ್ಲಿ ತೆರೆಯುತ್ತದೆ; ನಂತರ ಸ್ಪಷ್ಟ ಹೆಸರಿನಲ್ಲಿ ಡೌನ್‌ಲೋಡ್ ಮಾಡಿ ಅಥವಾ ಮುದ್ರಿಸಿ.', hi: 'हर रिपोर्ट और फ़ॉर्म पहले पूर्वावलोकन में खुलता है; फिर साफ़ नाम से डाउनलोड करें या प्रिंट करें।' },
+    body: `## What it is
+Statements, passbooks, ledger reports, certificates, letters and invoices all open in a preview window first, so you can check them before printing.
+
+## Steps
+1. Press **Preview** (or pick the report from the menu). The PDF opens in a window.
+2. Read it there; scroll to see more pages.
+3. In the top bar of the window:
+   - **Download** saves the PDF on the computer, in the Downloads folder.
+   - **Print** sends it to the printer.
+4. Press **✕** (or Esc) to close the window.
+
+## The file name
+The downloaded file is named after what is inside, so you can find it again later:
+- what it is (statement, trial balance, passbook…);
+- the account number, customer number or branch code;
+- the dates it covers.
+
+## Example
+Meena at Fort branch (code BR003) previews the trial balance from 1 April to 25 December 2026 and presses **Download**. The file is saved as **trial-balance-BR003-2026-04-01-to-2026-12-25.pdf**. A balance confirmation for account SB001011 is saved as **balance-confirmation-SB001011-as-on-2026-12-25.pdf**.`,
   },
   {
     slug: 'standard-and-custom', category: 'ADMIN', audience: 'BANK', sortOrder: 5, tags: 'standard custom copy products forms messages roles',
@@ -701,13 +925,126 @@ The **Books check** card compares the Investments heads in the ledger with this 
 - Buttons you are not allowed to use are not shown at all.`,
   },
   {
-    slug: 'branches', category: 'ADMIN', audience: 'BANK', sortOrder: 30, tags: 'branch add close ifsc address reasons',
+    slug: 'branches', category: 'ADMIN', audience: 'BANK', sortOrder: 30, tags: 'branch add onboard deploy activate suspend ifsc micr manager checks reasons',
     title: { en: 'Branches', kn: 'ಶಾಖೆಗಳು', hi: 'शाखाएँ' },
-    summary: { en: 'Adding a branch, its details, and closing it with a reason.', kn: 'ಶಾಖೆ ಸೇರಿಸುವುದು, ಅದರ ವಿವರಗಳು ಮತ್ತು ಕಾರಣದೊಂದಿಗೆ ಮುಚ್ಚುವುದು.', hi: 'शाखा जोड़ना, उसका विवरण, और कारण के साथ बंद करना।' },
-    body: `- **Branches → Add branch**: name, code, IFSC, address and contact. The branch gets its own books in the ledger.
-- Each branch has its own users, approvers, data-entry language and plan.
-- **Deactivate** a branch with a reason; its records stay, and it can be switched on again. Every change is kept in its history.
-- **Head office view**: open a branch to see its **Transactions**, **Ledger** and **Investments** tabs, read only. Each tab shows only if your role can view that area; nothing can be posted or changed from head office.`,
+    summary: {
+      en: 'See every branch and whether it is live, add a branch with its manager, make it live, and suspend it with a reason.',
+      kn: 'ಎಲ್ಲಾ ಶಾಖೆಗಳು ಮತ್ತು ಅವು ಚಾಲನೆಯಲ್ಲಿವೆಯೇ ನೋಡಿ, ವ್ಯವಸ್ಥಾಪಕರೊಂದಿಗೆ ಶಾಖೆ ಸೇರಿಸಿ, ಅದನ್ನು ಸಕ್ರಿಯಗೊಳಿಸಿ ಮತ್ತು ಕಾರಣದೊಂದಿಗೆ ಅಮಾನತುಗೊಳಿಸಿ.',
+      hi: 'सभी शाखाएँ और वे चालू हैं या नहीं देखें, प्रबंधक के साथ शाखा जोड़ें, उसे चालू करें, और कारण के साथ निलंबित करें।',
+    },
+    body: `## What it is
+**Branches** in the menu lists every branch of your bank. The cards at the top count **All branches**, **Deployed**, **Suspended** and **Not yet deployed**. Press a card to see only those branches. The **State** filter does the same, and the search box finds a branch by name, code, IFSC or town.
+
+## Who does it
+- **Head office** (bank admin, or anyone whose role can add branches) adds branches and makes them live.
+- **Branch staff** see only their own branch.
+
+## Adding a branch
+1. Press **Onboard Branch**. The window **Onboard a branch** opens.
+2. **Identity & Classification**: name, type, opening date, tier, and IFSC or MICR if the branch has them.
+3. **Geographic Location**: phone, address and place.
+4. **Branch Manager**: the person who will run the branch. They get an email or SMS to set their password.
+5. **Operations & Limits**, then **Subscription**: pick the branch's plan and how often it pays.
+6. **Review**, then **Finalize Branch**.
+
+When you press **Next**, the window checks your answers straight away. If something is already used, it says so in red under that box and stays on the step:
+- a branch name your bank already has (in any spelling of capitals or spaces);
+- an IFSC that does not start with your bank's IFSC prefix, or is already given to another branch;
+- a MICR code already given to another branch;
+- a manager email that someone already uses.
+
+Change the answer and the red text goes away. Nothing is created until **Finalize Branch** succeeds.
+
+## Making it live
+A new branch shows **Not yet deployed** until its checklist passes. Open the branch and look at the checklist: your bank's products, its number series, a manager, and the plan deposit. When every item is ticked, press **Activate Branch** (press **Check Readiness** to look again). If the branch has a manager and nothing is owed, it goes live by itself when you finish adding it.
+
+## Suspending a branch
+Turn the switch off in the list, or press **Suspend Branch** on its page, and give a reason. New customer, account and loan work stops there; nothing is deleted. Turn it on again to resume. Every change is kept in the branch's history.
+
+## Head office view
+Open a branch to see its **Transactions**, **Ledger** and **Investments** tabs, view only. Each tab shows only if your role can view that area.
+
+## Privacy
+The platform team sees only your branch names, places and whether they are live. Your customers, accounts and money stay private unless you approve a support access request.
+
+## Example
+Kittur Souharda wants a new branch in Mudalgi. The admin presses **Onboard Branch** and types "Kittur Fort Branch" by mistake. The window says the bank already has a branch with that name (BR003), so she changes it to "Kittur Mudalgi Branch". She enters manager Ravi's email. On **Finalize Branch** the branch gets code BR005 and its own number series. The plan deposit is paid, she presses **Activate Branch**, and the card **Deployed** goes up by one.`,
+    bodyI18n: {
+      kn: `## ಇದು ಏನು
+ಮೆನುವಿನ **ಶಾಖೆಗಳು** ನಿಮ್ಮ ಬ್ಯಾಂಕಿನ ಎಲ್ಲಾ ಶಾಖೆಗಳನ್ನು ತೋರಿಸುತ್ತದೆ. ಮೇಲಿನ ಕಾರ್ಡ್‌ಗಳು **ಎಲ್ಲಾ ಶಾಖೆಗಳು**, **ನಿಯೋಜಿಸಲಾಗಿದೆ**, **ಅಮಾನತುಗೊಳಿಸಲಾಗಿದೆ** ಮತ್ತು **ಇನ್ನೂ ನಿಯೋಜಿಸಲಾಗಿಲ್ಲ** ಎಣಿಕೆ ತೋರಿಸುತ್ತವೆ. ಕಾರ್ಡ್ ಒತ್ತಿದರೆ ಆ ಶಾಖೆಗಳು ಮಾತ್ರ ಕಾಣುತ್ತವೆ. **ಸ್ಥಿತಿ** ಫಿಲ್ಟರ್ ಕೂಡ ಅದನ್ನೇ ಮಾಡುತ್ತದೆ; ಹುಡುಕಾಟ ಪೆಟ್ಟಿಗೆ ಹೆಸರು, ಕೋಡ್, IFSC ಅಥವಾ ಊರಿನಿಂದ ಶಾಖೆಯನ್ನು ಹುಡುಕುತ್ತದೆ.
+
+## ಯಾರು ಮಾಡುತ್ತಾರೆ
+- **ಮುಖ್ಯ ಕಚೇರಿ** (ಬ್ಯಾಂಕ್ ನಿರ್ವಾಹಕರು, ಅಥವಾ ಶಾಖೆ ಸೇರಿಸುವ ಅನುಮತಿ ಇರುವ ಪಾತ್ರದವರು) ಶಾಖೆಗಳನ್ನು ಸೇರಿಸಿ ಸಕ್ರಿಯಗೊಳಿಸುತ್ತಾರೆ.
+- **ಶಾಖಾ ಸಿಬ್ಬಂದಿ** ತಮ್ಮ ಶಾಖೆಯನ್ನು ಮಾತ್ರ ನೋಡುತ್ತಾರೆ.
+
+## ಶಾಖೆ ಸೇರಿಸುವುದು
+1. **ಶಾಖೆ ಸೇರಿಸಿ** ಒತ್ತಿರಿ. **ಶಾಖೆ ಸೇರಿಸಿ** ಕಿಟಕಿ ತೆರೆಯುತ್ತದೆ.
+2. **ಗುರುತು ಮತ್ತು ವರ್ಗೀಕರಣ**: ಹೆಸರು, ಪ್ರಕಾರ, ಆರಂಭದ ದಿನಾಂಕ, ಶ್ರೇಣಿ, ಮತ್ತು ಇದ್ದರೆ IFSC ಅಥವಾ MICR.
+3. **ಭೌಗೋಳಿಕ ಸ್ಥಳ**: ಫೋನ್, ವಿಳಾಸ ಮತ್ತು ಸ್ಥಳ.
+4. **ಶಾಖಾ ವ್ಯವಸ್ಥಾಪಕ**: ಶಾಖೆಯನ್ನು ನಡೆಸುವವರು. ಪಾಸ್‌ವರ್ಡ್ ಹೊಂದಿಸಲು ಅವರಿಗೆ ಇಮೇಲ್ ಅಥವಾ SMS ಬರುತ್ತದೆ.
+5. **ಕಾರ್ಯಾಚರಣೆಗಳು ಮತ್ತು ಮಿತಿಗಳು**, ನಂತರ **ಚಂದಾದಾರಿಕೆ**: ಶಾಖೆಯ ಯೋಜನೆ ಮತ್ತು ಎಷ್ಟು ಬಾರಿ ಪಾವತಿಸುವುದು ಆರಿಸಿ.
+6. **ಪರಿಶೀಲನೆ**, ನಂತರ **ಶಾಖೆಯನ್ನು ಅಂತಿಮಗೊಳಿಸಿ**.
+
+**ಮುಂದೆ** ಒತ್ತಿದಾಗ ಕಿಟಕಿ ತಕ್ಷಣ ಉತ್ತರಗಳನ್ನು ಪರಿಶೀಲಿಸುತ್ತದೆ. ಏನಾದರೂ ಈಗಾಗಲೇ ಬಳಕೆಯಲ್ಲಿದ್ದರೆ ಆ ಪೆಟ್ಟಿಗೆಯ ಕೆಳಗೆ ಕೆಂಪು ಅಕ್ಷರದಲ್ಲಿ ಹೇಳಿ ಅದೇ ಹಂತದಲ್ಲಿ ಉಳಿಯುತ್ತದೆ:
+- ನಿಮ್ಮ ಬ್ಯಾಂಕಿನಲ್ಲಿ ಈಗಾಗಲೇ ಇರುವ ಶಾಖೆಯ ಹೆಸರು (ದೊಡ್ಡ ಅಕ್ಷರ ಅಥವಾ ಜಾಗ ಬೇರೆ ಇದ್ದರೂ);
+- ನಿಮ್ಮ ಬ್ಯಾಂಕಿನ IFSC ಪೂರ್ವಪ್ರತ್ಯಯದಿಂದ ಆರಂಭವಾಗದ, ಅಥವಾ ಇನ್ನೊಂದು ಶಾಖೆಗೆ ನೀಡಿರುವ IFSC;
+- ಇನ್ನೊಂದು ಶಾಖೆಗೆ ನೀಡಿರುವ MICR ಕೋಡ್;
+- ಈಗಾಗಲೇ ಯಾರೋ ಬಳಸುತ್ತಿರುವ ವ್ಯವಸ್ಥಾಪಕರ ಇಮೇಲ್.
+
+ಉತ್ತರ ಬದಲಿಸಿದರೆ ಕೆಂಪು ಅಕ್ಷರ ಹೋಗುತ್ತದೆ. **ಶಾಖೆಯನ್ನು ಅಂತಿಮಗೊಳಿಸಿ** ಯಶಸ್ವಿಯಾಗುವವರೆಗೆ ಏನೂ ರಚನೆಯಾಗುವುದಿಲ್ಲ.
+
+## ಸಕ್ರಿಯಗೊಳಿಸುವುದು
+ಹೊಸ ಶಾಖೆಯ ಪಟ್ಟಿ ಪೂರ್ಣಗೊಳ್ಳುವವರೆಗೆ ಅದು **ಇನ್ನೂ ನಿಯೋಜಿಸಲಾಗಿಲ್ಲ** ಎಂದು ತೋರಿಸುತ್ತದೆ. ಶಾಖೆ ತೆರೆದು ಪಟ್ಟಿ ನೋಡಿ: ನಿಮ್ಮ ಬ್ಯಾಂಕಿನ ಉತ್ಪನ್ನಗಳು, ಸಂಖ್ಯೆ ಸರಣಿಗಳು, ವ್ಯವಸ್ಥಾಪಕರು ಮತ್ತು ಯೋಜನೆಯ ಠೇವಣಿ. ಎಲ್ಲವೂ ಟಿಕ್ ಆದಾಗ **ಶಾಖೆಯನ್ನು ಸಕ್ರಿಯಗೊಳಿಸಿ** ಒತ್ತಿರಿ (ಮತ್ತೆ ನೋಡಲು **ಸಿದ್ಧತೆ ಪರಿಶೀಲಿಸಿ** ಒತ್ತಿರಿ). ವ್ಯವಸ್ಥಾಪಕರು ಇದ್ದು ಯಾವುದೇ ಬಾಕಿ ಇಲ್ಲದಿದ್ದರೆ, ಸೇರಿಸಿದ ತಕ್ಷಣ ಶಾಖೆ ತಾನಾಗಿಯೇ ಸಕ್ರಿಯವಾಗುತ್ತದೆ.
+
+## ಶಾಖೆ ಅಮಾನತುಗೊಳಿಸುವುದು
+ಪಟ್ಟಿಯಲ್ಲಿ ಸ್ವಿಚ್ ಆಫ್ ಮಾಡಿ, ಅಥವಾ ಶಾಖೆಯ ಪುಟದಲ್ಲಿ **ಶಾಖೆಯನ್ನು ಅಮಾನತುಗೊಳಿಸಿ** ಒತ್ತಿ ಕಾರಣ ನೀಡಿ. ಅಲ್ಲಿ ಹೊಸ ಗ್ರಾಹಕ, ಖಾತೆ ಮತ್ತು ಸಾಲದ ಕೆಲಸ ನಿಲ್ಲುತ್ತದೆ; ಏನೂ ಅಳಿಸುವುದಿಲ್ಲ. ಮತ್ತೆ ಆರಂಭಿಸಲು ಸ್ವಿಚ್ ಆನ್ ಮಾಡಿ. ಪ್ರತಿ ಬದಲಾವಣೆ ಶಾಖೆಯ ಇತಿಹಾಸದಲ್ಲಿ ಉಳಿಯುತ್ತದೆ.
+
+## ಮುಖ್ಯ ಕಚೇರಿ ನೋಟ
+ಶಾಖೆ ತೆರೆದು ಅದರ **ವಹಿವಾಟುಗಳು**, **ಲೆಡ್ಜರ್** ಮತ್ತು **ಹೂಡಿಕೆಗಳು** ಟ್ಯಾಬ್‌ಗಳನ್ನು ನೋಡಲು ಮಾತ್ರ ನೋಡಿ. ನಿಮ್ಮ ಪಾತ್ರಕ್ಕೆ ಆ ಭಾಗ ನೋಡುವ ಅನುಮತಿ ಇದ್ದರೆ ಮಾತ್ರ ಟ್ಯಾಬ್ ಕಾಣುತ್ತದೆ.
+
+## ಗೌಪ್ಯತೆ
+ಪ್ಲಾಟ್‌ಫಾರ್ಮ್ ತಂಡಕ್ಕೆ ನಿಮ್ಮ ಶಾಖೆಗಳ ಹೆಸರು, ಸ್ಥಳ ಮತ್ತು ಅವು ಚಾಲನೆಯಲ್ಲಿವೆಯೇ ಎಂಬುದು ಮಾತ್ರ ಕಾಣುತ್ತದೆ. ನೀವು ಬೆಂಬಲ ಪ್ರವೇಶ ವಿನಂತಿಯನ್ನು ಒಪ್ಪದ ಹೊರತು ನಿಮ್ಮ ಗ್ರಾಹಕರು, ಖಾತೆಗಳು ಮತ್ತು ಹಣ ಖಾಸಗಿಯಾಗಿರುತ್ತವೆ.
+
+## ಉದಾಹರಣೆ
+ಕಿತ್ತೂರು ಸೌಹಾರ್ದಕ್ಕೆ ಮೂಡಲಗಿಯಲ್ಲಿ ಹೊಸ ಶಾಖೆ ಬೇಕು. ನಿರ್ವಾಹಕರು **ಶಾಖೆ ಸೇರಿಸಿ** ಒತ್ತಿ ತಪ್ಪಾಗಿ "Kittur Fort Branch" ಎಂದು ಬರೆಯುತ್ತಾರೆ. ಆ ಹೆಸರಿನ ಶಾಖೆ (BR003) ಈಗಾಗಲೇ ಇದೆ ಎಂದು ಕಿಟಕಿ ಹೇಳುತ್ತದೆ, ಆದ್ದರಿಂದ ಅವರು "Kittur Mudalgi Branch" ಎಂದು ಬದಲಿಸುತ್ತಾರೆ. ವ್ಯವಸ್ಥಾಪಕ ರವಿಯವರ ಇಮೇಲ್ ಬರೆಯುತ್ತಾರೆ. **ಶಾಖೆಯನ್ನು ಅಂತಿಮಗೊಳಿಸಿ** ಒತ್ತಿದಾಗ ಶಾಖೆಗೆ BR005 ಕೋಡ್ ಮತ್ತು ಸ್ವಂತ ಸಂಖ್ಯೆ ಸರಣಿಗಳು ಸಿಗುತ್ತವೆ. ಯೋಜನೆಯ ಠೇವಣಿ ಪಾವತಿಯಾದ ಮೇಲೆ **ಶಾಖೆಯನ್ನು ಸಕ್ರಿಯಗೊಳಿಸಿ** ಒತ್ತುತ್ತಾರೆ, ಮತ್ತು **ನಿಯೋಜಿಸಲಾಗಿದೆ** ಕಾರ್ಡ್ ಒಂದು ಹೆಚ್ಚುತ್ತದೆ.`,
+      hi: `## यह क्या है
+मेनू में **शाखाएं** आपके बैंक की सभी शाखाएँ दिखाता है। ऊपर के कार्ड **सभी शाखाएँ**, **चालू**, **निलंबित** और **अभी चालू नहीं** गिनते हैं। कार्ड दबाएँ तो केवल वे शाखाएँ दिखती हैं। **स्थिति** फ़िल्टर भी यही करता है, और खोज बॉक्स नाम, कोड, IFSC या कस्बे से शाखा ढूँढता है।
+
+## कौन करता है
+- **मुख्य कार्यालय** (बैंक एडमिन, या जिसकी भूमिका शाखा जोड़ सकती है) शाखाएँ जोड़ता और चालू करता है।
+- **शाखा कर्मचारी** केवल अपनी शाखा देखते हैं।
+
+## शाखा जोड़ना
+1. **शाखा जोड़ें** दबाएँ। **शाखा जोड़ें** विंडो खुलती है।
+2. **पहचान और वर्गीकरण**: नाम, प्रकार, खुलने की तारीख, श्रेणी, और हो तो IFSC या MICR।
+3. **भौगोलिक स्थान**: फ़ोन, पता और जगह।
+4. **शाखा प्रबंधक**: जो शाखा चलाएँगे। उन्हें पासवर्ड बनाने के लिए ईमेल या SMS मिलता है।
+5. **संचालन और सीमाएँ**, फिर **सदस्यता**: शाखा का प्लान और भुगतान कितनी बार हो, चुनें।
+6. **समीक्षा**, फिर **शाखा पूरी करें**।
+
+**आगे** दबाते ही विंडो आपके जवाब जाँचती है। कुछ पहले से उपयोग में हो तो उस बॉक्स के नीचे लाल अक्षरों में बताती है और उसी चरण पर रहती है:
+- ऐसा शाखा नाम जो आपके बैंक में पहले से है (बड़े-छोटे अक्षर या खाली जगह अलग हो तब भी);
+- ऐसा IFSC जो आपके बैंक के IFSC उपसर्ग से शुरू नहीं होता, या किसी दूसरी शाखा को दिया गया है;
+- किसी दूसरी शाखा को दिया गया MICR कोड;
+- प्रबंधक का ऐसा ईमेल जो कोई पहले से उपयोग करता है।
+
+जवाब बदलें तो लाल अक्षर हट जाते हैं। **शाखा पूरी करें** सफल होने तक कुछ नहीं बनता।
+
+## चालू करना
+नई शाखा की सूची पूरी होने तक वह **अभी चालू नहीं** दिखती है। शाखा खोलकर सूची देखें: आपके बैंक के उत्पाद, संख्या श्रृंखलाएँ, प्रबंधक और प्लान की जमा राशि। सब पर सही का निशान हो जाए तो **शाखा सक्रिय करें** दबाएँ (फिर से देखने के लिए **तैयारी जाँचें** दबाएँ)। प्रबंधक हो और कुछ बकाया न हो, तो जोड़ते ही शाखा अपने आप चालू हो जाती है।
+
+## शाखा निलंबित करना
+सूची में स्विच बंद करें, या शाखा के पेज पर **शाखा निलंबित करें** दबाकर कारण दें। वहाँ नए ग्राहक, खाते और ऋण का काम रुक जाता है; कुछ हटता नहीं। फिर शुरू करने के लिए स्विच चालू करें। हर बदलाव शाखा के इतिहास में रहता है।
+
+## मुख्य कार्यालय का दृश्य
+शाखा खोलकर उसके **लेनदेन**, **लेजर** और **निवेश** टैब केवल देखें। हर टैब तभी दिखता है जब आपकी भूमिका वह हिस्सा देख सकती है।
+
+## गोपनीयता
+प्लेटफ़ॉर्म टीम को केवल आपकी शाखाओं के नाम, जगह और वे चालू हैं या नहीं, दिखता है। जब तक आप सहायता पहुँच अनुरोध स्वीकार न करें, आपके ग्राहक, खाते और पैसे निजी रहते हैं।
+
+## उदाहरण
+कित्तूर सौहार्द को मूडलगी में नई शाखा चाहिए। एडमिन **शाखा जोड़ें** दबाकर गलती से "Kittur Fort Branch" लिखती हैं। विंडो बताती है कि इस नाम की शाखा (BR003) पहले से है, तो वे इसे "Kittur Mudalgi Branch" कर देती हैं। वे प्रबंधक रवि का ईमेल लिखती हैं। **शाखा पूरी करें** पर शाखा को कोड BR005 और अपनी संख्या श्रृंखलाएँ मिलती हैं। प्लान की जमा राशि चुकाने के बाद वे **शाखा सक्रिय करें** दबाती हैं, और **चालू** कार्ड एक बढ़ जाता है।`,
+    },
   },
   {
     slug: 'bank-products', category: 'ADMIN', audience: 'BANK', sortOrder: 40, tags: 'products savings fd rd loan rate penalty copy',

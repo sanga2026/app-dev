@@ -117,3 +117,16 @@ export class OnboardBankDto extends CreateBankDto {
   @Type(() => OnboardBankAdminDto)
   adminUser: OnboardBankAdminDto;
 }
+
+/** Answers the onboarding window checks for duplicates, step by step. All optional. */
+export class OnboardCheckDto {
+  @IsOptional() @IsString() @MaxLength(255) name?: string;
+  @IsOptional() @IsString() @MaxLength(25) registrationNumber?: string;
+  @IsOptional() @IsString() @MaxLength(20) taxIdentifier?: string;
+  @IsOptional() @IsString() @MaxLength(11) ifscPrefix?: string;
+  @IsOptional() @IsString() @MaxLength(50) rbiLicenseNumber?: string;
+  @IsOptional() @IsString() @MaxLength(11) swiftCode?: string;
+  @IsOptional() @IsString() @MaxLength(10) panNumber?: string;
+  @IsOptional() @IsString() @MaxLength(100) hqEmail?: string;
+  @IsOptional() @IsString() @MaxLength(100) adminEmail?: string;
+}

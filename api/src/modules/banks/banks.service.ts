@@ -98,6 +98,70 @@ export class BanksService {
    */
   // src/modules/banks/banks.service.ts
 
+  /**
+   * Checks the onboarding answers against banks and users that already
+   * exist, so the window can stop on the step that has the problem instead
+   * of failing at the final Submit. Only fields that were filled are checked.
+   * Returns every conflict found: [{ field, code, message }].
+   */
+  async onboardCheck(input: {
+    name?: string; registrationNumber?: string; taxIdentifier?: string; ifscPrefix?: string; rbiLicenseNumber?: string;
+    swiftCode?: string; panNumber?: string; hqEmail?: string; adminEmail?: string;
+  }) {
+    const conflicts: { field: string; code: string; message: string; params?: Record<string, unknown> }[] = [];
+    const clean = (v?: string) => (typeof v === 'string' && v.trim() ? v.trim() : null);
+    const bankHas = async (column: string, value: string, upper = true) => {
+      const v = upper ? value.toUpperCase() : value.toLowerCase();
+      const fn = upper ? 'UPPER' : 'LOWER';
+      const row = await this.bankRepo.createQueryBuilder('b').select(['b.id', 'b.name'])
+        .where(`${fn}(TRIM(b.${column})) = :v`, { v }).getOne();
+      return row;
+    };
+    const name = clean(input.name);
+    if (name) {
+      const hit = await this.bankRepo.createQueryBuilder('b').select(['b.id', 'b.name'])
+        .where('LOWER(TRIM(b.name)) = :v', { v: name.toLowerCase() }).getOne();
+      if (hit) conflicts.push({ field: 'name', code: 'BANKS.DUPLICATE_NAME', params: { name: hit.name },
+        message: `A bank named '${hit.name}' is already on the platform.` });
+    }
+    const unique: [keyof typeof input, string, string, string][] = [
+      ['registrationNumber', 'registrationNumber', 'BANKS.DUPLICATE_CIN', 'This registration number (CIN) is already linked to another bank.'],
+      ['taxIdentifier', 'taxIdentifier', 'BANKS.DUPLICATE_TAX_ID', 'This Tax ID (GSTIN) is already linked to another bank.'],
+      ['ifscPrefix', 'ifscPrefix', 'BANKS.DUPLICATE_IFSC_PREFIX', 'This IFSC prefix is already used by another bank.'],
+      ['rbiLicenseNumber', 'rbiLicenseNumber', 'BANKS.DUPLICATE_RBI_LICENSE', 'This RBI licence number is already linked to another bank.'],
+      ['swiftCode', 'swiftCode', 'BANKS.DUPLICATE_SWIFT_CODE', 'This SWIFT code is already used by another bank.'],
+      ['panNumber', 'panNumber', 'BANKS.DUPLICATE_PAN', 'This PAN is already linked to another bank.'],
+    ];
+    for (const [field, column, code, message] of unique) {
+      const v = clean(input[field]);
+      if (v && (await bankHas(column, v))) conflicts.push({ field, code, message, params: { value: v.toUpperCase() } });
+    }
+    // A shared head-office email is allowed (groups and test set-ups use one), so it only warns.
+    const warnings: typeof conflicts = [];
+    const hq = clean(input.hqEmail);
+    if (hq && (await bankHas('hqEmail', hq, false)))
+      warnings.push({ field: 'hqEmail', code: 'BANKS.SHARED_HQ_EMAIL', message: 'Another bank already uses this head-office email. You can go on if that is intended.' });
+    const admin = clean(input.adminEmail);
+    if (admin) {
+      const taken = await this.userRepo.createQueryBuilder('u').select(['u.id'])
+        .where('LOWER(u.email) = :e', { e: admin.toLowerCase() }).withDeleted().getOne();
+      if (taken) conflicts.push({ field: 'adminEmail', code: 'USERS.EMAIL_EXISTS', message: 'A user with this email already exists.' });
+    }
+    return { success: true, data: { ok: conflicts.length === 0, conflicts, warnings } };
+  }
+
+  /** Counts for the Banks page's summary cards (whole platform, not the page). */
+  async listCounts() {
+    const [row] = await this.bankRepo.query(`
+      SELECT COUNT(*)::int AS "all",
+             COUNT(*) FILTER (WHERE "isActive")::int AS active,
+             COUNT(*) FILTER (WHERE NOT "isActive")::int AS suspended,
+             COUNT(*) FILTER (WHERE "deploymentStatus" = 'DRAFT')::int AS draft,
+             COUNT(*) FILTER (WHERE "hostingModel" = 'ON_PREMISE')::int AS "onPremise"
+        FROM banks WHERE deleted_at IS NULL`);
+    return { success: true, data: row };
+  }
+
   async onboardTenant(dto: OnboardBankDto, requester: UserEntity) {
     // 🛡️ SUGGESTED-VALUES GUARD — see update() above.
     await this.referenceValues.assertValid(
@@ -105,6 +169,17 @@ export class BanksService {
       (dto as { bankCategory?: string }).bankCategory,
       { field: 'bankCategory' },
     );
+
+    // Same checks the window runs step by step; refuse before creating anything.
+    const pre = (await this.onboardCheck({
+      name: dto.name, registrationNumber: dto.registrationNumber, taxIdentifier: dto.taxIdentifier, ifscPrefix: dto.ifscPrefix,
+      rbiLicenseNumber: dto.rbiLicenseNumber, swiftCode: dto.swiftCode, panNumber: dto.panNumber,
+      hqEmail: (dto as { hqEmail?: string }).hqEmail, adminEmail: dto.adminUser?.email,
+    })).data;
+    if (!pre.ok) {
+      const c = pre.conflicts[0];
+      throw new CodedConflictException(c.code, c.message, { ...(c.params ?? {}), field: c.field });
+    }
 
     try {
       // 1. Normalize Inputs — IFSC Prefix and Tax ID (GSTIN) are both
@@ -449,10 +524,23 @@ export class BanksService {
 
       const [banks, total] = await query.getManyAndCount();
 
+      // Branches per bank for this page only (one grouped query).
+      const ids = banks.map((b) => b.id);
+      const counts: { bankId: string; branches: number; active: number }[] = ids.length
+        ? await this.bankRepo.query(
+            `SELECT "bankId", COUNT(*)::int AS branches, COUNT(*) FILTER (WHERE "isActive")::int AS active
+               FROM branches WHERE deleted_at IS NULL AND "bankId" = ANY($1) GROUP BY "bankId"`, [ids])
+        : [];
+      const byBank = new Map(counts.map((c) => [c.bankId, c]));
+      const data = banks.map((b) => Object.assign(b, {
+        branchCount: byBank.get(b.id)?.branches ?? 0,
+        activeBranchCount: byBank.get(b.id)?.active ?? 0,
+      }));
+
       return {
         success: true,
         total,
-        data: banks,
+        data,
       };
     } catch (error) {
       this.logger.error(`[BANK_FIND_ALL_ERROR]: ${getErrorMessage(error)}`);
@@ -1001,7 +1089,7 @@ export class BanksService {
 
     return {
       success: true,
-      ...codedMessage('BANKS.DEPLOYED', `'${saved.name}' has been deployed. Tenants can now start banking activities.`, { name: saved.name }),
+      ...codedMessage('BANKS.DEPLOYED', `'${saved.name}' has been deployed. Its branches can now start banking work.`, { name: saved.name }),
       data: {
         deploymentStatus: BankDeploymentStatus.ACTIVE,
         ready: true,

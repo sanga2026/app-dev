@@ -24,6 +24,8 @@ import { txnChannelLabel } from '../../shared/constants/transaction-channel-opti
 import { RecordCountComponent } from '../../shared/components/ui/record-count/record-count.component';
 import { ReportDownloadMenuComponent } from '../../shared/components/ui/report-download-menu/report-download-menu.component';
 import { SearchSelectComponent, SearchSelectOption } from '../../shared/components/ui/search-select/search-select.component';
+import { AccountCountCardsComponent, AccountCardFilter, AccountCounts } from '../../shared/components/accounts/account-count-cards/account-count-cards.component';
+import { TransactionSummaryCardsComponent, TxnCardFilter, TxnSummary } from '../../shared/components/accounts/transaction-summary-cards/transaction-summary-cards.component';
 
 type Tab = 'ACCOUNTS' | 'TRANSACTIONS';
 
@@ -37,7 +39,7 @@ type Tab = 'ACCOUNTS' | 'TRANSACTIONS';
 @Component({
   selector: 'app-global-accounting',
   standalone: true,
-  imports: [CommonModule, FormsModule, TranslateModule, TooltipModule, RouterModule, InfiniteScrollDirective, LoadingSkeletonComponent, BankFilterComponent, BranchFilterComponent, DateRangeFilterComponent, RecordCountComponent, ReportDownloadMenuComponent, SearchSelectComponent],
+  imports: [CommonModule, FormsModule, TranslateModule, TooltipModule, RouterModule, InfiniteScrollDirective, LoadingSkeletonComponent, BankFilterComponent, BranchFilterComponent, DateRangeFilterComponent, RecordCountComponent, ReportDownloadMenuComponent, SearchSelectComponent, AccountCountCardsComponent, TransactionSummaryCardsComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './global-accounting.component.html',
   // Fills the height <main>'s wrapper gives it, so the TABLE keeps the only
@@ -110,6 +112,18 @@ export class GlobalAccountingComponent implements OnInit, OnDestroy {
   accountStatus = '';
   readonly accountStatuses = ['ACTIVE', 'DORMANT', 'INOPERATIVE', 'FROZEN', 'BLOCKED', 'CLOSED', 'NPA', 'UNDER_LITIGATION'];
   txnType = '';
+  /** Card filters: accounts DORMANT/RESTRICTED/MATURING, transactions CLEAN/REVERSED. */
+  accountFlag = '';
+  txnFlag = '';
+  accountCounts: AccountCounts | null = null;
+  txnSummary: TxnSummary | null = null;
+  private profileBranchId: string | null = null;
+  get accountCardState(): AccountCardFilter & { search?: string } {
+    return { status: this.accountStatus, flag: this.accountFlag, search: this.state.searchQuery };
+  }
+  get txnCardState(): TxnCardFilter & { search?: string } {
+    return { type: this.txnType, flag: this.txnFlag };
+  }
   readonly txnTypeFilters = ['', 'CREDIT', 'DEBIT'];
 
   get txnTypeSelectOptions(): SearchSelectOption[] {
@@ -146,6 +160,7 @@ export class GlobalAccountingComponent implements OnInit, OnDestroy {
     const profile = this.authService.getUserProfile();
     this.isPlatformViewer = !profile?.bankId;
     this.myBankId = profile?.bankId ?? null;
+    this.profileBranchId = profile?.branchId ?? null;
 
     // Restore filters from the URL — survives a detail-page-and-back trip
     // (BackButtonComponent's Location.back() lands on this exact URL) and a
@@ -160,6 +175,8 @@ export class GlobalAccountingComponent implements OnInit, OnDestroy {
     if (qp['accountType']) { this.accountType = qp['accountType']; this.tab = 'ACCOUNTS'; }
     if (qp['accountStatus']) { this.accountStatus = qp['accountStatus']; this.tab = 'ACCOUNTS'; }
     if (qp['txnType']) { this.txnType = qp['txnType']; this.tab = 'TRANSACTIONS'; }
+    if (qp['accountFlag']) { this.accountFlag = qp['accountFlag']; this.tab = 'ACCOUNTS'; }
+    if (qp['txnFlag']) { this.txnFlag = qp['txnFlag']; this.tab = 'TRANSACTIONS'; }
     // Arriving from a dashboard chart click always means "show me
     // transactions" regardless of which tab was last open.
     if (qp['dateFrom'] || qp['dateTo']) this.tab = 'TRANSACTIONS';
@@ -178,17 +195,19 @@ export class GlobalAccountingComponent implements OnInit, OnDestroy {
       this.state.searchQuery = q;
       this.persistFilters();
       this.fetch(false);
+      this.fetchCards();
     });
 
     this.loadAccountTypeOptions();
     this.fetch(false);
+    this.fetchCards();
 
     this.realtimeService.onResource(['accounts', 'transactions'])
       .pipe(debounceTime(500), takeUntil(this.destroy$))
       .subscribe((event) => {
         if ((event.resource === 'accounts' && this.tab !== 'ACCOUNTS') || (event.resource === 'transactions' && this.tab !== 'TRANSACTIONS')) return;
         const bankId = this.isPlatformViewer ? this.selectedBankId : this.myBankId;
-        if (!bankId || !event.bankId || event.bankId === bankId) this.fetch(false);
+        if (!bankId || !event.bankId || event.bankId === bankId) { this.fetch(false); this.fetchCards(); }
       });
   }
   ngOnDestroy() { this.destroy$.next(); this.destroy$.complete(); }
@@ -225,6 +244,8 @@ export class GlobalAccountingComponent implements OnInit, OnDestroy {
       accountType: this.accountType,
       accountStatus: this.accountStatus,
       txnType: this.txnType,
+      accountFlag: this.accountFlag,
+      txnFlag: this.txnFlag,
     });
   }
 
@@ -233,24 +254,70 @@ export class GlobalAccountingComponent implements OnInit, OnDestroy {
     this.dateTo = range.dateTo;
     this.persistFilters();
     this.fetch(false);
+    this.fetchCards();
   }
 
   onAccountTypeChange(v: string) {
     this.accountType = v;
     this.persistFilters();
     this.fetch(false);
+    this.fetchCards();
   }
 
   onAccountStatusChange(v: string) {
     this.accountStatus = v;
+    this.accountFlag = '';
     this.persistFilters();
     this.fetch(false);
   }
 
   setTxnTypeFilter(t: string) {
     this.txnType = t;
+    this.txnFlag = '';
     this.persistFilters();
     this.fetch(false);
+  }
+
+  applyAccountCard(f: AccountCardFilter) {
+    this.accountStatus = f.status; this.accountFlag = f.flag; this.state.searchQuery = '';
+    this.persistFilters(); this.fetch(false);
+  }
+
+  applyTxnCard(f: TxnCardFilter) {
+    this.txnType = f.type; this.txnFlag = f.flag;
+    this.persistFilters(); this.fetch(false);
+  }
+
+  /**
+   * Cards for the open tab. A branch view (or a branch's tab at head
+   * office) uses that branch's routes; head office uses the bank-wide ones.
+   * The platform sees cards only once a bank is picked under a support grant.
+   */
+  fetchCards() {
+    let base: string;
+    let params = new HttpParams();
+    if (this.isBranchScoped) {
+      const branchId = this.selectedBranchId || this.profileBranchId;
+      if (!this.myBankId || !branchId) return;
+      base = `/banks/${this.myBankId}/branches/${branchId}`;
+    } else {
+      const bankId = this.isPlatformViewer ? this.selectedBankId : this.myBankId;
+      if (!bankId) { this.accountCounts = null; this.txnSummary = null; return; }
+      base = '';
+      if (this.isPlatformViewer) params = params.set('bankId', bankId);
+      if (this.selectedBranchId) params = params.set('branchId', this.selectedBranchId);
+    }
+    if (this.tab === 'ACCOUNTS') {
+      if (this.accountType) params = params.set('accountType', this.accountType);
+      this.http.get<any>(`${base}/accounts/counts`, { params }).pipe(takeUntil(this.destroy$))
+        .subscribe({ next: (r) => { this.accountCounts = r.data ?? null; this.cdr.detectChanges(); }, error: () => {} });
+    } else {
+      if (this.state.searchQuery) params = params.set('search', this.state.searchQuery);
+      if (this.dateFrom) params = params.set('dateFrom', this.dateFrom + 'T00:00:00');
+      if (this.dateTo)   params = params.set('dateTo', toExclusiveDateTo(this.dateTo));
+      this.http.get<any>(`${base}/transactions/summary`, { params }).pipe(takeUntil(this.destroy$))
+        .subscribe({ next: (r) => { this.txnSummary = r.data ?? null; this.cdr.detectChanges(); }, error: () => {} });
+    }
   }
 
   setTab(t: Tab) {
@@ -258,6 +325,7 @@ export class GlobalAccountingComponent implements OnInit, OnDestroy {
     this.tab = t;
     this.persistFilters();
     this.fetch(false);
+    this.fetchCards();
   }
 
   onSearch(event: Event) { this.searchSubject.next((event.target as HTMLInputElement).value); }
@@ -268,12 +336,14 @@ export class GlobalAccountingComponent implements OnInit, OnDestroy {
     this.persistFilters();
     this.loadAccountTypeOptions();
     this.fetch(false);
+    this.fetchCards();
   }
-  onBranchFilterChange(branchId: string | null) { this.selectedBranchId = branchId; this.persistFilters(); this.fetch(false); }
+  onBranchFilterChange(branchId: string | null) { this.selectedBranchId = branchId; this.persistFilters(); this.fetch(false); this.fetchCards(); }
 
   hasActiveFilters(): boolean {
     return !!this.state.searchQuery || !!this.selectedBankId || !!this.selectedBranchId
-      || !!this.dateFrom || !!this.dateTo || !!this.accountType || !!this.accountStatus || !!this.txnType;
+      || !!this.dateFrom || !!this.dateTo || !!this.accountType || !!this.accountStatus || !!this.txnType
+      || !!this.accountFlag || !!this.txnFlag;
   }
 
   clearFilters() {
@@ -285,8 +355,11 @@ export class GlobalAccountingComponent implements OnInit, OnDestroy {
     this.accountType = '';
     this.accountStatus = '';
     this.txnType = '';
+    this.accountFlag = '';
+    this.txnFlag = '';
     this.persistFilters();
     this.fetch(false);
+    this.fetchCards();
   }
 
   fetch(isLoadMore: boolean) {
@@ -309,9 +382,11 @@ export class GlobalAccountingComponent implements OnInit, OnDestroy {
       if (this.dateFrom) params = params.set('dateFrom', this.dateFrom + 'T00:00:00');
       if (this.dateTo)   params = params.set('dateTo', toExclusiveDateTo(this.dateTo));
       if (this.txnType)  params = params.set('type', this.txnType);
+      if (this.txnFlag)  params = params.set('flag', this.txnFlag);
     } else {
       if (this.accountType)   params = params.set('accountType', this.accountType);
       if (this.accountStatus) params = params.set('status', this.accountStatus);
+      if (this.accountFlag)   params = params.set('flag', this.accountFlag);
     }
 
     const path = this.tab === 'ACCOUNTS' ? '/accounts' : '/transactions';
@@ -339,6 +414,7 @@ export class GlobalAccountingComponent implements OnInit, OnDestroy {
     if (this.dateFrom) params = params.set('dateFrom', this.dateFrom + 'T00:00:00');
     if (this.dateTo)   params = params.set('dateTo', toExclusiveDateTo(this.dateTo));
     if (this.txnType)  params = params.set('type', this.txnType);
+    if (this.txnFlag)  params = params.set('flag', this.txnFlag);
     return params;
   };
 

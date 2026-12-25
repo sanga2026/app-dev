@@ -255,7 +255,7 @@
                 <input type="text" formControlName="firstName" placeholder="Rajesh" autocomplete="off" maxlength="100"
                        [class.border-red-400]="isInvalid('managerUser.firstName')" />
                 <p *ngIf="isInvalid('managerUser.firstName')" class="text-xs text-red-500 mt-1 flex items-center gap-1">
-                  <i class="pi pi-exclamation-circle text-[10px]"></i>{{ errorMsg('managerUser.firstName', 'First Name') }}
+                  <i class="pi pi-exclamation-circle text-[10px]"></i>{{ errorMsg('managerUser.firstName', 'COMMON.FORM.FIRST_NAME') }}
                 </p>
               </div>
               <div class="form-group">
@@ -267,7 +267,7 @@
                 <input type="text" formControlName="lastName" placeholder="Sharma" autocomplete="off" maxlength="100"
                        [class.border-red-400]="isInvalid('managerUser.lastName')" />
                 <p *ngIf="isInvalid('managerUser.lastName')" class="text-xs text-red-500 mt-1 flex items-center gap-1">
-                  <i class="pi pi-exclamation-circle text-[10px]"></i>{{ errorMsg('managerUser.lastName', 'Last Name') }}
+                  <i class="pi pi-exclamation-circle text-[10px]"></i>{{ errorMsg('managerUser.lastName', 'COMMON.FORM.LAST_NAME') }}
                 </p>
               </div>
             </div>
@@ -280,7 +280,7 @@
                        [class.border-red-400]="isInvalid('managerUser.email')" />
               </div>
               <p *ngIf="isInvalid('managerUser.email')" class="text-xs text-red-500 mt-1 flex items-center gap-1">
-                <i class="pi pi-exclamation-circle text-[10px]"></i>{{ errorMsg('managerUser.email', 'Email') }}
+                <i class="pi pi-exclamation-circle text-[10px]"></i>{{ errorMsg('managerUser.email', 'COMMON.FORM.EMAIL') }}
               </p>
             </div>
 
@@ -292,7 +292,7 @@
                        [class.border-red-400]="isInvalid('managerUser.phoneNumber')" />
               </div>
               <p *ngIf="isInvalid('managerUser.phoneNumber')" class="text-xs text-red-500 mt-1 flex items-center gap-1">
-                <i class="pi pi-exclamation-circle text-[10px]"></i>{{ errorMsg('managerUser.phoneNumber', 'Phone Number') }}
+                <i class="pi pi-exclamation-circle text-[10px]"></i>{{ errorMsg('managerUser.phoneNumber', 'COMMON.FORM.PHONE') }}
               </p>
             </div>
 
@@ -302,7 +302,7 @@
                       placeholder="USER_ONBOARD_MODAL.LANGUAGE_PLACEHOLDER"
                       [class.border-red-400]="isInvalid('managerUser.language')"></app-search-select>
               <p *ngIf="isInvalid('managerUser.language')" class="text-xs text-red-500 mt-1 flex items-center gap-1">
-                <i class="pi pi-exclamation-circle text-[10px]"></i>{{ errorMsg('managerUser.language', 'Default Language') }}
+                <i class="pi pi-exclamation-circle text-[10px]"></i>{{ errorMsg('managerUser.language', 'USER_ONBOARD_MODAL.LANGUAGE_LABEL') }}
               </p>
             </div>
 
@@ -556,7 +556,7 @@
                [class.dark:bg-slate-600]="currentStep !== i"></div>
         </div>
 
-        <app-button *ngIf="!isLastStep" [label]="'COMMON.ACTIONS.NEXT' | translate" icon="pi-chevron-right" iconPos="right" variant="primary" (onClick)="nextStep()" data-testid="branch-modal-next"></app-button>
+        <app-button *ngIf="!isLastStep" [label]="'COMMON.ACTIONS.NEXT' | translate" icon="pi-chevron-right" iconPos="right" variant="primary" [loading]="checkingStep" [disabled]="checkingStep" (onClick)="nextStep()" data-testid="branch-modal-next"></app-button>
         <app-button *ngIf="isLastStep" [label]="(isSubmitting ? 'BANK_DETAIL.BRANCH_MODAL.FOOTER.PROVISIONING' : 'BANK_DETAIL.BRANCH_MODAL.FOOTER.FINALIZE') | translate"
                     icon="pi-check" variant="primary" [loading]="isSubmitting" [disabled]="isSubmitting || planBlocksSubmit" (onClick)="submitBranch()" data-testid="branch-modal-submit"></app-button>
       </div>

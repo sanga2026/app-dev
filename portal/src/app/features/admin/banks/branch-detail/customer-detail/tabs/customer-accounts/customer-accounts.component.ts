@@ -536,10 +536,45 @@ export class CustomerAccountsComponent implements OnInit, OnDestroy {
 
   onCustomerSearch(q: string) { this.customerSearch$.next(q); }
 
+  // -- Open Account checks ------------------------------------------------
+  // Asked as the customer and the product are picked, so a refusal shows
+  // under the right box instead of at Save. If the check can't be made
+  // (no internet, a server hiccup) nothing is shown and Save decides.
+  openBlocks: { field: string; message: string }[] = [];
+  openNotes: { field: string; message: string }[] = [];
+  checkingOpen = false;
+  private openCheckSeq = 0;
+
+  openBlocksFor(field: string) { return this.openBlocks.filter((b) => b.field === field); }
+  openNotesFor(field: string) { return this.openNotes.filter((b) => b.field === field); }
+
+  runOpenCheck() {
+    const customerId = this.activeCustomerId;
+    if (this.editing || !customerId || !this.bankId || !this.branchId) return;
+    const productId = this.form.get('productId')?.value || undefined;
+    const seq = ++this.openCheckSeq;
+    this.checkingOpen = true;
+    this.http.post<any>(`/banks/${this.bankId}/branches/${this.branchId}/accounts/open-check`,
+      productId ? { customerId, productId } : { customerId })
+      .pipe(takeUntil(this.destroy$), finalize(() => { if (seq === this.openCheckSeq) { this.checkingOpen = false; this.cdr.detectChanges(); } }))
+      .subscribe({
+        next: (r) => {
+          if (seq !== this.openCheckSeq) return;
+          this.openBlocks = r?.data?.conflicts ?? [];
+          this.openNotes = r?.data?.notes ?? [];
+        },
+        error: () => { if (seq === this.openCheckSeq) { this.openBlocks = []; this.openNotes = []; } },
+      });
+  }
+
+  private clearOpenChecks() { this.openCheckSeq++; this.openBlocks = []; this.openNotes = []; this.checkingOpen = false; }
+
   selectCustomer(c: any) {
     this.pickedCustomer = c;
     this.customerResults = [];
     this.customerQuery = '';
+    this.clearOpenChecks();
+    this.runOpenCheck();
     // Products are branch-scoped, not customer-scoped, so they are already
     // loaded - nothing to re-fetch when the customer changes.
     this.cdr.detectChanges();
@@ -547,6 +582,7 @@ export class CustomerAccountsComponent implements OnInit, OnDestroy {
 
   clearCustomer() {
     this.pickedCustomer = null;
+    this.clearOpenChecks();
     this.selectedProduct = null;
     this.maturityPreview = null;
     this.form.reset({ openedAt: new Date().toISOString().split('T')[0] });
@@ -1141,6 +1177,8 @@ export class CustomerAccountsComponent implements OnInit, OnDestroy {
   onProductSelect(productId: string | null) {
     const product = productId ? this.products().find((p: any) => p.id === productId) : null;
     this.selectedProduct = product ?? null;
+    // Product rules (duplicate, senior/NRI only, minimum) depend on the pick.
+    this.runOpenCheck();
     if (!product) return;
 
     // Auto-fill form with product values
@@ -1513,6 +1551,9 @@ export class CustomerAccountsComponent implements OnInit, OnDestroy {
     // Nominee names follow this branch's data entry setting.
     this.translit.useBranch(this.branchId);
     this.showFormDialog = true;
+    this.clearOpenChecks();
+    // On a customer's page the customer is known: check them straight away.
+    if (!this.standalone) this.runOpenCheck();
   }
 
   openEditDialog(acc: any) {

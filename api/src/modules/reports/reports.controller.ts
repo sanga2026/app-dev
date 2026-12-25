@@ -8,6 +8,7 @@ import {
   ParseUUIDPipe,
 } from '@nestjs/common';
 import type { Response } from 'express';
+import { DataSource } from 'typeorm';
 import { ApiTags, ApiBearerAuth, ApiOperation } from '@nestjs/swagger';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { PermissionsGuard } from '../access-control/guards/permissions.guard';
@@ -20,7 +21,7 @@ import {
   renderBalanceConfirmationPdf,
 } from './report-pdf.util';
 import { CsvColumn } from '../../common/utils/csv-export.util';
-import { periodLine, sendTablePdf, PdfColumn } from '../document-templates/table-pdf';
+import { periodLine, sendTablePdf, PdfColumn, pdfFileName, dateSpan, pdfNameCodes } from '../document-templates/table-pdf';
 
 /** Numbers right-aligned, the rest left. */
 const pdfCols = (cols: CsvColumn<any>[]): PdfColumn<any>[] =>
@@ -42,7 +43,12 @@ const pdfCols = (cols: CsvColumn<any>[]): PdfColumn<any>[] =>
 @UseGuards(JwtAuthGuard, PermissionsGuard)
 @Controller('reports')
 export class ReportsController {
-  constructor(private readonly svc: ReportsService) {}
+  constructor(private readonly svc: ReportsService, private readonly dataSource: DataSource) {}
+
+  /** Branch code for a report's file name, or "all-branches". */
+  private async scopeName(branchId?: string): Promise<string> {
+    return branchId ? ((await pdfNameCodes(this.dataSource, { branchId })).branch || 'branch') : 'all-branches';
+  }
 
   private interestSummaryColumns(): CsvColumn<any>[] {
     return [
@@ -128,7 +134,7 @@ export class ReportsController {
   ) {
     const scope = this.svc.resolveScope(user, bankId, branchId);
     const { data } = await this.svc.getInterestSummary(scope, dateFrom, dateTo);
-    await sendTablePdf(res, 'interest-summary.pdf', {
+    await sendTablePdf(res, pdfFileName('interest-summary', await this.scopeName(scope.branchId), dateSpan(dateFrom, dateTo)), {
       title: 'Interest paid summary',
       subtitle: periodLine(dateFrom, dateTo),
       columns: pdfCols(this.interestSummaryColumns()),
@@ -179,7 +185,7 @@ export class ReportsController {
       dateFrom,
       dateTo,
     );
-    await sendTablePdf(res, 'loan-interest-summary.pdf', {
+    await sendTablePdf(res, pdfFileName('loan-interest-summary', await this.scopeName(scope.branchId), dateSpan(dateFrom, dateTo)), {
       title: 'Loan interest register',
       subtitle: periodLine(dateFrom, dateTo),
       columns: pdfCols(this.loanInterestColumns()),
@@ -205,7 +211,7 @@ export class ReportsController {
     res.setHeader('Content-Type', 'application/pdf');
     res.setHeader(
       'Content-Disposition',
-      `attachment; filename="loan-interest-certificate-${loan.loanNumber ?? loanId}.pdf"`,
+      `attachment; filename="${pdfFileName('loan-interest-certificate', loan.loanNumber ?? loanId, dateSpan(dateFrom, dateTo))}"`,
     );
     renderLoanCertificatePdf(res, {
       bank: account.bank,
@@ -251,7 +257,7 @@ export class ReportsController {
   ) {
     const scope = this.svc.resolveScope(user, bankId, branchId);
     const { data } = await this.svc.getNpaReport(scope);
-    await sendTablePdf(res, 'npa-overdue-report.pdf', {
+    await sendTablePdf(res, pdfFileName('npa-overdue-loans', await this.scopeName(scope.branchId), dateSpan()), {
       title: 'NPA / overdue loans',
       columns: pdfCols(this.npaColumns()),
       rows: data,
@@ -285,7 +291,7 @@ export class ReportsController {
     res.setHeader('Content-Type', 'application/pdf');
     res.setHeader(
       'Content-Disposition',
-      `attachment; filename="balance-confirmation-${account.accountNumber}.pdf"`,
+      `attachment; filename="${pdfFileName('balance-confirmation', account.accountNumber, 'as-on', String(asOfDate ?? '').slice(0, 10))}"`,
     );
     renderBalanceConfirmationPdf(res, {
       bank: account.bank,

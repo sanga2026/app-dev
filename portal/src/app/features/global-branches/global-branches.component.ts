@@ -69,8 +69,36 @@ export class GlobalBranchesComponent implements OnInit, OnDestroy {
     return this.banks.map((b) => ({ value: b.id, label: b.name }));
   }
 
+  /** '' = All, else ACTIVE | SUSPENDED | PENDING (not yet deployed). */
   statusFilter = '';
-  readonly statusFilters = [{ label: 'COMMON.FILTERS.ALL', value: '' }, { label: 'COMMON.ACTIVE', value: 'true' }, { label: 'COMMON.INACTIVE', value: 'false' }];
+  readonly statusFilters = [
+    { label: 'COMMON.FILTERS.ALL', value: '' },
+    { label: 'BRANCH_DETAIL.HEADER.STATE_ACTIVE', value: 'ACTIVE' },
+    { label: 'BRANCH_DETAIL.HEADER.STATE_SUSPENDED', value: 'SUSPENDED' },
+    { label: 'BRANCH_DETAIL.HEADER.STATE_PENDING', value: 'PENDING' },
+  ];
+
+  /** Summary cards — head office only (the whole bank's branches). */
+  counts: Record<string, number> | null = null;
+  readonly countCards = [
+    { key: 'all', value: '', label: 'BANK_DETAIL.BRANCHES.COUNTS.ALL', icon: 'pi-sitemap', tone: 'bg-primary-50 text-primary-600 dark:bg-primary-900/30 dark:text-primary-300' },
+    { key: 'active', value: 'ACTIVE', label: 'BANK_DETAIL.BRANCHES.COUNTS.ACTIVE', icon: 'pi-check-circle', tone: 'bg-emerald-50 text-emerald-600 dark:bg-emerald-900/30 dark:text-emerald-300' },
+    { key: 'suspended', value: 'SUSPENDED', label: 'BANK_DETAIL.BRANCHES.COUNTS.SUSPENDED', icon: 'pi-pause-circle', tone: 'bg-red-50 text-red-600 dark:bg-red-900/30 dark:text-red-300' },
+    { key: 'pending', value: 'PENDING', label: 'BANK_DETAIL.BRANCHES.COUNTS.PENDING', icon: 'pi-hourglass', tone: 'bg-amber-50 text-amber-600 dark:bg-amber-900/30 dark:text-amber-300' },
+  ];
+  private fetchCounts() {
+    const p = this.authService.getUserProfile();
+    if (!p?.bankId || p.branchId) return;
+    this.http.get<any>(`/banks/${p.bankId}/branches/counts`).pipe(takeUntil(this.destroy$))
+      .subscribe({ next: (r) => { this.counts = r?.data ?? null; this.cdr.markForCheck(); }, error: () => { this.counts = null; } });
+  }
+  applyCountCard(value: string) {
+    this.state.searchQuery = '';
+    this.setStatusFilter(value);
+  }
+  isCountCardOn(value: string): boolean {
+    return !this.state.searchQuery && this.statusFilter === value;
+  }
 
   /** Same 3-state read BranchDetailComponent's own activationState getter
    * uses — a plain isActive-only badge here couldn't distinguish "never
@@ -106,7 +134,7 @@ export class GlobalBranchesComponent implements OnInit, OnDestroy {
     const qp = readListFilters(this.route);
     if (qp['search']) this.state.searchQuery = qp['search'];
     if (qp['bankId']) this.selectedBankId = qp['bankId'];
-    if (qp['status']) this.statusFilter = qp['status'];
+    if (qp['status'] && this.statusFilters.some((f) => f.value === qp['status'])) this.statusFilter = qp['status'];
 
     this.searchSubject.pipe(takeUntil(this.destroy$), debounceTime(400), distinctUntilChanged()).subscribe((q) => {
       this.state.searchQuery = q;
@@ -116,11 +144,12 @@ export class GlobalBranchesComponent implements OnInit, OnDestroy {
 
     if (this.isPlatformViewer) this.loadBanks();
     this.fetch(false);
+    this.fetchCounts();
 
     this.realtimeService.onResource('branches')
       .pipe(debounceTime(500), takeUntil(this.destroy$))
       .subscribe((event) => {
-        if (!this.selectedBankId || !event.bankId || event.bankId === this.selectedBankId) this.fetch(false);
+        if (!this.selectedBankId || !event.bankId || event.bankId === this.selectedBankId) { this.fetch(false); this.fetchCounts(); }
       });
   }
   ngOnDestroy() { this.destroy$.next(); this.destroy$.complete(); }
@@ -170,7 +199,7 @@ export class GlobalBranchesComponent implements OnInit, OnDestroy {
     let params = new HttpParams().set('limit', this.state.limit.toString()).set('offset', this.state.offset.toString());
     if (this.state.searchQuery) params = params.set('search', this.state.searchQuery);
     if (this.selectedBankId) params = params.set('bankId', this.selectedBankId);
-    if (this.statusFilter) params = params.set('isActive', this.statusFilter);
+    if (this.statusFilter) params = params.set('state', this.statusFilter);
 
     this.http.get<any>('/branches', { params })
       .pipe(takeUntil(this.destroy$), finalize(() => { this.state.isLoading = false; this.cdr.detectChanges(); }))
@@ -213,6 +242,7 @@ export class GlobalBranchesComponent implements OnInit, OnDestroy {
   handleBranchCreated(_branch: any) {
     this.createBankId = '';
     this.fetch(false);
+    this.fetchCounts();
   }
 
   navigate(b: any) {

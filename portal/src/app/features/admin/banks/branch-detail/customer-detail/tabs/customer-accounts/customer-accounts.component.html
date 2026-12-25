@@ -249,6 +249,16 @@
         <button type="button" (click)="clearCustomer()" class="text-xs font-bold text-primary-600 hover:text-primary-700">{{ 'GLOBAL_LOANS.MODAL.CHANGE_BTN' | translate }}</button>
       </div>
 
+      <!-- Why this customer can't get an account (KYC, blacklisted, locked,
+           inactive) - shown before any field is filled in. -->
+      <ng-container *ngIf="!editing">
+      <div *ngFor="let b of openBlocksFor('customer')" data-testid="open-block-customer"
+           class="mt-2 flex items-start gap-2 rounded-xl border border-red-200 dark:border-red-900/50 bg-red-50 dark:bg-red-900/20 px-3 py-2">
+        <i class="pi pi-ban text-red-500 text-xs mt-0.5"></i>
+        <p class="text-xs text-red-700 dark:text-red-300 leading-relaxed">{{ b.message }}</p>
+      </div>
+      </ng-container>
+
       <!-- Step 2: the real form, unchanged. Hidden until there is a customer
            to open the account FOR - every request below needs one. -->
       <ng-container *ngIf="!standalone || pickedCustomer">
@@ -259,6 +269,13 @@
 
           <!-- ── CREATE: Product selector (REQUIRED) ─── -->
           <ng-container *ngIf="!editing">
+            <ng-container *ngIf="!standalone">
+            <div *ngFor="let b of openBlocksFor('customer')" data-testid="open-block-customer"
+           class="mt-2 flex items-start gap-2 rounded-xl border border-red-200 dark:border-red-900/50 bg-red-50 dark:bg-red-900/20 px-3 py-2">
+        <i class="pi pi-ban text-red-500 text-xs mt-0.5"></i>
+        <p class="text-xs text-red-700 dark:text-red-300 leading-relaxed">{{ b.message }}</p>
+      </div>
+            </ng-container>
 
             <div class="form-group">
               <label class="flex items-center gap-1.5 mb-2">
@@ -274,6 +291,20 @@
 
               <app-search-select *ngIf="products().length > 0" formControlName="productId" [options]="productOptions"
                                   [placeholder]="'ACCOUNTS.PRODUCT_SEARCH_PLACEHOLDER' | translate"></app-search-select>
+
+              <p *ngIf="checkingOpen" class="text-[11px] text-slate-400 mt-1.5 flex items-center gap-1.5" data-testid="open-checking">
+                <i class="pi pi-spin pi-spinner text-[10px]"></i> {{ 'ACCOUNTS_LIST.CHECKING' | translate }}
+              </p>
+              <div *ngFor="let b of openBlocksFor('productId')" data-testid="open-block-product"
+           class="mt-2 flex items-start gap-2 rounded-xl border border-red-200 dark:border-red-900/50 bg-red-50 dark:bg-red-900/20 px-3 py-2">
+        <i class="pi pi-ban text-red-500 text-xs mt-0.5"></i>
+        <p class="text-xs text-red-700 dark:text-red-300 leading-relaxed">{{ b.message }}</p>
+      </div>
+              <div *ngFor="let n of openNotesFor('productId')" data-testid="open-note"
+                   class="mt-2 flex items-start gap-2 rounded-xl border border-amber-200 dark:border-amber-900/40 bg-amber-50/70 dark:bg-amber-900/10 px-3 py-2">
+                <i class="pi pi-info-circle text-amber-500 text-xs mt-0.5"></i>
+                <p class="text-xs text-amber-800 dark:text-amber-300 leading-relaxed">{{ n.message }}</p>
+              </div>
 
               <p *ngIf="!form.get('productId')?.value && form.get('productId')?.touched"
                  class="text-xs text-red-500 mt-1 flex items-center gap-1">
@@ -653,7 +684,7 @@
       <ng-container modal-footer *ngIf="showFormDialog">
         <app-button type="button" [label]="'COMMON.ACTIONS.CANCEL' | translate" variant="secondary" customClass="w-full sm:w-auto" [disabled]="saving()" (onClick)="showFormDialog = false"></app-button>
         <app-button icon="pi-check" [label]="(saving() ? 'COMMON.ACTIONS.SAVING' : (editing ? 'COMMON.ACTIONS.SAVE' : 'ACCOUNTS.OPEN_ACCOUNT_BTN')) | translate"
-                    variant="primary" customClass="w-full sm:w-auto" [loading]="saving()" [disabled]="saving() || (!editing && !form.get('productId')?.value)" (onClick)="saveAccount()"></app-button>
+                    variant="primary" customClass="w-full sm:w-auto" [loading]="saving()" [disabled]="saving() || (!editing && (!form.get('productId')?.value || openBlocks.length > 0))" (onClick)="saveAccount()"></app-button>
       </ng-container>
     </app-modal-shell>
 

@@ -316,6 +316,8 @@ export class CustomerOnboardModalComponent implements OnInit, OnDestroy, OnChang
   }
 
   private resetForm() {
+    this.phoneNote = null;
+    this.phoneNoteFor = null;
     this.customerForm.reset({
       customerCategory: 'PUBLIC', phoneCode: '+91', isNRI: false,
       autoCreateSavingsAccount: true, autoCreateShareAccount: true,
@@ -455,6 +457,13 @@ export class CustomerOnboardModalComponent implements OnInit, OnDestroy, OnChang
   }
 
   
+  /** True while the server checks this step's answers. */
+  public checkingStep = false;
+  /** Note under the phone box when other customers use the same number. */
+  public phoneNote: string | null = null;
+  /** The phone the note was shown for: pressing Next again goes on. */
+  private phoneNoteFor: string | null = null;
+
   nextStep() {
     const fields = this.stepFields[this.currentStep];
     let invalid = false;
@@ -468,6 +477,83 @@ export class CustomerOnboardModalComponent implements OnInit, OnDestroy, OnChang
       scrollToFirstInvalidField(this.modalBody?.nativeElement || document.body);
       return;
     }
+    const check = this.stepCheck(this.currentStep);
+    if (check) { this.runStepCheck(check); return; }
+    this.advanceStep();
+  }
+
+  /** What the server checks on this step: phone on Contact, ID number and PAN on Identity. */
+  private stepCheck(step: number): Record<string, string> | null {
+    const v = this.customerForm.getRawValue();
+    if (step === 1) {
+      const phone = `${v.phoneCode ?? ''}${(v.phoneNumber ?? '').trim()}`;
+      if (!v.phoneNumber?.trim() || this.phoneNoteFor === phone) return null;
+      return { phoneNumber: phone };
+    }
+    if (step === 2) {
+      const body: Record<string, string> = {};
+      const gid = v.governmentId?.toUpperCase().replace(/\s+/g, '');
+      if (gid) body['governmentId'] = gid;
+      const pan = v.panNumber?.toUpperCase().trim();
+      if (pan) body['panNumber'] = pan;
+      return Object.keys(body).length ? body : null;
+    }
+    return null;
+  }
+
+  private runStepCheck(body: Record<string, string>) {
+    if (this.checkingStep) return;
+    this.checkingStep = true;
+    this.cdr.detectChanges();
+    this.http.post<any>(`/banks/${this.bankId}/branches/${this.branchId}/customers/onboard-check`, body)
+      .pipe(takeUntil(this.destroy$), finalize(() => { this.checkingStep = false; this.cdr.detectChanges(); }))
+      .subscribe({
+        next: (res) => {
+          const conflicts: { field: string; message: string }[] = res?.data?.conflicts ?? [];
+          const notes: { field: string; message: string }[] = res?.data?.notes ?? [];
+          if (conflicts.length) {
+            conflicts.forEach((c) => this.markTaken(c.field, c.message));
+            this.cdr.detectChanges();
+            scrollToFirstInvalidField(this.modalBody?.nativeElement || document.body);
+            return;
+          }
+          const phone = notes.find((n) => n.field === 'phoneNumber');
+          if (phone && body['phoneNumber']) {
+            // Shown once and the clerk stays on the step to read it;
+            // pressing Next again with the same number goes on.
+            this.phoneNote = phone.message;
+            this.phoneNoteFor = body['phoneNumber'];
+            this.cdr.detectChanges();
+            return;
+          }
+          if (body['phoneNumber']) { this.phoneNote = null; this.phoneNoteFor = body['phoneNumber']; }
+          this.advanceStep();
+        },
+        // The check is a help, not a gate: Create runs the same check again.
+        error: () => this.advanceStep(),
+      });
+  }
+
+  /** Marks a box as already used; typing in it clears the mark (validators re-run). */
+  private markTaken(field: string, message: string) {
+    const ctrl = this.customerForm.get(field);
+    if (!ctrl) return;
+    ctrl.setErrors({ ...(ctrl.errors ?? {}), taken: message });
+    ctrl.markAsTouched();
+  }
+
+  /** The box's "already used" message, if any. */
+  public takenMsg(field: string): string | null {
+    return (this.customerForm.get(field)?.errors?.['taken'] as string) ?? null;
+  }
+
+  /** Phone changed: the old note no longer applies. */
+  public onPhoneEdited() {
+    this.phoneNote = null;
+    this.phoneNoteFor = null;
+  }
+
+  private advanceStep() {
     if (this.currentStep < this.steps.length - 1) {
       this.stepDirection = 'forward';
       this.currentStep++;
@@ -755,6 +841,15 @@ export class CustomerOnboardModalComponent implements OnInit, OnDestroy, OnChang
         error: (err) => {
           const m = Array.isArray(err.error?.message) ? err.error.message[0] : err.error?.message;
           const detail = m || this.translate.instant('CUSTOMER_ONBOARD_MODAL.TOASTS.FAILED');
+          // A repeat found only at Create: go back to its step and mark the box.
+          const field: string | undefined = err.error?.field;
+          if (err.status === 409 && m && (field === 'governmentId' || field === 'panNumber')) {
+            this.stepDirection = 'backward';
+            this.currentStep = 2;
+            this.cdr.detectChanges();
+            setTimeout(() => { this.markTaken(field, m); this.cdr.detectChanges(); scrollToFirstInvalidField(this.modalBody?.nativeElement || document.body); });
+            return;
+          }
           this.msg.add({ severity: 'error', summary: this.translate.instant('COMMON.ERROR'), detail });
           this.apiError = detail;
           scrollContainerToTop(this.modalBody?.nativeElement);
